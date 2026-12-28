@@ -53,7 +53,7 @@ Page({
       try {
         raw = JSON.parse(await ui.read(selected[0].path, 'utf8'));
       } catch {
-        throw new Error('请选择小松记账导出的 JSON 备份。');
+        throw new Error('请选择小松账本导出的 JSON 备份。');
       }
       const next = require('../lib/plan').backup(raw);
       if (next.starter && store.status().profile) throw new Error('当前已有完整规划，无法用基础收支资料覆盖。');

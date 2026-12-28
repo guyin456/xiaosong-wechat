@@ -66,7 +66,7 @@ async function main() {
   const state = existsSync(stateFile) ? read(stateFile) : {};
   const tree = Object.fromEntries(functions.map(name => [name,git('rev-parse',head + ':cloudfunctions/' + name)]));
   const pending = functions.filter(name => state[name]?.tree !== tree[name]);
-  console.log('小松记账',envId,'提交',head.slice(0,9));
+  console.log('小松账本',envId,'提交',head.slice(0,9));
   writeFileSync(join(scratch,'cloudbaserc.json'), JSON.stringify(config()));
   if (mode === '--status') {
     const rows = list(scratch);
@@ -126,7 +126,7 @@ try {
   }
   await main();
 } catch (error) {
-  console.error('小松记账部署检查中止',error.message);
+  console.error('小松账本部署检查中止',error.message);
   process.exitCode = 1;
 } finally {
   if (locked) rmSync(lock,{recursive:true,force:true});

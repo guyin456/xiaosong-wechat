@@ -62,7 +62,7 @@ Page({
         bills: { files: [], entries },
         journal: store.notebook(),
       };
-      await ui.shareBackup('小松记账备份', data);
+      await ui.shareBackup('小松账本备份', data);
     } catch(e) { this.setData({error:e.message}); }
     finally { this.setData({busy:false}); }
   },

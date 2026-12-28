@@ -54,7 +54,7 @@ async function parse(file, read) {
     try {
       restored = require('../lib/plan').backup(JSON.parse(await read(file.path, 'utf8')));
     } catch {
-      throw new Error('请选择小松记账导出的 JSON 备份。');
+      throw new Error('请选择小松账本导出的 JSON 备份。');
     }
     if (!restored.entries.length && !restored.journal?.rows.length) throw new Error('这份备份没有流水。恢复资金规划请到「账本设置 → 账单导入」。');
     return { entries: restored.entries, journal: restored.journal, skipped: 0 };

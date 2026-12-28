@@ -9,6 +9,6 @@ done
 [ "$#" -gt 0 ] || exit 0
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
 node scripts/cloud/deploy.mjs --auto "$@" || {
-  echo "小松记账已提交，云端同步未完成。检查提示后运行 npm run deploy。" >&2
+  echo "小松账本已提交，云端同步未完成。检查提示后运行 npm run deploy。" >&2
   exit 1
 }
