@@ -52,7 +52,7 @@ function fixture(t) {
     require(name);
     const instance={...definition,data:structuredClone(definition.data),setData(data){Object.assign(this.data,data);},
       getOpenerEventChannel(){return null;}};
-    instance.onLoad(options);
+    instance.onLoad?.(options);
     instance.onShow?.();
     return instance;
   }
@@ -925,11 +925,19 @@ test('first jar without a global cap, consent, multi-select, shared drill-down a
   assert.equal(detail.data.breakdown.label,'一起买菜');
   assert.equal(detail.data.breakdown.entries.length,1);
   assert.doesNotMatch(JSON.stringify(detail.data.house),/不公开的内容/);
-  home.start(tap({kind:'goal'}));
-  home.setData({itemName:'一起旅行',draft:'1200',opening:'55'});
-  await home.save();
-  assert.equal(home.data.error,'');
-  assert.equal(home.data.curve.amount,'¥210');
+  let nav;
+  wx.navigateTo=({url})=>{nav=url;};
+  home.openSavings();
+  assert.equal(nav,'/pages/savings/index?scope=family&month='+month);
+  const plan=page('pages/savings/index',{scope:'family',month});
+  await tick();
+  assert.equal(plan.data.mode,'goal',plan.data.error);
+  plan.setData({form:{...plan.data.form,name:'一起旅行',target:'1200',opening:'55'}});
+  await plan.save();
+  assert.equal(plan.data.error,'');
+  await home.onShow();
+  assert.equal(home.data.curve.amount,'¥55');
+  assert.equal(home.data.curve.estimated,'¥210');
   assert.equal(home.data.curve.end,'2026-02');
   assert.equal((await api().familyGet()).goal.opening,5500);
   await screen.switchTab(tap({tab:'jars'}));
@@ -940,7 +948,8 @@ test('first jar without a global cap, consent, multi-select, shared drill-down a
   await home.onShow();
   assert.equal(home.data.memberCount,0);
   assert.equal(home.data.net,'¥155');
-  assert.equal(home.data.curve.amount,'¥210');
+  assert.equal(home.data.curve.amount,'¥55');
+  assert.equal(home.data.curve.estimated,'¥210');
   assert.equal(store.notebook().catalog.jars.length,1);
 });
 
@@ -963,4 +972,93 @@ test('category search retains parents, icons and private subcategories; nonmembe
   assert.equal(jars.data.activeFamily,false);
   jars.editJar(tap({}));
   assert.equal(jars.data.jarEdit.canSync,false);
+});
+
+test('real savings page isolates household and personal confirmations, even after new shared entries',async t=>{
+  const {load,page,api}=fixture(t);
+  await api().familyCreate({});
+  const store=load();
+  await store.connect();
+  const month='2025-03';
+  const screen=page('pages/savings/index',{month});
+  await tick();
+  assert.equal(screen.data.mode,'goal',screen.data.error);
+  assert.ok(screen.data.canSwitch);
+  screen.setData({form:{...screen.data.form,name:'个人旅行',target:'1200',opening:'55'}});
+  await screen.save();
+  assert.equal(screen.data.error,'');
+  assert.equal(screen.data.info.amount,'¥55');
+  screen.review();
+  screen.input({...tap({field:'value'}),detail:{value:'125.35'}});
+  await screen.save();
+  assert.equal(screen.data.info.amount,'¥180.35',screen.data.error);
+  assert.equal(store.notebook().rows.length,0);
+  const form=page('pages/entry/index',{date:month+'-20'});
+  form.setData({kind:'income',amount:'200',category:'工资 / 月薪',channel:'cash'});
+  await form.save();
+  assert.equal(form.data.error,'');
+  await screen.onShow();
+  assert.equal(screen.data.info.amount,'¥180.35');
+  assert.equal(screen.data.info.available,'¥200');
+  assert.equal(page('pages/home/index').data.saving.name,'个人旅行');
+  await screen.switchScope(tap({scope:'family'}));
+  assert.equal(screen.data.mode,'goal',screen.data.error);
+  screen.setData({form:{name:'一起旅行',target:'1000',opening:'0',start:month,end:'2025-12'}});
+  await screen.save();
+  assert.equal(screen.data.info.amount,'¥0',screen.data.error);
+  assert.equal(screen.data.info.estimated,'¥200');
+  for (const [value,expected] of [['100','¥100'],['0','¥0'],['80','¥80']]) {
+    screen.review();
+    screen.setData({form:{value}});
+    await screen.save();
+    assert.equal(screen.data.info.done,true,screen.data.error);
+    assert.equal(screen.data.info.amount,expected);
+  }
+  const remote=await api().familyGet();
+  assert.deepEqual(remote.goal.reviews,{[month]:8000});
+  assert.doesNotMatch(JSON.stringify(remote),/个人旅行|12535/);
+  assert.equal(remote.items.length,1);
+  screen.review();
+  await screen.undo();
+  assert.equal(screen.data.info.done,false);
+  assert.equal(screen.data.info.estimated,'¥200');
+  await screen.switchScope(tap({scope:'personal'}));
+  screen.pickMonth({detail:{value:month}});
+  assert.equal(screen.data.info.amount,'¥180.35');
+  const notes=await api().getJournal();
+  assert.equal(notes.rows.length,1);
+  assert.equal(notes.saving.reviews[month],12535);
+  const {saving,...legacy}=notes;
+  await api().saveJournal({journal:legacy});
+  await store.connect();
+  assert.deepEqual(store.notebook().saving,saving);
+  assert.deepEqual(journal.merge(journal.empty(),notes).saving,saving);
+  assert.deepEqual(journal.merge(notes,{...notes,saving:remote.goal}).saving,saving);
+});
+
+test('expense trial stays on screen and never changes the suggested review or persisted ledger',async t=>{
+  const {load,page}=fixture(t);
+  const store=load();
+  await store.connect();
+  const month=require('../miniprogram/lib/engine').CashPlan.today().slice(0,7);
+  const income=page('pages/entry/index',{date:month+'-01'});
+  income.setData({kind:'income',amount:'1000',category:'工资 / 月薪',channel:'cash'});
+  await income.save();
+  const screen=page('pages/savings/index',{month});
+  await tick();
+  screen.setData({form:{...screen.data.form,name:'相机',target:'12000'}});
+  await screen.save();
+  assert.equal(screen.data.info.available,'¥1,000',screen.data.error);
+  const before=structuredClone(store.notebook());
+  screen.toggleTrial();
+  screen.slide({detail:{value:200}});
+  assert.equal(screen.data.info.available,'¥800');
+  assert.equal(screen.data.info.amount,'¥0');
+  assert.deepEqual(store.notebook(),before);
+  screen.review();
+  assert.equal(screen.data.form.value,'1000');
+  assert.equal(screen.data.trial,false);
+  screen.cancel();
+  assert.equal(screen.data.info.available,'¥1,000');
+  assert.deepEqual(store.notebook(),before);
 });

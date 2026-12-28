@@ -9,7 +9,6 @@ const { local } = disk;
 const savings=require('../../lib/savings');
 const art=require('../../lib/icons');
 const prompts = {
-  goal: ['一起存钱','目标名称，如旅行','期初存款只填开始月份之前已存下的钱，之后按家庭收支自动更新。'],
   expense: ['共同开销','例如 超市','只记入家庭账本。'],
   fixed: ['固定开销','例如 房租','每月预留，付款后按实付计算。'],
   income: ['月收入','','用于估算家庭结余。'],
@@ -130,8 +129,13 @@ Page({
     const labels = { joint: '共同', [self]: '我', [partner]: '另一半' };
     const stats = family.report(book, this.data.month);
     const goal = book.goal;
-    const curve=this.curve=savings.series(book,this.data.month,CashPlan.today().slice(0,7));
-    const {summary,routes,routeKeys}=require('../../lib/jars').household(book,this.data.month,stats);
+    const today=CashPlan.today().slice(0,7);
+    const allocation=require('../../lib/jars').household(book,this.data.month,stats);
+    const {summary,routes,routeKeys}=allocation;
+    const historic=!!book.archived && !goal?.reviews;
+    const budget=require('../../lib/saving-budget').familyBudget(book,this.data.month,today,stats,allocation);
+    const curve=this.curve=historic?savings.series(book,this.data.month,today)
+      :savings.progress(goal,this.data.month,today,{budget});
     const received=stats.receipts.a+stats.receipts.b;
     const rows = stats.expenses.map((item) => ({
       id:item.id, name:item.name, icon:art.picture(item.name,'expense'), route:routes.get(item.id)||'',jar:routeKeys.get(item.id)||'', value:currency(item.amount), paid: !!item.payment,
@@ -144,7 +148,7 @@ Page({
       first: start + 1, hasPrev: start > 0, hasExpenses: rows.length > start + 50,
       hasRecords: stats.records.length > start + 50, rowCount: rows.length, recordCount: stats.records.length,
       jarCount:summary.monthly.length+summary.members.length, commonCount:summary.monthly.length,
-      memberCount:summary.members.length,curve:curve?.caption||null,
+      memberCount:summary.members.length,historic,curve:curve?.caption||null,
       income:currency(received),net:currency(received-stats.paid),hasHeld:!!stats.held,
       personalCloud:store.status().connected, autoSync:!!book.sync?.enabled,
       showJoinCard:this.data.enabled && !book.id && !book.items.length && !book.goal && !book.jars?.length,
@@ -156,8 +160,6 @@ Page({
       })),
       goal: goal?.name || '一起攒钱', target: goal ? currency(goal.cents) : '',
       saved: currency(stats.saved), total: currency(stats.total),
-      left: goal ? currency(Math.max(0, goal.cents - stats.saved)) : '',
-      percent: goal ? Math.min(100, Math.floor(stats.saved * 100 / goal.cents)) : 0,
       held: currency(stats.held), paid: currency(stats.paid),
       forecast: stats.forecast == null ? '' : currency(stats.forecast),
       groups: ['joint', self, partner].map((side) => ({
@@ -198,6 +200,10 @@ Page({
       this.setData({autoSync:next.enabled});
     });
   },
+  openSavings() {
+    if (!this.book || this.data.archive || this.data.busy || this.scope!==store.agentScope()) return;
+    wx.navigateTo({url:'/pages/savings/index?scope=family&month='+this.data.month+(this.book.id?'':'&local=1')});
+  },
   openJars(e) {
     if (this.data.busy || this.data.archive) return;
     const jar=e?.currentTarget.dataset.jar;
@@ -237,18 +243,10 @@ Page({
   },
   start(event) {
     const kind = event.currentTarget.dataset.kind;
-    const goal = kind === 'goal' && this.book.goal;
-    this.compose(kind, goal ? String(goal.cents / 100) : '', null, goal ? goal.name : '');
+    this.compose(kind, '', null);
   },
   compose(kind, draft, fixed, name = '') {
     this.clearDraft();
-    if (kind==='goal') {
-      const goal=this.book.goal;
-      const start=goal?.start || this.data.month;
-      const prior=this.book.items.reduce((sum,r)=>sum+(r.kind==='deposit' && r.month<start?r.cents:0),0);
-      this.setData({planStart:start,planEnd:goal?.end||savings.offset(start,11),
-        opening:String((goal?.opening??prior)/100)});
-    }
     this.fixedId = fixed?.id || '';
     const [title, placeholder, hint] = prompts[kind];
     const input = !name && placeholder && /^(.*?)\s+([\d,.]+万?)$/.exec(draft);
@@ -298,11 +296,6 @@ Page({
     return this.run(async () => {
       const { kind, owner, payer, draft, month } = this.data;
       const values = parse(draft, this.data.itemName, kind);
-      if (kind==='goal') {
-        const {planStart:start,planEnd:end,opening}=this.data;
-        if (opening && !/^\d{1,10}(?:\.\d{1,2})?$/.test(opening)) throw new Error('期初存款最多两位小数。');
-        Object.assign(values,{start,end,opening:Math.round(Number(opening||0)*100)});
-      }
       if (['expense','refund'].includes(kind)) {
         values.category=this.data.category || family.categoryOf(values);
         if (!this.data.itemName.trim() && this.data.category) values.name=values.category;
@@ -319,7 +312,7 @@ Page({
         values.month=this.data.refundMonth;
       }
       const change = {
-        type: kind === 'goal' ? 'goal' : 'add', id: ui.id(), kind, month, ...values,
+        type: 'add', id: ui.id(), kind, month, ...values,
         owner, payer, fixedId: this.fixedId, source: this.source,
       };
       await this.commit(change);
@@ -327,7 +320,7 @@ Page({
         this.setData({month:values.month});
         this.paint(this.book);
       }
-      if (kind !== 'goal') this.setData({ tab: ['income', 'deposit'].includes(kind) ? 'deposits' : 'expenses' });
+      this.setData({ tab: ['income', 'deposit'].includes(kind) ? 'deposits' : 'expenses' });
     });
   },
   inspect(event) {

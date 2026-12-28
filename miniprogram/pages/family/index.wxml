@@ -61,42 +61,36 @@
       </view>
     </view>
     <block wx:if="{{!kind && !showJoinCard}}">
-      <view class="hero">
+      <view class="hero" bindtap="openSavings">
         <view class="row">
           <view class="hero-caption">{{goal}}</view>
-          <button wx:if="{{!archive}}" class="goal-btn" data-kind="goal" bindtap="start" disabled="{{busy}}">{{curve ? '调整计划' : target ? '设置期限' : '制定计划'}}</button>
+          <button wx:if="{{!archive}}" class="goal-btn" catchtap="openSavings" disabled="{{busy}}">{{curve ? '查看计划' : target ? '设置期限' : '制定计划'}}</button>
         </view>
         <block wx:if="{{curve}}">
+          <view class="hero-caption">{{historic?'历史结余估算':'已确认存下'}}</view>
           <view class="hero-amount">{{curve.amount}}</view>
           <view class="row goal-caption"><text>目标 {{target}} · {{curve.percent}}%</text><text>{{curve.title}}</text></view>
-          <canvas type="2d" id="savingsCurve" class="curve" aria-label="存钱进度，实线为收支估算，虚线为计划"></canvas>
-          <view class="row axis"><text>{{curve.start}}</text><text class="legend"><text>━ 结余估算</text>　┄ 计划</text><text>{{curve.end}}</text></view>
-          <view class="hero-footer">截至{{curve.through}}，按期初存款和已同步收支估算</view>
+          <canvas type="2d" id="savingsCurve" class="curve" aria-label="存钱进度，实线为{{historic?'结余估算':'已确认进度'}}，虚线为计划"></canvas>
+          <view class="row axis"><text>{{curve.start}}</text><text class="legend"><text>━ {{historic?'结余估算':'已确认'}}</text>　┄ 计划</text><text>{{curve.end}}</text></view>
+          <view class="hero-footer" wx:if="{{historic}}">截至 {{curve.through}}，按期初存款和已同步收支估算</view>
+          <view class="hero-footer" wx:elif="{{curve.estimated}}">算上当月预计能存的金额，可攒到 {{curve.estimated}}</view>
+          <view class="hero-footer" wx:else>截至 {{curve.through}} · 还差 {{curve.left}}</view>
         </block>
         <block wx:else>
           <view wx:if="{{target}}" class="legacy">历史已存 {{saved}} · 目标 {{target}}</view>
           <view wx:elif="{{saved !== '¥0'}}" class="legacy">历史已存 {{saved}}</view>
           <view wx:if="{{!archive}}" class="goal-prompt">定个目标，看看每月要一起攒多少。</view>
-          <view class="goal-caption">各自记账，在这里看两个人的结余曲线。</view>
+          <view class="goal-caption">各自记账，在这里看两个人的攒钱进度。</view>
         </block>
       </view>
     </block>
     <view class="sheet editor" id="entry" wx:if="{{kind}}">
       <view class="row"><view class="section-title">{{title}}</view><text class="hint">{{remote ? '双方可见' : '保存在本机'}}</text></view>
-      <input class="entry family-amount" data-field="draft" type="digit" value="{{draft}}" maxlength="13" placeholder="{{kind==='goal'?'目标金额（元）':'金额（元）'}}" bindinput="type" confirm-type="done" focus="{{!fromBill && !editing && kind !== 'goal' && kind !== 'fixed'}}" aria-label="金额"/>
+      <input class="entry family-amount" data-field="draft" type="digit" value="{{draft}}" maxlength="13" placeholder="金额（元）" bindinput="type" confirm-type="done" focus="{{!fromBill && !editing && kind !== 'fixed'}}" aria-label="金额"/>
       <view wx:if="{{kind === 'expense' && !fromBill && !editing}}" class="actions presets">
         <button wx:for="{{shortcuts}}" wx:key="*this" data-name="{{item}}" class="{{itemName === item ? 'active' : ''}}" bindtap="chooseName">{{item}}</button>
       </view>
       <input wx:if="{{placeholder}}" class="entry" data-field="itemName" value="{{itemName}}" maxlength="32" placeholder="{{placeholder}}" bindinput="type" aria-label="名称" />
-      <block wx:if="{{kind==='goal'}}">
-        <view class="row plan-opening">期初存款（元）<input type="digit" value="{{opening}}" data-field="opening" bindinput="type" placeholder="0.00" maxlength="13"/></view>
-        <picker mode="date" fields="month" value="{{planStart + '-01'}}" data-field="planStart" bindchange="type">
-          <view class="row category-pick">开始月份<view>{{planStart}} <view class="chevron"/></view></view>
-        </picker>
-        <picker mode="date" fields="month" start="{{planStart + '-01'}}" value="{{planEnd + '-01'}}" data-field="planEnd" bindchange="type">
-          <view class="row category-pick">目标月份<view>{{planEnd}} <view class="chevron"/></view></view>
-        </picker>
-      </block>
       <picker wx:if="{{refundMonth}}" mode="date" fields="month" value="{{refundMonth}}" start="{{refundStart}}" end="{{today}}" data-field="refundMonth" bindchange="type">
         <view class="row category-pick"><text>退款到账月份</text><view>{{refundMonth}} <view class="chevron"/></view></view>
       </picker>

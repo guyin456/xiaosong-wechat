@@ -189,7 +189,7 @@ function snapshot(settings, month, rows, overrides) {
   const defs = definitions(settings);
   const assigned = assignments(defs, rows, overrides);
   const periods = new Map(defs.map((item) => [
-    item.key, { ...item, ...period(item, month), spent: 0, cycleSpent: 0, count: 0 },
+    item.key, { ...item, ...period(item, month), spent: 0, cycleSpent: 0, count: 0, paidCount: 0 },
   ]));
   for (const row of rows) {
     const item = periods.get(assigned.get(row.key));
@@ -200,6 +200,7 @@ function snapshot(settings, month, rows, overrides) {
     if (when === month) {
       item.spent += change;
       item.count += 1;
+      if (row.reportKind==='expense') item.paidCount += 1;
     }
   }
   return [...periods.values()].map((item) => ({
@@ -285,7 +286,8 @@ function household(book,month,stats) {
     allocation:asMoney(b.cents),spent:asMoney(b.spent),over:b.spent>b.cents,
     balance:asMoney(Math.abs(b.cents-b.spent)),fill:Math.round(100*Math.min(1,Math.max(0,1-b.spent/b.cents))),
   });
-  return {details,routes,routeKeys,summary:{
+  const remaining=buckets.reduce((n,b)=>n+Math.max(0,b.cents-Math.max(0,b.spent)),0);
+  return {details,routes,routeKeys,remaining,summary:{
     remote:!!book.id, paired:!!book.paired, paid:asMoney(stats.paid),held:asMoney(stats.held),
     allocation:asMoney(allocation),spent:asMoney(actual),other:asMoney(rest.spent),
     fixed:asMoney(fixed.spent),otherCount:rest.entries.length,fixedCount:fixed.entries.length,

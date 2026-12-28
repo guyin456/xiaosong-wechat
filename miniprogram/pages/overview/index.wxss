@@ -187,28 +187,6 @@
   background: currentColor;
   box-shadow: 0 -13rpx currentColor, 0 13rpx currentColor;
 }
-.page .goal {
-  width: 100%;
-  padding: 30rpx;
-  margin-top: 22rpx;
-  border-radius: 30rpx;
-  background: #f9e7d2;
-  text-align: left;
-}
-.goal .row-note, .goal .hint {
-  color: #7b5346;
-}
-.track {
-  height: 14rpx;
-  background: #e7cfb7;
-  margin: 24rpx 0 15rpx;
-  border-radius: 14rpx;
-}
-.progress {
-  height: 100%;
-  background: #b8562e;
-  border-radius: inherit;
-}
 .plan-name {
   flex: 1;
   min-width: 0;

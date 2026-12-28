@@ -37,12 +37,12 @@ function notebook() {
 let checked = null, openedRows = null;
 function checkedLedger() {
   context();
-  if (checked) return checked;
+  if (checked) return checked.ledger;
   const book = notebook();
   const result = reconcile(openedRows || ledger(), book);
   openedRows = null;
   require('./classification').annotate(result.rows, book.catalog);
-  checked = result;
+  checked = {ledger:result,saving:book.saving};
   return result;
 }
 let writingNotes = false, currentFamily = null, familySnapshot = null;
@@ -69,6 +69,7 @@ async function updateJournal(change, expectedRevision, expectedScope, family) {
         (expectedRevision != null && expectedRevision !== old.revision))
       throw new Error('账本有更新，请返回后重新核对。');
     const draft = { revision: old.revision, rows: old.rows.map((row) => ({ ...row })), accepted: [...old.accepted] };
+    if (old.saving) draft.saving={...old.saving,reviews:{...old.saving.reviews}};
     if (old.refunds) draft.refunds = { ...old.refunds };
     if (old.changes) draft.changes = { ...old.changes };
     if (old.catalog) draft.catalog = journal.mergeCatalog(old.catalog);
@@ -89,6 +90,8 @@ async function updateJournal(change, expectedRevision, expectedScope, family) {
           throw Object.assign(new Error('云端版本暂不支持修改，请刷新后重试。'),{code:'CONFLICT'});
         if (catalog && !saved.catalog) saved = { ...saved, catalog };
       } else saved = { ...next, revision: old.revision + 1 };
+      if (next.saving && !saved.saving)
+        throw Object.assign(new Error('存钱计划尚未同步，请刷新后重试。'),{code:'CONFLICT'});
       if (next.refunds && !saved.refunds)
         throw Object.assign(new Error('云端暂不支持退款关联，请刷新后重试。'),{code:'CONFLICT'});
       if (next.catalog?.jars && !saved.catalog?.jars)
@@ -104,7 +107,7 @@ async function updateJournal(change, expectedRevision, expectedScope, family) {
   } finally { writingNotes = false; }
 }
 function mergeJournal(incoming) {
-  if (incoming?.rows?.length || incoming?.accepted?.length || incoming?.catalog || incoming?.changes || incoming?.refunds)
+  if (incoming?.rows?.length || incoming?.accepted?.length || incoming?.catalog || incoming?.saving || incoming?.changes || incoming?.refunds)
     return updateJournal((current) => journal.merge(current, incoming));
 }
 function jarChoices() {
@@ -611,6 +614,7 @@ module.exports = {
   ledger,
   notebook,
   checkedLedger,
+  savingGoal: () => checked ? checked.saving : notebook().saving,
   catalogLocalOnly: () => connected && !catalogSync,
   updateJournal, familyLink, rememberFamily, cachedFamily, cacheFamily,
   mergeJournal,

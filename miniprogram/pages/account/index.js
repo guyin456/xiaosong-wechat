@@ -173,7 +173,7 @@ Page({
     if (this.data.locked || this.data.busy) return;
     const page = event.currentTarget.dataset.page;
     if (['fixed','categories','overview','saving'].includes(page))
-      wx.navigateTo({url:page==='saving' ? '/pages/overview/index?scope=saving' : '/pages/'+page+'/index'});
+      wx.navigateTo({url:page==='saving' ? '/pages/savings/index' : '/pages/'+page+'/index'});
   },
   migrate() { wx.navigateTo({ url:'/statements/migrate' }); },
   exportBills() { wx.navigateTo({url:'/statements/export'}); },

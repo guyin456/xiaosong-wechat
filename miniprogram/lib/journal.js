@@ -115,6 +115,7 @@ function validate(data) {
     return record;
   });
   const normalized = { rows, accepted: [...data.accepted], revision: data.revision };
+  if (data.saving!==undefined) normalized.saving=require('./saving-goal').validate(data.saving);
   if (data.refunds != null) normalized.refunds = refundLinks(data.refunds, rows);
   if (data.changes != null) normalized.changes = changesFrom(data.changes);
   if (data.catalog) normalized.catalog = validateCatalog(data.catalog, ids);
@@ -134,6 +135,7 @@ function merge(current, incoming) {
     next.rows.push(row);
   }
   for (const key of normalized.accepted) if (!used.has(key)) next.accepted.push(key);
+  if (current.saving || normalized.saving) next.saving=current.saving || normalized.saving;
   if (current.refunds || normalized.refunds) next.refunds = {...normalized.refunds,...current.refunds};
   if (current.changes || normalized.changes) next.changes = {...normalized.changes,...current.changes};
   if (current.catalog || normalized.catalog) next.catalog = mergeCatalog(current.catalog, normalized.catalog);

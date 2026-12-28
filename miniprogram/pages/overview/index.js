@@ -13,7 +13,7 @@ Page({
     this.requestedBook=options.book;
     this.entryMonth = options.month;
     if (['family','saving'].includes(options.scope)) this.setData({tab:options.scope});
-    if (options.scope==='saving') wx.setNavigationBarTitle?.({title:'个人规划'});
+    if (options.scope==='saving') wx.setNavigationBarTitle?.({title:'收入与长期测算'});
     if (finance.validDay(options.month+'-01')) this.month = this.forecastMonth = options.month;
   },
   onHide() { this.offSync?.(); },
@@ -171,7 +171,6 @@ Page({
     const target = e.currentTarget.dataset.to;
     const prompts = {
       setup: this.data.plan ? '我想调整存钱计划' : '帮我制定一份存钱计划，还需要补充哪些信息？',
-      target: '我想调整存钱目标',
       living: '请结合我每月的生活费预算和固定开支，建议怎么分配日常开销？',
       expense: '我想添加一笔用钱计划',
     };

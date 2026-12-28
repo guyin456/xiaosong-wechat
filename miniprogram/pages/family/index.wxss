@@ -42,7 +42,6 @@
 .legend text { color:#aef2ce; }
 .goal-prompt { margin:30rpx 0 8rpx; font-size:32rpx; font-weight:600; }
 .legacy { margin-top:20rpx; color:#ffedc9; }
-.plan-opening input { width:300rpx; text-align:right; padding:16rpx; }
 .flow .parts .amount { color:var(--ink); }
 .flow .part:last-child .amount { color:#267456; }
 .flow .actual { margin:20rpx 0 0; padding-top:20rpx; }

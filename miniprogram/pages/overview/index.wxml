@@ -206,14 +206,8 @@
           <button class="ledger-link" data-to="setup" bindtap="go">调整规划 <view class="chevron"></view></button>
         </view>
         <view class="hero-amount">{{plan.weekly || plan.monthly}}</view>
-        <view class="hero-footer">当前存款 {{plan.cash}}</view>
+        <view class="hero-footer">起算日 {{plan.asOf}} · 存款 {{plan.cash}}</view>
       </view>
-      <button class="goal" bindtap="go" data-to="target">
-        <view class="row"><text class="section-title">存钱目标</text><view class="amount">{{plan.goal}} <view class="chevron"></view></view></view>
-        <view class="track"><view class="progress" style="width:{{plan.progress}}%"></view></view>
-        <view class="row hint"><text>已攒 {{plan.saved}}</text><text>{{plan.progress}}%</text></view>
-        <view class="row-note">{{plan.eta}}</view>
-      </button>
       <view class="section">
         <text class="section-title">用钱计划</text>
         <button class="link" bindtap="go" data-to="expense">添加 <view class="chevron"></view></button>

@@ -215,6 +215,7 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
           throw new AppError('另一台设备已更新手记，请刷新后再试。', 'CONFLICT');
         // Older clients submit only rows and matches. Keep their existing category data.
         if (!next.catalog && current?.catalog) next = journal.validate({ ...next, catalog:current.catalog });
+        if (current?.saving && !next.saving) next.saving=current.saving;
         if (current?.refunds && !next.refunds) next.refunds = current.refunds;
         if (current?.changes && !next.changes) next.changes = current.changes;
         if (current?.catalog?.jars && !next.catalog?.jars) next.catalog.jars = current.catalog.jars;

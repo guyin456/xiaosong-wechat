@@ -51,6 +51,12 @@
       <image class="avatar" src="/assets/squirrel.png" aria-hidden="true"/>问小松
     </button>
   </view>
+  <button class="row saving" data-to="savings" bindtap="navigate">
+    <image src="/assets/categories/chart.svg" aria-hidden="true"/>
+    <text class="goal-name">{{saving?saving.name:'攒钱计划'}}</text>
+    <text class="goal-gap">{{saving?(saving.percent===100?'已完成':saving.percent+'% · 还差 '+saving.left):'设个目标'}}</text>
+    <view class="chevron"/>
+  </button>
   <view id="recent" class="section recent-heading">
     <button class="row period-toggle" bindtap="toggleRange" aria-expanded="{{rangeOpen}}">
       <text class="section-title">最近记录</text>

@@ -198,8 +198,17 @@ test('two page instances can invite, jointly save, and apply a selected statemen
   try {
     require(location);
     const owner = await instance();
-    owner.compose('goal', '旅行 2万');
-    await owner.save();
+    const oldPage=page;
+    require('../miniprogram/pages/savings/index.js');
+    const savings=page;
+    page=oldPage;
+    const plan={...savings,data:structuredClone(savings.data),setData:owner.setData};
+    plan.onLoad({scope:'family',local:'1'});
+    await plan.onShow();
+    plan.setData({form:{...plan.data.form,name:'旅行',target:'20000'}});
+    await plan.save();
+    assert.equal(plan.data.error,'');
+    await owner.refresh();
     owner.compose('fixed', '房租 4800');
     await owner.save();
     assert.equal(owner.data.held, '¥4,800');
@@ -223,7 +232,16 @@ test('two page instances can invite, jointly save, and apply a selected statemen
     assert.equal(partner.data.paired, true);
     partner.compose('deposit', '3000');
     await partner.save();
-    assert.equal(partner.data.percent, 15);
+    assert.equal(partner.data.curve.percent,0); // old transfers are not explicit goal confirmations
+    const shared={...savings,data:structuredClone(savings.data),setData:owner.setData};
+    shared.onLoad({scope:'family'});
+    await shared.onShow();
+    shared.review();
+    shared.setData({form:{value:'3000'}});
+    await shared.save();
+    assert.equal(shared.data.error,'');
+    await partner.refresh();
+    assert.equal(partner.data.curve.percent,15);
     partner.compose('fixed', '手机 99');
     partner.select({ currentTarget: { dataset: { key: 'owner', side: 'b' } } });
     await partner.save();
@@ -254,6 +272,7 @@ test('two page instances can invite, jointly save, and apply a selected statemen
     await owner.leave();
     await owner.archive();
     assert.equal(owner.data.archive,true);
+    assert.equal(owner.data.curve.percent,15);
     assert.equal(owner.data.total,'¥4,819.50');
   } finally {
     delete require.cache[location];
@@ -446,4 +465,22 @@ test('savings curve counts actual cash only, caps future months and handles nega
   const {first,second,book:remote}=await joined();
   await first.familyChange({...ref(remote),change:action});
   assert.deepEqual((await second.familyGet()).goal,book.goal);
+});
+
+test('shared goal reviews serialize concurrent partners, protect existing months and keep legacy edits safe',async()=>{
+  const {first,second,stranger,book}=await joined();
+  const goal={type:'goal',name:'共同目标',cents:450000,start:'2025-01',end:'2025-12',opening:100};
+  let view=await first.familyChange({...ref(book),change:goal});
+  const change={type:'reviewGoal',month:'2025-01',cents:20000};
+  await assert.rejects(stranger.familyChange({...ref(view),change}));
+  const saved=await first.familyChange({...ref(view),change});
+  await assert.rejects(second.familyChange({...ref(view),change:{...change,cents:25000}}),{code:'CONFLICT'});
+  view=await second.familyChange({...ref(saved),change:{...change,cents:25000}});
+  assert.deepEqual(view.goal.reviews,{'2025-01':25000});
+  await assert.rejects(first.familyChange({...ref(view),change:{...goal,start:'2025-02'}}));
+  view=await first.familyChange({...ref(view),change:{type:'goal',name:'新名字',cents:450000}});
+  assert.equal(view.goal.opening,100);
+  assert.equal(view.items.length,0);
+  assert.deepEqual(view.goal.reviews,{'2025-01':25000});
+  assert.deepEqual((await second.familyGet()).goal,view.goal);
 });

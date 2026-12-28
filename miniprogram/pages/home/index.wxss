@@ -44,3 +44,8 @@
 .range-summary { flex-wrap:wrap; font-size:24rpx; color:var(--muted); margin:0 4rpx 14rpx; }
 .range-summary .amount { color:var(--ink); font-size:25rpx; }
 .pagination { margin:18rpx 0 0; padding:0 8rpx; }
+
+.page button.saving { width:100%; padding:19rpx 22rpx; margin-top:18rpx; border-radius:24rpx; background:#eaf0e7; color:var(--berry); font-size:27rpx; text-align:left; }
+.saving image { height:48rpx; width:48rpx; flex:none; }
+.goal-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:620; }
+.goal-gap { font-size:24rpx; }

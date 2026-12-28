@@ -57,11 +57,12 @@ Page({
       }
       const next = require('../lib/plan').backup(raw);
       if (next.starter && store.status().profile) throw new Error('当前已有完整规划，无法用基础收支资料覆盖。');
-      if (!next.profile && !next.starter && !next.entries.length && !next.journal?.rows.length && !next.journal?.catalog) throw new Error('备份中没有规划或流水。');
+      if (!next.profile && !next.starter && !next.entries.length && !next.journal?.rows.length && !next.journal?.catalog && !next.journal?.saving) throw new Error('备份中没有规划或流水。');
       if (
         !(await ui.confirm(
           '导入账本备份',
           (next.profile || next.starter ? '将使用备份中的个人规划资料。' : '') +
+            (next.journal?.saving ? (store.notebook().saving?'保留当前攒钱计划。':'恢复备份中的攒钱计划。') : '') +
             '合并 ' +
             next.entries.length +
             ' 笔流水和 ' + (next.journal?.rows.length || 0) + ' 笔手记，重复交易自动跳过。',

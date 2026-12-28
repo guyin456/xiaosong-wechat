@@ -75,8 +75,8 @@ function partition(book, tx) {
   }
   async function change(action, side, paired, validate) {
     init();
-    if (action.type === 'goal') {
-      book.goal = validate({ items: [] }, action, side, paired).goal;
+    if (action.type === 'goal' || action.type === 'reviewGoal') {
+      book.goal = validate({ items: [],goal:book.goal }, action, side, paired).goal;
       return;
     }
     const id = 'i' + String(action.id);

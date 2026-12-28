@@ -14,7 +14,7 @@
       <button class="menu-row" bindtap="preferences" data-page="categories" disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/categories/more.svg"/>收支分类</view><view class="chevron"></view></button>
       <button class="menu-row" bindtap="preferences" data-page="overview" disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/categories/jar.svg"/>我的钱罐</view><view class="chevron"></view></button>
       <button class="menu-row" bindtap="preferences" data-page="fixed" disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/categories/home.svg"/>固定开销</view><view class="chevron"></view></button>
-      <button class="menu-row" bindtap="preferences" data-page="saving" disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/categories/chart.svg"/>个人规划</view><view class="chevron"></view></button>
+      <button class="menu-row" bindtap="preferences" data-page="saving" disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/categories/chart.svg"/>攒钱计划</view><view class="chevron"></view></button>
     </view>
     <view class="sheet list-sheet group">
       <button class="menu-row" bindtap="migrate" disabled="{{busy || locked}}">账单导入<view class="hint">{{importStatus || '历史明细与备份'}} <view class="chevron"></view></view></button>
