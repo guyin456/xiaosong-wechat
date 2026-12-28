@@ -40,6 +40,11 @@ function storage() {
     ...adapter(db),
     production: true,
     transaction: (work) => db.runTransaction((tx) => work(adapter(tx))),
+    async countBills(prefix) {
+      const result = await db.collection(collectionName)
+        .where({ _id: db.command.gt(prefix).and(db.command.lt(prefix + '~')) }).count();
+      return result.total;
+    },
     async keys(prefix, limit) {
       return (await db.collection(collectionFor(prefix))
         .where({ _id: db.command.gt(prefix).and(db.command.lt(prefix + '~')) })

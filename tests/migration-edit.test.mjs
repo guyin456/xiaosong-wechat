@@ -22,6 +22,7 @@ function fixture(t) {
     get:async key=>structuredClone(docs.get(key)),
     put:async (key,row)=>docs.set(key,structuredClone(row)),
     transaction:async work=>work(db),
+    countBills:async prefix=>[...docs.keys()].filter(k=>k.startsWith(prefix)).length,
     range:async (prefix,cursor,limit)=>[...docs.keys()].filter(k=>k.startsWith(prefix)&&k>prefix+cursor)
       .sort().slice(0,limit).map(k=>({_id:k,...structuredClone(docs.get(k))})),
   };
@@ -203,4 +204,163 @@ test('family edits preserve source identity, authorship and member permissions',
   const changed=await api().familyChange({id:book.id,revision:book.revision,change:edit});
   assert.deepEqual(changed.items,[{...entry,name:'家用',cents:2500,payer:'b',author:'a'}]);
   await assert.rejects(api().familyChange({id:book.id,revision:book.revision,change:edit}),{code:'CONFLICT'});
+});
+
+test('3,000 unchanged bills open with one verified request, no ledger writes, and one reconciliation', async t=>{
+  const {load,cache,calls}=fixture(t);
+  const first=load();
+  await first.connect();
+  await first.importEntries(rows(3000));
+  calls.length=0;
+  const writes=[];
+  const write=wx.setStorageSync;
+  wx.setStorageSync=(key,value)=>{writes.push(key);write(key,value);};
+  const cold=load();
+  assert.equal(cold.checkedLedger().rows.length,0);
+  await Promise.all([cold.ensureOnline(),cold.ensureOnline(),cold.ensureOnline()]);
+  assert.deepEqual(calls,['session']);
+  const report=cold.checkedLedger();
+  assert.equal(report.rows.length,3000);
+  assert.equal(report,cold.checkedLedger());
+  assert.deepEqual(writes,[]);
+  assert.ok(cache.has('squirrel-v1-'+cold.agentScope()+'-bill-version'));
+  cold.clearCloud();
+  assert.equal(cold.checkedLedger().rows.length,0);
+});
+
+test('a correction on another device and a deleted record sync in the session without downloading history',async t=>{
+  const {load,api,calls,docs}=fixture(t);
+  const store=load();
+  await store.connect();
+  const [bill,second]=rows(2);
+  await store.importEntries([bill,second]);
+  await api().correct({key:bill.key,field:'chosenKind',value:'income'});
+  await api().correct({key:bill.key,field:'chosenCategory',value:'医疗健康'});
+  await api().saveJournal({journal:{...journal.empty(),changes:{[second.key]:{deleted:true}}}});
+  assert.ok([...docs].find(([id])=>id.endsWith('-bill-updates'))[1].vault===1);
+  calls.length=0;
+  const cold=load();
+  await cold.ensureOnline();
+  assert.deepEqual(calls,['session']);
+  assert.equal(cold.ledger()[0].chosenCategory,'医疗健康');
+  assert.equal(cold.checkedLedger().rows.length,1);
+  assert.equal(cold.checkedLedger().rows[0].reportKind,'income');
+  await api().correct({key:bill.key,field:'chosenKind',value:''});
+  await api().correct({key:bill.key,field:'chosenCategory',value:''});
+  const again=load();
+  await again.ensureOnline();
+  assert.equal(again.ledger()[0].chosenCategory,undefined);
+  assert.equal(again.checkedLedger().rows[0].reportKind,'expense');
+  assert.deepEqual(calls,['session','session']);
+});
+
+test('legacy cache appears only after verification, then background pages arrive without erasing new notes',async t=>{
+  const {load,api,calls,cache}=fixture(t);
+  const first=load();
+  await first.connect();
+  await first.importEntries(rows(641));
+  const old=first.agentScope();
+  cache.delete('squirrel-v1-'+old+'-bill-version');
+  await api().importBills({entries:rows(642).slice(-1)});
+  calls.length=0;
+  const request=wx.cloud.callFunction;
+  let release;
+  const block=new Promise(r=>{release=r;});
+  wx.cloud.callFunction=async args=>{
+    if (args.data.action==='listBills') await block;
+    return request(args);
+  };
+  const cold=load();
+  assert.deepEqual(cold.ledger(),[]);
+  await cold.ensureOnline();
+  assert.equal(cold.status().syncing,true);
+  assert.equal(cold.checkedLedger().rows.length,641);
+  await cold.updateJournal(d=>{d.rows.push({id:'mmanual1',date:'2026-01-04',kind:'expense',
+    cents:1500,channel:'cash',note:'刚写的手记',category:'餐饮'});});
+  release();
+  await cold.waitForBills();
+  assert.equal(cold.status().syncing,false);
+  assert.equal(cold.checkedLedger().rows.length,643);
+  assert.equal(calls.filter(action=>action==='listBills').length,3);
+  calls.length=0;
+  const next=load();
+  await next.ensureOnline();
+  assert.deepEqual(calls,['session']);
+  assert.equal(next.checkedLedger().rows.length,643);
+});
+
+test('missing pages, expired delta history and different account id cannot pass the cache check',async t=>{
+  const {load,api,calls,cache}=fixture(t);
+  const first=load();
+  await first.connect();
+  const [bill] = rows(1);
+  await first.importEntries([bill]);
+  const scope='squirrel-v1-'+first.agentScope()+'-';
+  const id=Object.values(cache.get(scope+'ledger'))[0];
+  cache.delete(scope+'batch-'+id);
+  const cold=load();
+  await cold.ensureOnline();
+  assert.equal(cold.ledger().length,1);
+  for(let i=0;i<33;i++) await api().correct({key:bill.key,field:'chosenKind',value:i%2 ? 'expense':'income'});
+  calls.length=0;
+  const again=load();
+  await again.ensureOnline();
+  await again.waitForBills();
+  assert.ok(calls.includes('listBills'));
+  assert.equal(again.ledger()[0].chosenKind,'income');
+  cache.set(scope+'uid','different-account');
+  calls.length=0;
+  const fresh=load();
+  await fresh.ensureOnline();
+  assert.deepEqual(calls,['session','listBills']);
+  assert.equal(fresh.ledger().length,1);
+});
+
+test('logout in flight cannot revive the old book or its cache',async t=>{
+  const {load,api,cache}=fixture(t);
+  const first=load();
+  await first.connect();
+  await first.importEntries(rows(1));
+  await api().importBills({entries:rows(2).slice(1)});
+  const request=wx.cloud.callFunction;
+  let release;
+  const block=new Promise(r=>{release=r;});
+  wx.cloud.callFunction=async args=>{
+    if(args.data.action==='listBills') await block;
+    return request(args);
+  };
+  const cold=load();
+  await cold.ensureOnline();
+  assert.equal(cold.status().syncing,true);
+  cold.clearCloud();
+  release();
+  await tick();
+  assert.equal(cold.status().cloud,false);
+  assert.equal(cold.checkedLedger().rows.length,0);
+  assert.ok(![...cache.keys()].some(k=>k.includes('wx-')));
+});
+
+test('an interrupted refresh keeps the last complete ledger until a successful retry',async t=>{
+  const {load,api,calls}=fixture(t);
+  const first=load();
+  await first.connect();
+  await first.importEntries(rows(320));
+  await api().importBills({entries:rows(321).slice(-1)});
+  const request=wx.cloud.callFunction;
+  wx.cloud.callFunction=async args=>{
+    if(args.data.action==='listBills' && args.data.cursor) throw new Error('offline');
+    return request(args);
+  };
+  const cold=load();
+  await cold.ensureOnline();
+  await assert.rejects(cold.waitForBills(),/下拉重试/);
+  assert.equal(cold.ledger().length,320);
+  assert.equal(cold.status().connected,true);
+  wx.cloud.callFunction=request;
+  await cold.connect();
+  assert.equal(cold.checkedLedger().rows.length,321);
+  assert.equal(cold.status().syncMessage,'');
+  calls.length=0;
+  await load().ensureOnline();
+  assert.deepEqual(calls,['session']);
 });

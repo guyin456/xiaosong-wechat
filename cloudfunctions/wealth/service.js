@@ -75,6 +75,23 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
       await tx.put(key, row);
     }),
   };
+  // Imported source keys are append-only until the identity is retired. A
+  // count detects inserts. The only in-place updates are kind and category
+  // corrections, whose last 32 changes travel with the session snapshot.
+  const updateId = scope + '-bill-updates';
+  const updateWindow = 32;
+  async function saveCorrections(tx, entries) {
+    if (!entries.length) return;
+    const history = await tx.get(updateId) || { version:0, changes:[] };
+    for (const entry of entries) {
+      const {key,category,chosenKind,chosenCategory} = entry;
+      history.changes.push({key,category,chosenKind:chosenKind || '',chosenCategory:chosenCategory || ''});
+      history.version++;
+    }
+    history.changes = history.changes.slice(-updateWindow);
+    await tx.put(updateId,history);
+    for (const entry of entries) await tx.put(docKey(entry.key), {entry});
+  }
   const docKey = (key) => prefix + digest(key).slice(0, 32);
   const getPlan = async () => {
     const row = await storage.get(pid);
@@ -152,7 +169,14 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
     async session(event = {}) {
       if (event.expected && event.expected !== scope) throw new AppError('微信身份已切换，请手动连接自己的账本。', 'AUTH');
       const uid = await identity.touch('session', event);
-      return { scope, uid, aiEnabled: !!model.key, catalogSync:true };
+      const session = { scope, uid, aiEnabled: !!model.key, catalogSync:true };
+      if (event.sync === 1 && storage.countBills) {
+        const [page, notes, count, updates] = await Promise.all([
+          getPlan(), api.getJournal(), storage.countBills(prefix).catch(() => null), storage.get(updateId),
+        ]);
+        session.startup = {page,notes,count,version:updates?.version || 0,changes:updates?.changes || []};
+      }
+      return session;
     },
     async health() {
       await base.transaction(async tx => {
@@ -237,11 +261,17 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
     async listBills(e) {
       const cursor = e.cursor || '';
       if (cursor && !/^[0-9a-f]{32}$/.test(cursor)) throw new AppError('无效的账单分页。');
-      const rows = await storage.range(prefix, cursor, 81);
-      return {
-        entries: rows.slice(0, 80).map((r) => r.entry),
-        next: rows.length > 80 ? rows[79]._id.slice(prefix.length) : '',
-      };
+      // Keep the old page contract unless a newer client asks for a bundle.
+      // Short database reads also work on SDKs that cap a query at 100 rows.
+      const deadline = Date.now() + 1450;
+      const entries = [];
+      let next = cursor;
+      do {
+        const rows = await storage.range(prefix, next, 81);
+        entries.push(...rows.slice(0,80).map(row => row.entry));
+        next = rows.length > 80 ? rows[79]._id.slice(prefix.length) : '';
+      } while (e.bundle === true && next && entries.length < 320 && Date.now() < deadline);
+      return {entries,next};
     },
     async importBills(e) {
       return importBills(e.entries);
@@ -267,7 +297,7 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
           if (fresh && !fresh.chosenCategory && fresh.category === '待分类')
             entries.push({ ...fresh, category: row.category });
         }
-        for (const entry of entries) await tx.put(docKey(entry.key), { entry });
+        await saveCorrections(tx,entries);
         return { entries, unavailable: false };
       });
     },
@@ -282,7 +312,7 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
         if (!row) throw new AppError('找不到这笔交易。');
         if (e.value) row.entry[e.field] = e.value;
         else delete row.entry[e.field];
-        await tx.put(key, { entry: row.entry });
+        await saveCorrections(tx,[row.entry]);
         return row.entry;
       });
     },

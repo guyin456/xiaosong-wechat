@@ -65,6 +65,7 @@ Page({
       this.setData({ progress:'正在本机读取明细…' });
       const tabs = await qing.read(file, ui.read);
       await store.ensureOnline();
+      await store.waitForBills();
       if (!this.alive) return;
       if (scope !== store.agentScope()) throw new Error('账本已切换，请重新选择文件。');
       this.tabs = tabs;

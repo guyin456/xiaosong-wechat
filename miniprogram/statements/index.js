@@ -59,6 +59,8 @@ Page({
     this.drilling = false;
     this.render();
     this.stopWatching?.();
+    this.offSync?.();
+    this.offSync = store.watchSync(() => { if (!this.data.busy) this.render(); });
     let initial = true;
     this.stopWatching = store.migration.watch(job => {
       if (!initial && !this.data.busy && (job?.state === 'done' || job?.state === 'paused')) this.render();
@@ -75,9 +77,9 @@ Page({
     } catch (err) { this.setData({ error: err.message }); }
     finally { wx.stopPullDownRefresh(); }
   },
-  onHide() { this.stopWatching?.(); },
+  onHide() { this.stopWatching?.(); this.offSync?.(); },
   onUnload() {
-    this.stopWatching?.();
+    this.stopWatching?.(); this.offSync?.();
     if (this.resolvePass) this.resolvePass(null);
   },
   render() {
@@ -191,6 +193,7 @@ Page({
   },
   async pick(selected) {
     if (this.data.busy) return;
+    try { await store.waitForBills(); } catch (e) { return this.setData({error:e.message}); }
     const job = store.migration.status();
     if (job && job.state !== 'done') return this.setData({error:'请等小青账迁移完成后再导入对账。'});
     this.setData({ busy: true, status: '', error: '' });

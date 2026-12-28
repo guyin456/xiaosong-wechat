@@ -1,6 +1,6 @@
 <view wx:if="{{locked}}" class="page">
   <view class="sheet"><view class="section-title">微信私有账本</view>
-    <view class="row-note">{{lockError || '正在核对微信身份并同步账本…'}}</view>
+    <view class="row-note">{{lockError || '正在验证微信身份…'}}</view>
     <block wx:if="{{lockError}}">
       <button class="primary wide" bindtap="reconnect">重新连接</button>
       <button class="link wide" bindtap="useDevice">打开独立的本机账本</button>
@@ -10,9 +10,10 @@
 </view>
 <view wx:else class="page ledger">
   <view class="row heading">
-    <text class="section-title">{{monthName}}账本</text>
+    <view class="row"><text class="section-title">{{monthName}}账本</text><text class="hint" wx:if="{{syncing}}">同步中…</text></view>
     <button class="link settings" data-to="account" bindtap="navigate">账本设置 <view class="chevron"></view></button>
   </view>
+  <view class="warn" wx:if="{{syncMessage}}">{{syncMessage}}</view>
   <view class="row migration-tip" wx:if="{{job}}">
     <button class="link" data-to="migrate" bindtap="navigate">{{job.title}} · {{job.done}} / {{job.total}} 笔 <view class="chevron"></view></button>
     <button wx:if="{{job.state === 'done'}}" class="link" bindtap="dismiss">收起</button>

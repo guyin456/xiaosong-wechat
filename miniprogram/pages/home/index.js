@@ -6,24 +6,29 @@ const { dashboard } = require('../../lib/ledger-view');
 Page({
   data: { locked:true, lockError:'', busy:false, recent:[] },
   onShow() {
+    this.offSync?.();
+    this.offSync = store.watchSync(()=>this.render());
     this.offJob?.();
+    let first = true;
     this.offJob = store.migration.watch(job => {
       this.setData({job});
-      if (job?.state === 'done' || job?.state === 'paused') this.render();
+      if (!first && (job?.state === 'done' || job?.state === 'paused')) this.render();
     });
+    first = false;
     this.render();
     if (this.data.locked) return this.reconnect();
   },
-  onHide() { this.offJob?.(); },
-  onUnload() { this.offJob?.(); },
+  onHide() { this.offJob?.(); this.offSync?.(); },
+  onUnload() { this.offJob?.(); this.offSync?.(); },
   dismiss() { if (store.migration.status()?.state === 'done') store.migration.discard(); },
   render() {
     const state = store.status();
     if (state.cloud && !state.connected) {
-      this.setData({ locked:true, recent:[], net:'', income:'', hasBills:false, pending:0 });
+      this.setData({ locked:true, lockError:state.syncMessage || this.data.lockError, recent:[], net:'', income:'', hasBills:false, pending:0 });
       return;
     }
     this.setData({ locked:false, lockError:'', cloud:state.cloud,
+      syncing:state.syncing, syncMessage:state.syncMessage,
       ...dashboard(store.checkedLedger(), CashPlan.today()) });
   },
   async reconnect(refresh = false) {

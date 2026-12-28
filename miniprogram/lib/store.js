@@ -34,10 +34,15 @@ function notebook() {
   context();
   return read(active + '-journal', journal.empty());
 }
+let checked = null, openedRows = null;
 function checkedLedger() {
+  context();
+  if (checked) return checked;
   const book = notebook();
-  const result = reconcile(ledger(), book);
+  const result = reconcile(openedRows || ledger(), book);
+  openedRows = null;
   require('./classification').annotate(result.rows, book.catalog);
+  checked = result;
   return result;
 }
 let writingNotes = false;
@@ -71,6 +76,7 @@ async function updateJournal(change, expectedRevision, expectedScope) {
     }
     if (scope !== active) throw new Error('已保存到原账本，请重新打开。');
     write(scope + '-journal', saved);
+    checked = null;
     return saved;
   } finally { writingNotes = false; }
 }
@@ -117,6 +123,7 @@ function saveLedger(entries) {
     }
     write(active + '-ledger', swap);
     ledgerRevision++;
+    checked = openedRows = null;
   } catch (e) {
     for (const doc of Object.values(swap)) wx.removeStorageSync(PREFIX + active + '-batch-' + doc);
     throw e;
@@ -133,13 +140,14 @@ function appendMigration(entries) {
   try {
     write(active + '-ledger', { ...index, [id]:id });
     ledgerRevision++;
+    checked = openedRows = null;
   } catch (err) {
     wx.removeStorageSync(PREFIX + active + '-batch-' + id);
     throw err;
   }
 }
 const migration = require('./migration').createMigration({
-  owner:() => connected && active !== 'device' && actor ? active + '/' + actor + '/' + generation : '',
+  owner:() => connected && !background && !syncMessage && active !== 'device' && actor ? active + '/' + actor + '/' + generation : '',
   load:key => read(active + '-' + key, null),
   save:(key,value) => write(active + '-' + key,value),
   remove:key => wx.removeStorageSync(PREFIX + active + '-' + key),
@@ -162,47 +170,161 @@ async function request(action, data = {}) {
     });
   return result.data;
 }
-async function connect(enroll = false, expected = '') {
-  context();
-  const attempt = ++generation;
-  const session = await request('session', { enroll, expected });
-  if (!/^[a-f0-9]{32}$/.test(session.scope)) throw new Error('无法识别当前微信账户。');
-  const scope = 'wx-' + session.scope;
-  const credentials = { actor: session.uid || '' };
-  const [page, notes] = await Promise.all([request('getPlan', credentials), request('getJournal', credentials)]);
+let background = null, reconnecting = null, syncMessage = '';
+const syncListeners = new Set();
+function watchSync(fn) {
+  syncListeners.add(fn);
+  return () => syncListeners.delete(fn);
+}
+function syncChanged() {
+  for (const listener of syncListeners) {
+    try { listener(); } catch { /* a closed page cannot interrupt a sync */ }
+  }
+}
+const validAttempt = attempt => generation === attempt;
+function assertAttempt(attempt) {
+  if (!validAttempt(attempt)) throw new Error('已取消本次连接。');
+}
+async function downloadBills(credentials, attempt, minimum) {
   const entries = [];
   let cursor = '';
   do {
-    const batch = await request('listBills', { ...credentials, cursor });
+    assertAttempt(attempt);
+    const batch = await request('listBills', { ...credentials, cursor, bundle:true });
+    if (!Array.isArray(batch.entries) || (batch.next && batch.next <= cursor))
+      throw new Error('流水分页异常。');
     entries.push(...batch.entries);
-    if (batch.next && batch.next <= cursor) throw new Error('流水分页异常。');
     cursor = batch.next;
   } while (cursor);
-  if (generation !== attempt) throw new Error('已取消本次连接。');
+  assertAttempt(attempt);
+  if (entries.length < minimum) throw new Error('未取回全部流水，请下拉重试。');
+  return entries;
+}
+// Called only AFTER session verifies the expected WeChat scope. The random
+// account id also has to match, including after closing and reopening a book.
+function verifiedCache(scope, uid, info) {
+  if (!info || !uid || wx.getStorageSync(PREFIX + scope + '-uid') !== uid) return null;
+  try {
+    const index = wx.getStorageSync(PREFIX + scope + '-ledger');
+    if (!index || typeof index !== 'object') return null;
+    const entries = [], byKey = new Map();
+    for (const id of Object.values(index)) {
+      const rows = wx.getStorageSync(PREFIX + scope + '-batch-' + id);
+      if (!Array.isArray(rows) || !rows.length) return null;
+      for (const row of rows) {
+        if (!row?.key || byKey.has(row.key) || !row.date || !Number.isSafeInteger(row.cents)) return null;
+        byKey.set(row.key,row);
+        entries.push(row);
+      }
+    }
+    const saved = wx.getStorageSync(PREFIX + scope + '-bill-version'); // Written only after a complete sync.
+    const gap = info.version - saved?.version;
+    const stale = {entries,current:false};
+    if (info.count !== entries.length || saved?.uid !== uid ||
+        !Number.isSafeInteger(gap) || gap < 0 || !Array.isArray(info.changes) || gap > info.changes.length) return stale;
+    const updates = gap ? info.changes.slice(-gap) : [];
+    if (updates.some(change => !byKey.has(change.key))) return stale;
+    for (const change of updates) {
+      const row = byKey.get(change.key);
+      row.category = change.category;
+      for (const field of ['chosenKind','chosenCategory']) {
+        if (change[field]) row[field] = change[field];
+        else delete row[field];
+      }
+    }
+    return {entries,current:true,dirty:gap > 0};
+  } catch { return null; }
+}
+function installBills(entries, info, dirty) {
+  if (dirty) saveLedger(entries);
+  // Don't certify legacy downloads or a changing data set as up to date.
+  if (!info || info.count !== entries.length || !Number.isSafeInteger(info.version)) {
+    wx.removeStorageSync(PREFIX + active + '-bill-version');
+  } else if (dirty) {
+    write(active + '-bill-version',{uid:actor,version:info.version});
+  }
+  checked = null;
+  openedRows = entries;
+}
+async function refreshInBackground(credentials,attempt,info,minimum) {
+  try {
+    const entries = await downloadBills(credentials,attempt,minimum);
+    assertAttempt(attempt);
+    installBills(entries,info,true);
+  } catch (err) {
+    if (!validAttempt(attempt)) return;
+    if (['AUTH','CLOSED','CLOSING'].includes(err.code)) {
+      connected = false;
+      actor = '';
+      checked = openedRows = null;
+      snapshot = {profile:null,revision:0};
+      syncMessage = '请重新验证微信身份。';
+    } else syncMessage = '显示上次同步的流水，下拉重试';
+  } finally {
+    if (validAttempt(attempt)) {
+      background = null;
+      syncChanged();
+      migration.notify();
+      if (connected && !syncMessage) migration.auto();
+    }
+  }
+}
+async function waitForBills() {
+  if (background) await background;
+  if (syncMessage) throw new Error(syncMessage);
+}
+async function connect(enroll = false, expected = '') {
+  context();
+  const attempt = ++generation;
+  background = null;
+  syncMessage = '';
+  const session = await request('session', { enroll, expected, sync:1 });
+  assertAttempt(attempt);
+  if (!/^[a-f0-9]{32}$/.test(session.scope) || (expected && expected !== session.scope))
+    throw new Error('无法识别当前微信账户。');
+  const scope = 'wx-' + session.scope;
+  const credentials = { actor: session.uid || '' };
+  const info = session.startup;
+  const [page, notes] = info ? [info.page,info.notes] :
+    await Promise.all([request('getPlan', credentials), request('getJournal', credentials)]);
+  assertAttempt(attempt);
+  const cache = verifiedCache(scope,credentials.actor,info);
+  const minimum = Math.max(cache?.entries.length || 0, info?.count || 0);
+  const defer = !!(expected && cache?.entries.length && !cache.current);
+  const reuse = cache?.current || defer;
+  const entries = reuse ? cache.entries : info?.count === 0 && !minimum ? [] : await downloadBills(credentials,attempt,minimum);
+  assertAttempt(attempt);
   const previous = { active, snapshot, connected, actor, catalogSync };
   active = scope;
   actor = credentials.actor;
   connected = true;
+  checked = openedRows = null;
   try {
     if (read(scope + '-uid', '') && read(scope + '-uid', '') !== actor) purge(scope);
-    saveLedger(entries);
     const localCatalog = read(scope + '-journal', {}).catalog;
     catalogSync = session.catalogSync === true;
     const cachedNotes = !notes.catalog && localCatalog ? { ...notes, catalog:localCatalog } : notes;
-    write(scope + '-journal', journal.validate(cachedNotes));
+    const validated = journal.validate(cachedNotes);
+    const priorNotes = read(scope + '-journal',null);
     const cached = read(scope + '-profile', {});
     snapshot = { profile: page.profile, starter: starterFrom(page.starter), revision: page.revision, composer: cached.composer || '' };
     if (cached.agent?.baseRevision === page.revision) snapshot.agent = cached.agent;
-    write(scope + '-profile', snapshot);
-    write(scope + '-uid', actor);
-    write('last-account', scope);
+    if (defer) openedRows = entries;
+    else installBills(entries,info,!reuse || cache.dirty);
+    if (!priorNotes || priorNotes.revision !== validated.revision || !info ||
+        JSON.stringify(priorNotes) !== JSON.stringify(validated)) write(scope + '-journal',validated);
+    if (JSON.stringify(cached) !== JSON.stringify(snapshot)) write(scope + '-profile',snapshot);
+    if (read(scope + '-uid','') !== actor) write(scope + '-uid',actor);
+    if (read('last-account','') !== scope) write('last-account',scope);
     chatVersion++;
   } catch (e) {
     ({ active, snapshot, connected, actor, catalogSync } = previous);
+    checked = openedRows = null;
     throw e;
   }
+  if (defer) background = refreshInBackground(credentials,attempt,info,minimum);
   migration.notify();
-  migration.auto();
+  if (!defer) migration.auto();
   return session;
 }
 function keys() { return wx.getStorageInfoSync?.().keys || []; }
@@ -214,12 +336,14 @@ function purge(scope) {
     for (let i=0;i<pending.total;i+=require('./migration').SIZE) wx.removeStorageSync(prefix + 'qing-job-' + pending.id + '-' + i);
   wx.removeStorageSync(prefix + 'qing-job');
   const cache = Object.values(wx.getStorageSync(prefix + 'ledger') || {}).map(v => 'batch-' + v);
-  for (const name of ['uid','profile','journal','ledger','jar-choices','deepseek','speech',...cache])
+  for (const name of ['uid','profile','journal','ledger','bill-version','jar-choices','deepseek','speech',...cache])
     wx.removeStorageSync(prefix + name);
   for (const key of keys()) if (key.startsWith(prefix)) wx.removeStorageSync(key);
   wx.removeStorageSync('squirrel-channel-' + scope);
 }
 function device() {
+  background = reconnecting = checked = openedRows = null;
+  syncMessage = '';
   generation++;
   chatVersion++;
   actor = '';
@@ -250,13 +374,18 @@ function clearChat() {
 }
 function status() {
   context();
-  return { cloud: active !== 'device', connected, profile: snapshot.profile, starter: snapshot.starter || null, revision: snapshot.revision };
+  return { cloud: active !== 'device', connected, syncing:!!background, syncMessage, profile: snapshot.profile, starter: snapshot.starter || null, revision: snapshot.revision };
 }
 async function ensureOnline() {
   context();
   if (active !== 'device' && !connected) {
     const expected = active;
-    await connect(false, expected.slice(3));
+    if (!reconnecting || reconnecting.scope !== expected) {
+      const pending = {scope:expected,promise:connect(false,expected.slice(3))};
+      reconnecting = pending;
+      pending.promise.finally(() => { if (reconnecting === pending) reconnecting = null; }).catch(()=>{});
+    }
+    await reconnecting.promise;
     if (active !== expected) throw new Error('微信账户已切换，请重新打开页面。');
   }
 }
@@ -363,6 +492,8 @@ async function classifyNew(keys, scope, onProgress) {
   return result;
 }
 async function importEntries(incoming, onProgress, migrationOptions) {
+  await ensureOnline();
+  await waitForBills();
   if (migration.status() && migration.status().state !== 'done') throw new Error('小青账迁移尚未完成，请完成后再导入其他账单。');
   return importRows(incoming, onProgress, migrationOptions);
 }
@@ -417,6 +548,7 @@ async function importRows(incoming, onProgress, migration) {
 async function correct(key, field, value) {
   if (!['chosenKind', 'chosenCategory'].includes(field)) throw new Error('无效的修改。');
   await ensureOnline();
+  await waitForBills();
   const scope = active;
   const version = generation;
   const book = notebook();
@@ -475,5 +607,5 @@ module.exports = {
   device,
   deviceDraft,
   request,
-  ensureOnline,
+  ensureOnline, waitForBills, watchSync,
 };

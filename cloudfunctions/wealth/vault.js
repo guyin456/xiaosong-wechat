@@ -3,7 +3,7 @@ const crypto = require('node:crypto');
 // Keep public routing metadata separate from authenticated document contents.
 // Attachment chunks are already sealed with a different key per import.
 function sensitive(id) {
-  return /^(?:[0-9a-f]{32}-(?:plan$|journal$|b-)|h[amifpx]-|u-|audit-|pending-|close-)/.test(id);
+  return /^(?:[0-9a-f]{32}-(?:plan$|journal$|bill-updates$|b-)|h[amifpx]-|u-|audit-|pending-|close-)/.test(id);
 }
 function vault(raw, env) {
   const encoded = env.LEDGER_ENCRYPTION_KEY;
