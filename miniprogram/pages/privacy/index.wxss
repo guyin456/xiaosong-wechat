@@ -1,0 +1,13 @@
+.privacy .hero {background: #51243d; color: #fffaf3; padding: 38rpx}
+.hero .row-note, .eyebrow {color: #f6dbca}
+.eyebrow {font-size: 24rpx; margin-bottom: 8rpx}
+.badges {display: flex; flex-wrap: wrap; gap: 10rpx; margin-top: 28rpx}
+.badges text {border-radius: 36rpx; padding: 9rpx 19rpx; background: rgba(255,255,255,.12); font-size: 23rpx}
+.privacy .explain {padding: 22rpx 0; border-bottom: 1rpx solid var(--line)}
+.privacy .list-sheet .row.hint {min-height: 92rpx; font-size: 24rpx}
+.subject {font-weight: 600; margin-top: 28rpx}
+.subject:first-child {margin-top: 0}
+.privacy .sheet .row {min-height: 56rpx; font-size: 26rpx}
+.privacy button.menu-row.danger {color: var(--danger)}
+.privacy .tail {margin: 24rpx 12rpx}
+.privacy .sheet .row-note {line-height: 1.7}

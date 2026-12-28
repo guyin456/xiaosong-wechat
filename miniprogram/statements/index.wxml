@@ -1,0 +1,110 @@
+<view class="page">
+  <block wx:if="{{scope}}">
+    <view class="hint">{{monthLabel}} · {{count}} 笔流水</view>
+    <view class="screen-heading scope-name">{{scopeTitle}}</view>
+    <view wx:if="{{scope.kind !== 'review'}}" class="scope-total">{{scope.kind === 'income' ? '收入' : '净支出'}} <text class="amount">{{scopeAmount}}</text></view>
+    <view wx:if="{{subgroups.length}}" class="sheet split-total">
+      <view class="row" wx:for="{{subgroups}}" wx:key="key"><text>{{item.name}}</text><text class="amount">{{item.value}}</text></view>
+    </view>
+  </block>
+  <block wx:else>
+    <block wx:if="{{months.length}}">
+      <view class="title-row">
+        <picker range="{{months}}" value="{{monthIndex}}" bindchange="month" disabled="{{busy}}">
+          <view class="month-button">{{monthLabel}}<view class="chevron"></view></view>
+        </picker>
+        <button class="link" bindtap="pick" disabled="{{busy}}" loading="{{busy}}">导入对账</button>
+      </view>
+      <view class="hero compact-summary">
+        <view><view class="hero-caption">净支出</view><view class="amount">{{net}}</view></view>
+        <view><view class="hero-caption">收入</view><view class="amount">{{income}}</view></view>
+        <view wx:if="{{hasRefund && mode !== '对账'}}" class="hero-caption breakdown">支出 {{spent}} · 退款 {{refunded}}</view>
+        <view wx:if="{{mode === '对账'}}" class="hero-caption breakdown">已配对 {{check.matched}} 笔 · 待核对 {{check.pending}} 笔{{check.duplicates ? ' · 已排重 ' + check.duplicates + ' 笔' : ''}}</view>
+      </view>
+      <button wx:if="{{review && mode !== '对账'}}" class="row review-row" bindtap="reviewRows">
+        <text>{{review}} 笔待核对</text><view class="chevron"></view>
+      </button>
+    </block>
+    <view wx:else class="sheet empty">
+      <view class="section-title">{{busy ? '正在读取账单…' : '还没有记录'}}</view>
+      <view class="hint">从微信聊天选择微信、支付宝或银行账单。</view>
+      <view class="actions">
+        <button class="primary" bindtap="openEntry" disabled="{{busy}}">记一笔</button>
+        <button class="secondary" bindtap="pick" disabled="{{busy}}">导入对账</button>
+      </view>
+    </view>
+    <view wx:if="{{status}}" class="notice">{{status}}</view>
+  </block>
+  <view wx:if="{{error}}" class="warn">{{error}}</view>
+  <block wx:if="{{months.length || scope}}">
+    <view wx:if="{{!scope}}" class="switcher ledger-switcher">
+      <button wx:for="{{modes}}" wx:key="*this" class="{{mode === item ? 'selected' : ''}}" bindtap="mode" data-mode="{{item}}">{{item}}</button>
+    </view>
+    <block wx:if="{{mode === '对账'}}"><include src="./check.wxml"/></block>
+    <block wx:elif="{{mode === '统计'}}">
+      <view class="row stats-kind">
+        <text class="section-title">{{incomeStats ? '收入分类' : '支出分类'}}</text>
+        <button class="link" bindtap="statsKind" data-kind="{{incomeStats ? 'expense' : 'income'}}">{{incomeStats ? '看支出' : '看收入'}}</button>
+      </view>
+      <view wx:if="{{categories.length}}" class="sheet list-sheet">
+        <button class="category-line" wx:for="{{categories}}" wx:key="key" bindtap="drill" data-kind="{{incomeStats ? 'income' : 'category'}}" data-key="{{item.key}}">
+          <view class="row">
+            <text>{{item.key}}</text>
+            <view class="amount">{{item.value}} <view class="chevron"></view></view>
+          </view>
+          <view class="cat-track"><view class="cat-fill {{item.refund ? 'refund-bar' : ''}}" style="width:{{item.width}}%"></view></view>
+        </button>
+      </view>
+      <view wx:else class="sheet hint">这个月还没有已确认的{{incomeStats ? '收入' : '消费或退款'}}。</view>
+      <view class="section"><text class="section-title">每日净支出</text></view>
+      <view class="sheet calendar">
+      <view wx:for="{{weekdays}}" wx:key="*this" class="weekday">{{item}}</view>
+      <block wx:for="{{calendar}}" wx:key="key">
+        <view wx:if="{{!item.day}}" class="day-space"></view>
+        <button wx:else class="day-cell {{item.active ? 'has-bill' : 'inactive'}} {{item.refund ? 'refund-day' : ''}}"
+          aria-label="{{item.label}}" disabled="{{!item.active}}" data-kind="day" data-key="{{item.key}}" bindtap="drill">
+          <text>{{item.day}}</text><text class="day-money">{{item.value}}</text>
+        </button>
+      </block>
+      </view>
+    </block>
+    <block wx:else>
+      <input wx:if="{{!scope}}" class="search" confirm-type="search" bindinput="search" value="{{keyword}}" placeholder="搜索商户、分类或日期"/>
+      <view wx:if="{{details.length}}" class="sheet list-sheet">
+        <button wx:for="{{details}}" wx:key="key" class="menu-row" bindtap="edit" data-key="{{item.key}}">
+          <view class="entry-text">
+            <view class="entry-name">{{item.label}}</view>
+            <view class="row-note">{{item.date}} · {{item.source}} · {{item.kind}}</view>
+            <view wx:if="{{item.origin}}" class="row-note">{{item.origin}}</view>
+          </view>
+          <view class="entry-amount">
+            <view class="amount {{item.credit ? 'credit' : ''}}">{{item.amount}}</view>
+            <view wx:if="{{item.category !== item.label && item.category !== '其他收入'}}" class="row-note">{{item.category}}</view>
+          </view>
+        </button>
+        <button wx:if="{{more}}" class="link wide" bindtap="more">加载更多</button>
+      </view>
+      <view wx:else class="sheet hint">{{keyword ? '没有找到匹配的流水。' : '这里暂时没有流水。'}}</view>
+      <button wx:if="{{scope.kind === 'day'}}" class="link wide" bindtap="openEntry" data-day="{{scope.key}}">＋ 补记这一天</button>
+    </block>
+  </block>
+  <block wx:if="{{passwordDialog || choices}}">
+    <view class="sheet-shade" bindtap="closeEdit"></view>
+    <view class="choice-sheet" wx:if="{{passwordDialog}}">
+      <text class="section-title">账单附件密码</text>
+      <input class="search" password focus value="{{password}}" bindinput="setPass" placeholder="输入导出时收到的密码"/>
+      <view class="actions">
+        <button class="secondary" data-cancel="1" bindtap="completePass">取消</button>
+        <button class="primary" bindtap="completePass">解锁</button>
+      </view>
+    </view>
+    <view class="choice-sheet" wx:else>
+      <view class="row"><view class="section-title">{{choiceTitle}}</view><button class="link" bindtap="closeEdit">关闭</button></view>
+      <scroll-view scroll-y class="choice-scroll">
+        <view class="choices">
+          <button wx:for="{{choices}}" wx:key="value" class="choice {{item.selected ? 'chosen' : ''}}" data-index="{{index}}" bindtap="apply">{{item.label}}</button>
+        </view>
+      </scroll-view>
+    </view>
+  </block>
+</view>

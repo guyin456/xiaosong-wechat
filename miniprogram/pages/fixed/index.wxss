@@ -1,0 +1,8 @@
+.hero-amount{margin-top:8rpx}
+.charge,.field{border-bottom:1rpx solid var(--line);min-height:108rpx}
+.charge:last-child{border:0}
+.page button.info{flex:1;text-align:left;min-width:0;padding:28rpx 0}
+.title{font-weight:600;overflow-wrap:anywhere}
+.field input{text-align:right;flex:1;height:96rpx;min-width:0}
+.page .wide{margin-top:28rpx}
+.page .link.wide{color:var(--danger)}

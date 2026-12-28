@@ -1,0 +1,410 @@
+const store = require('../lib/store'),
+  { CashBills: bills } = require('../lib/engine'),
+  ui = require('../lib/ui'),
+  reader = require('./reader');
+const classification = require('../lib/classification');
+const { calendar, breakdown, selectRows } = require('./report');
+const jars = require('../lib/jars');
+const check = require('./check');
+const { isQing } = require('../lib/history');
+const { totals, line, cash:asMoney } = require('../lib/ledger-view');
+const kindNames = {
+  expense: '支出',
+  refund: '退款',
+  income: '收入',
+  transfer: '划转',
+  review: '待核对',
+  duplicate: '重复',
+};
+Page({
+  ...check.actions,
+  data: {
+    busy: false,
+    mode: '流水',
+    modes: ['流水', '统计', '对账'],
+    weekdays: ['一', '二', '三', '四', '五', '六', '日'],
+    scope: null,
+    keyword: '',
+    months: [],
+    month: '',
+    status: '',
+    error: '',
+    limit: 60,
+    passwordDialog: false,
+    password: '',
+  },
+  onLoad(options = {}) {
+    if (options.check === '1') this.setData({ mode: '对账' });
+    if (options.from === 'qing') this.setData({ mode:'流水', keyword:'小青账' });
+    if (/^\d{4}-(0[1-9]|1[0-2])$/.test(options.month)) this.setData({ month: options.month });
+    if (
+      ['day', 'category', 'income', 'review', 'jar'].includes(options.kind) &&
+      options.key &&
+      /^\d{4}-\d{2}$/.test(options.month)
+    ) {
+      let key = options.key;
+      try { key = decodeURIComponent(key); } catch { /* already decoded by the client */ }
+      this.setData({
+        month: options.month,
+        mode: '流水',
+        scope: { kind: options.kind, key },
+        scopeTitle: options.kind === 'review' ? '待核对' : options.kind === 'jar' ? '钱罐流水' : key,
+      });
+      wx.setNavigationBarTitle({ title: '账单明细' });
+    }
+    const channel = this.getOpenerEventChannel();
+    if (channel && channel.on) channel.on('statements', (files) => this.pick(files));
+  },
+  onShow() {
+    this.drilling = false;
+    this.render();
+  },
+  async onPullDownRefresh() {
+    try {
+      if (!this.data.busy && store.status().cloud) {
+        this.setData({ busy: true });
+        try { await store.connect(); this.closeMatch(); this.render(); }
+        finally { this.setData({ busy: false }); }
+      }
+    } catch (err) { this.setData({ error: err.message }); }
+    finally { wx.stopPullDownRefresh(); }
+  },
+  onUnload() {
+    if (this.resolvePass) this.resolvePass(null);
+  },
+  render() {
+    this.result = store.checkedLedger();
+    this.revision = store.notebook().revision;
+    this.owner = store.agentScope();
+    const all = this.result.rows;
+    const months = [...new Set(all.map((e) => e.date.slice(0, 7)))].sort().reverse();
+    const scope = this.data.scope;
+    const month = (scope || months.includes(this.data.month)) ? this.data.month : months[0] || '';
+    const rows = all
+        .filter((e) => e.date.startsWith(month))
+        .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time)),
+      { report, income, net, spent, refunded } = totals(rows);
+    this.monthRows = rows;
+    if (scope?.kind === 'jar') {
+      const defs = jars.definitions(store.status().profile?.settings);
+      const assigned = jars.assignments(defs, all, store.jarChoices());
+      this.monthRows = rows.filter((row) => assigned.get(row.key) === scope.key);
+      this.setData({ scopeTitle: defs.find((item) => item.key === scope.key)?.name || '钱罐流水' });
+    }
+    this.setData({
+      months,
+      month,
+      monthLabel: month ? month.slice(0, 4) + ' 年 ' + Number(month.slice(5)) + ' 月' : '',
+      monthIndex: months.indexOf(month),
+      net, income, spent, refunded, hasRefund:report.refund > 0,
+      review:report.review,
+      duplicates: report.duplicates,
+      calendar:this.data.mode === '统计' ? calendar(month, report.days, rows) : [],
+      categories:this.data.mode === '统计' ? breakdown(rows,null,this.data.incomeStats) : [],
+      subgroups:['category','income'].includes(scope?.kind) ? breakdown(rows,scope,scope.kind === 'income') : [],
+    });
+    this.refreshDetails();
+    if (this.data.mode === '对账') this.showCheck();
+  },
+  refreshDetails() {
+    const selected = selectRows(this.monthRows || [], this.data.scope, this.data.keyword);
+    const summary = bills.summarize(selected);
+    this.setData({
+      scopeAmount: this.data.scope?.kind === 'income' ? totals(selected).income : asMoney(summary.spend - summary.refund),
+      count: selected.length,
+      more: selected.length > this.data.limit,
+      details: selected.slice(0,this.data.limit).map(e => ({
+        ...line(e),
+        origin:isQing(e) ? [e.description, e.reason].filter(Boolean).join(' · ') : '',
+      })),
+    });
+  },
+  statsKind(e) {
+    this.setData({ incomeStats:e.currentTarget.dataset.kind === 'income' });
+    this.render();
+  },
+  reviewRows(e) {
+    if (!this.result) return this.drill(e);
+    this.tab = 'check';
+    this.checkLimit = 24;
+    this.setData({ mode: '对账' });
+    this.showCheck();
+  },
+  drill(e) {
+    const { kind, key } = e.currentTarget.dataset;
+    if (!key || this.drilling) return;
+    this.drilling = true;
+    wx.navigateTo({
+      url:
+        '/statements/index?month=' +
+        encodeURIComponent(this.data.month) +
+        '&kind=' +
+        kind +
+        '&key=' +
+        encodeURIComponent(key),
+      fail: () => {
+        this.drilling = false;
+      },
+    });
+  },
+  search(e) {
+    this.setData({ keyword: e.detail.value, limit: 60 });
+    this.refreshDetails();
+  },
+  month(e) {
+    this.tab = '';
+    this.setData({
+      status: '',
+      month: this.data.months[Number(e.detail.value)],
+      keyword: '',
+      limit: 60,
+    });
+    this.render();
+  },
+  mode(e) {
+    this.setData({ mode: e.currentTarget.dataset.mode });
+    if (this.data.mode === '对账') this.showCheck();
+    else this.render();
+  },
+  more() {
+    this.setData({ limit: this.data.limit + 60 });
+    this.refreshDetails();
+  },
+  migrate(file) {
+    const selected = file?.path && file?.name ? file : null;
+    wx.navigateTo({ url:'/statements/migrate', success:result => {
+      if (selected) result.eventChannel.emit('qing', selected);
+    } });
+  },
+  classificationProgress(current, total) {
+    this.setData({ status: '流水已保存，正在分类 ' + current + ' / ' + total });
+  },
+  async pick(selected) {
+    if (this.data.busy) return;
+    this.setData({ busy: true, status: '', error: '' });
+    const messages = [];
+    const months = new Set();
+    let completed = false;
+    try {
+      const files = Array.isArray(selected) ? selected : await ui.statementFiles();
+      for (const f of files) {
+        try {
+          if (f.size > 12 * 1024 * 1024) throw new Error('单份文件请控制在 12 MB 以内。');
+          let parsed, r;
+          try {
+            parsed = await reader.parse(f, ui.read);
+          } catch (parseError) {
+            if (parseError.code === 'QING') {
+              if (files.length === 1 && /\.(csv|tsv|xlsx?)$/i.test(f.name)) return this.migrate(f);
+              throw parseError;
+            }
+            if (!/\.(pdf|zip)$/i.test(f.name) || !store.status().connected) throw parseError;
+            if (
+              !(await ui.confirm(
+                '使用云端解析',
+                parseError.message + ' 是否把此附件交给自己的微信云账本临时解析？',
+                '解析',
+              ))
+            )
+              continue;
+            const before = new Set(store.ledger().map((item) => item.key));
+            r = await this.cloudFile(f);
+            await store.connect();
+            for (const item of store.ledger()) if (!before.has(item.key)) months.add(item.date.slice(0,7));
+          }
+          if (parsed) {
+            if (!parsed.entries.length && !parsed.journal?.rows.length)
+              throw new Error('未找到可导入的交易，请检查账单日期、金额和文件格式。');
+            r = await store.importEntries(parsed.entries, this.classificationProgress.bind(this));
+            await store.mergeJournal(parsed.journal);
+            for (const item of [...parsed.entries, ...(parsed.journal?.rows || [])]) months.add(item.date.slice(0,7));
+            r.skipped = parsed.skipped;
+          }
+          completed = true;
+          messages.push((files.length > 1 ? f.name + ' · ' : '') + '新增 ' + r.added + ' 笔，重复 ' + r.duplicates + ' 笔' +
+            (r.skipped ? '，跳过 ' + r.skipped + ' 行' : '') +
+            (r.modelCount ? '，DeepSeek 已分类 ' + r.modelCount + ' 笔' : '') +
+            (r.modelUnavailable || r.cloudFallback ? '，部分流水请手动分类' : '') +
+            (parsed?.journal?.rows.length ? '，已合并备份手记' : ''));
+        } catch (e) {
+          messages.push(f.name + '：' + e.message);
+        }
+      }
+    } catch (e) {
+      this.setData({ error: e.message });
+    } finally {
+      if (completed) {
+        this.tab = '';
+        this.checkLimit = 24;
+        const dates = [...months].sort().reverse();
+        const manual = new Set(store.notebook().rows.map((item) => item.date.slice(0,7)));
+        const month = dates.find((key) => manual.has(key)) || dates[0] || this.data.month;
+        this.setData({ mode: '对账', month, keyword: '', limit: 60 });
+        if (months.size > 1) messages.push('共 ' + months.size + ' 个月，点顶部月份切换。');
+      }
+      this.setData({ busy: false, status: messages.join('\n') });
+      this.render();
+    }
+  },
+  async cloudFile(f) {
+    const bytes = new Uint8Array(await ui.read(f.path));
+    const ticket = await store.request('fileStart', { size: bytes.byteLength });
+    try {
+      for (let offset = 0, i = 0; offset < bytes.length; offset += ticket.chunkSize, i++) {
+        const block = bytes.slice(offset, offset + ticket.chunkSize);
+        await store.request('filePart', {
+          ticket: ticket.token,
+          index: i,
+          bytes: wx.arrayBufferToBase64(block.buffer),
+        });
+      }
+      let password = '';
+      for (let tries = 0; tries < 5; tries++) {
+        const res = await store.request('fileFinish', {
+          ticket: ticket.token,
+          name: f.name,
+          password,
+        });
+        if (!res.passwordRequired) {
+          const scope = store.agentScope(), pending = [];
+          const report = {
+            added: 0,
+            duplicates: 0,
+            modelCount: 0,
+            skipped: res.skipped,
+            modelUnavailable: false,
+          };
+          for (let index = 0; index < res.batches; index++) {
+            this.setData({
+              status: '正在整理流水 ' + (index + 1) + ' / ' + res.batches,
+            });
+            const part = await store.request('fileBatch', {
+              ticket: ticket.token,
+              index,
+            });
+            pending.push(...(part.pendingKeys || []));
+            for (const field of ['added', 'duplicates', 'modelCount']) report[field] += part[field];
+            report.modelUnavailable ||= part.modelUnavailable;
+          }
+          if (pending.length) {
+            const ai = await store.classifyNew(pending, scope, this.classificationProgress.bind(this));
+            report.modelCount += ai.entries.length;
+            report.modelUnavailable ||= ai.unavailable;
+          }
+          return report;
+        }
+        password = await this.askPassword();
+        if (password === null) throw new Error('已取消解锁。');
+      }
+      throw new Error('请检查附件密码后重试。');
+    } finally {
+      await store.request('fileDelete', { ticket: ticket.token }).catch(() => {});
+    }
+  },
+  askPassword() {
+    this.setData({ passwordDialog: true, password: '' });
+    return new Promise((resolve) => {
+      this.resolvePass = resolve;
+    });
+  },
+  setPass(e) {
+    this.setData({ password: e.detail.value });
+  },
+  completePass(e) {
+    if (this.resolvePass) this.resolvePass(e.currentTarget.dataset.cancel ? null : this.data.password);
+    this.resolvePass = null;
+    this.setData({ passwordDialog: false, password: '' });
+  },
+  edit(e) {
+    if (this.data.busy) return;
+    const key = e.currentTarget.dataset.key;
+    const row = this.monthRows.find((entry) => entry.key === key);
+    if (row?.source === 'manual') {
+      const options = ['修改手记', '查看对账'];
+      if (row.reportKind === 'expense') options.push('记到家庭账本');
+      return wx.showActionSheet({ itemList: options, success: ({ tapIndex }) => {
+        if (tapIndex === 0) this.openEntry({ currentTarget: { dataset: { id: row.manualId } } });
+        else if (tapIndex === 1) wx.navigateTo({url: '/statements/index?check=1&month=' + row.date.slice(0,7)});
+        else if (tapIndex === 2) check.share(row);
+      } });
+    }
+    if (!row) return;
+    const defs = store.status().profile && ['expense', 'refund'].includes(row?.reportKind)
+      ? jars.definitions(store.status().profile?.settings)
+      : [];
+    const itemList = ['修改收支用途', '修改分类'];
+    if (defs.length) itemList.push('调整钱罐');
+    if (row.reportKind === 'expense') itemList.push('记到家庭账本');
+    if (row.manualId) itemList.push('修改手记');
+    if (isQing(row) && row.reason === '小青账与支付流水同日同额') {
+      itemList.push('是同一笔，不重复计入', '是两笔，分别计入');
+    }
+    if (row.reason === '银行卡扣款疑似重复') itemList.push('确认重复，不计收支');
+    wx.showActionSheet({
+      itemList,
+      success: (r) => {
+        const selected = itemList[r.tapIndex];
+        if (selected === '修改分类') return this.category(row);
+        if (selected === '记到家庭账本') return check.share(row);
+        if (selected === '修改手记') return this.openEntry({ currentTarget: { dataset: { id: row.manualId } } });
+        if (selected === '是同一笔，不重复计入' || selected === '是两笔，分别计入') {
+          return store.correct(key, 'chosenKind', selected === '是两笔，分别计入' ? row.kind : 'transfer')
+            .then(() => this.render()).catch((error) => this.setData({ error:error.message }));
+        }
+        if (selected === '确认重复，不计收支') {
+          return store.correct(key, 'chosenKind', 'transfer').then(() => this.render())
+            .catch((error) => this.setData({ error: error.message }));
+        }
+        const field = ['chosenKind', 'chosenCategory', 'jar'][r.tapIndex];
+        this.chooseCorrection(key, field, defs);
+      },
+    });
+  },
+  category(row) {
+    const kind = row.reportKind === 'review' ? row.kind : row.reportKind;
+    const scope = this.owner;
+    let revision = this.revision;
+    classification.open(kind, row.categoryPath, async path => {
+      if (scope !== store.agentScope()) return;
+      try {
+        if (!path && row.chosenCategory) await store.correct(row.key,'chosenCategory','');
+        await store.updateJournal(draft => {
+          classification.tag(draft,row.key,kind,path);
+        },revision,scope);
+        this.render();
+      } catch (err) { this.setData({ error:err.message }); }
+    }, ({before,revision:next}) => { if (revision === before) revision = next; });
+  },
+  chooseCorrection(key, field, defs) {
+    const values = field === 'jar' ? ['', ...defs.map((item) => item.key)]
+      : field === 'chosenKind' ? ['', ...bills.kinds] : ['', ...bills.categories];
+    this.editKey = key;
+    this.editField = field;
+    this.editValues = values;
+    const entry = this.monthRows.find((row) => row.key === key);
+    const selected = field === 'jar' ? store.jarChoices()[key] : entry?.[field];
+    this.setData({
+      choiceTitle: { chosenKind: '收支用途', chosenCategory: '交易分类', jar: '调整钱罐' }[field],
+      choices: values.map((value, index) => ({
+        value,
+        selected: value === (selected || ''),
+        label: !value ? '恢复自动判断' : field === 'jar' ? defs[index - 1].name
+          : field === 'chosenKind' ? kindNames[value] : value,
+      })),
+    });
+  },
+  async apply(e) {
+    const value = this.editValues[Number(e.currentTarget.dataset.index)];
+    try {
+      if (this.editField === 'jar') store.chooseJar(this.editKey, value);
+      else await store.correct(this.editKey, this.editField, value);
+      this.setData({ choices: null });
+      this.render();
+    } catch (err) {
+      this.setData({ error: err.message });
+    }
+  },
+  closeEdit() {
+    this.setData({ choices: null });
+  },
+});

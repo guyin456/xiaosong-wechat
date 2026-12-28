@@ -1,0 +1,71 @@
+<view class="page">
+  <block wx:if="{{!assistant}}">
+    <view class="sheet">
+      <view class="row identity">
+        <view class="object wallet"><image src="/assets/objects.jpg" aria-hidden="true"/></view>
+        <view class="name">
+          <view class="section-title">{{cloud ? '微信私有账本' : '本机账本'}}</view>
+          <view class="row-note">{{connected ? '已连接 · 仅本人可见' : cloud ? '请重新连接' : '仅保存在此设备'}}</view>
+        </view>
+        <button wx:if="{{!connected && cloudAvailable}}" class="primary small" bindtap="login" disabled="{{busy}}">{{cloud ? '重连' : '连接微信'}}</button>
+      </view>
+      <button wx:if="{{draft}}" class="secondary wide" bindtap="move" disabled="{{busy}}">合并本机账本</button>
+    </view>
+    <view class="sheet list-sheet group">
+      <button class="menu-row" bindtap="preferences" data-page="fixed" disabled="{{busy || locked}}">固定开销<view class="chevron"></view></button>
+      <button class="menu-row" bindtap="preferences" data-page="categories" disabled="{{busy || locked}}">收支分类<view class="chevron"></view></button>
+    </view>
+    <view class="sheet list-sheet group">
+      <button class="menu-row" bindtap="migrate" disabled="{{busy || locked}}">从小青账迁移<view class="chevron"></view></button>
+      <button class="menu-row" bindtap="backupMenu" disabled="{{busy || locked}}">{{count || hasPlan || partial || hasCatalog ? '备份与恢复' : '导入备份'}}<view class="chevron"></view></button>
+    </view>
+    <view class="sheet list-sheet group">
+      <button wx:if="{{cloudAvailable}}" class="menu-row" bindtap="assistantSettings" disabled="{{busy || locked}}">小松助手<view class="chevron"></view></button>
+      <button class="menu-row" bindtap="privacy" disabled="{{busy}}">隐私与账号<view class="chevron"></view></button>
+    </view>
+    <button wx:if="{{cloud}}" class="link wide" bindtap="offline" disabled="{{busy}}">切回本机账本</button>
+  </block>
+  <block wx:else>
+    <view wx:if="{{locked}}" class="notice">请先重新连接微信账本。</view>
+    <view wx:elif="{{!aiReady}}" class="row">
+      <text class="hint">{{aiStatus}}</text>
+      <button wx:if="{{!aiBusy}}" class="link" bindtap="checkAI">重试</button>
+    </view>
+    <view class="sheet list-sheet">
+      <view class="row menu-row">
+        <view>DeepSeek 对话<view class="row-note">{{ai.chat ? '仅此设备的当前账本' : '关闭时使用本机测算'}}</view></view>
+        <button wx:if="{{!ai.chat}}" class="primary small" bindtap="enableBundle" disabled="{{busy || aiBusy || !aiReady || locked}}">开启</button>
+        <button wx:else class="link" bindtap="toggleAI" data-key="chat" disabled="{{busy}}">关闭</button>
+      </view>
+      <block wx:if="{{ai.chat}}">
+        <button class="menu-row" bindtap="toggleAI" data-key="planning" role="switch" aria-checked="{{ai.planning}}" disabled="{{busy || aiBusy || locked}}">
+          <view>参考我的收支<view class="row-note">工资、固定开支和预算</view></view>
+          <view class="ai-switch {{ai.planning ? 'on' : ''}}">{{ai.planning ? '已开' : '已关'}}</view>
+        </button>
+        <button class="menu-row" bindtap="toggleAI" data-key="memory" role="switch" aria-checked="{{ai.memory}}" disabled="{{busy || aiBusy || locked}}">
+          <view>连续对话<view class="row-note">引用最近 4 轮问答</view></view>
+          <view class="ai-switch {{ai.memory ? 'on' : ''}}">{{ai.memory ? '已开' : '已关'}}</view>
+        </button>
+      </block>
+      <button wx:if="{{cloud || ai.classify}}" class="menu-row" bindtap="toggleAI" data-key="classify" role="switch" aria-checked="{{ai.classify}}" disabled="{{busy || aiBusy || locked}}">
+        <view>账单智能分类<view class="row-note">仅处理新导入的待分类交易</view></view>
+        <view class="ai-switch {{ai.classify ? 'on' : ''}}">{{ai.classify ? '已开' : '已关'}}</view>
+      </button>
+    </view>
+    <view wx:if="{{!locked && (planningView || canSaveDraft)}}" class="sheet list-sheet group">
+      <button class="menu-row" bindtap="showPlan" aria-expanded="{{expandedPlan}}">我的收支资料<text class="hint">{{expandedPlan ? '收起' : '查看'}}</text></button>
+      <view wx:if="{{expandedPlan}}" class="plan-detail">
+        <block wx:if="{{planningView}}">
+          <view class="row"><text class="hint">{{planningView.month}} · {{planningView.title}}</text><text class="amount">{{planningView.value}}</text></view>
+          <view class="row detail-line" wx:for="{{planningView.rows}}" wx:key="name"><text>{{item.name}}</text><text class="amount">{{item.value}}</text></view>
+          <view class="hint" wx:for="{{planningView.details}}" wx:key="index">{{item}}</view>
+          <view class="row-note">{{planningView.note}}</view>
+          <button wx:if="{{partial}}" class="link" bindtap="forgetStarter" disabled="{{busy}}">删除收支资料</button>
+        </block>
+        <button wx:elif="{{canSaveDraft}}" class="link" bindtap="saveDraftFacts" disabled="{{busy}}">核对草稿里的收支</button>
+      </view>
+    </view>
+    <button class="link wide" bindtap="policy">复制 DeepSeek 隐私政策链接</button>
+  </block>
+  <view wx:if="{{error}}" class="warn" role="alert">{{error}}</view>
+</view>

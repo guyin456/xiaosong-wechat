@@ -1,0 +1,10 @@
+.identity {gap:20rpx}
+.identity .object {width:92rpx;height:92rpx}
+.identity .name {flex:1}
+.identity .section-title {font-size:32rpx}
+.group, .page button.wide {margin-top:24rpx}
+.page .menu-row {min-height:108rpx}
+.ai-switch {padding:10rpx 22rpx;border-radius:32rpx;background:#f4efe9;color:var(--muted);font-size:24rpx;font-weight:600}
+.ai-switch.on {background:var(--berry);color:white}
+.plan-detail {padding:18rpx 0 26rpx}
+.detail-line {font-size:26rpx;margin:14rpx 0}

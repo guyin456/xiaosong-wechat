@@ -1,0 +1,335 @@
+const crypto = require('node:crypto');
+const engine = require('./engine');
+const journal = require('./journal');
+const { interpret } = require('./basic-plan');
+const { turn } = require('./dialog');
+const { familyActions } = require('./household');
+const { financeModel, classifyWithModel, complete, verify, MODEL, redactText } = require('./model');
+const { CashPlan: plan, PayrollTax: tax, CashBills: bills } = engine;
+const assessment = require('./plan').assessment;
+const APPID = 'wxe43555aa79fc9974';
+const LIMIT = 60;
+const IMPORT_BLOCK = 10;
+const keyPattern = /^[a-z0-9:-]{1,100}$/;
+const digest = (str) => crypto.createHash('sha256').update(str).digest('hex');
+class AppError extends Error {
+  constructor(message, code = 'INVALID') {
+    super(message);
+    this.code = code;
+  }
+}
+function normalizeProfile(p) {
+  if (!p || !p.settings) throw new AppError('资金规划不能为空。');
+  try {
+    return {
+      settings: plan.settingsFrom(p.settings),
+      tax: p.tax ? tax.settingsFrom(p.tax) : null,
+      last: p.last ? plan.recordFrom(p.last) : null,
+    };
+  } catch (error) {
+    throw new AppError(error.message);
+  }
+}
+function clean(raw) {
+  const e = bills.normalize({ entries: [raw], files: [] }).entries[0];
+  if (!e || !keyPattern.test(e.key) || !e.key.startsWith(e.source + ':'))
+    throw new AppError('这笔交易的来源、日期或金额无效。');
+  e.merchant = redactText(e.merchant, 120);
+  e.description = redactText(e.description, 160);
+  e.channel = /财付通|微信支付|微信|tenpay/i.test(e.channel)
+    ? '微信支付'
+    : /支付宝|alipay/i.test(e.channel)
+      ? '支付宝'
+      : /网联|快捷|第三方支付/.test(e.channel)
+        ? '网联'
+        : '';
+  e.method = /招商银行|招行|cmb/i.test(e.method)
+    ? /信用卡/.test(e.method)
+      ? '招商银行信用卡'
+      : '招商银行借记卡'
+    : /银行|卡|工行|建行|农行|中行|交行/.test(e.method)
+      ? '银行卡'
+      : e.method ? '其他方式' : '';
+  e.order = keyPattern.test(e.order) ? e.order : '';
+  return e;
+}
+function service(raw, appid, openid, env = {}, actor = '', action = '') {
+  if (appid !== APPID || typeof openid !== 'string' || !openid)
+    throw new AppError('请在小松管钱里使用本人微信登录。', 'AUTH');
+  const scope = digest(appid + '|' + openid).slice(0, 32),
+    prefix = scope + '-b-',
+    pid = scope + '-plan',
+    // The WeChat trial has a fixed 3 second invocation timeout.
+    model = { ...financeModel(env), deadline: Date.now() + 2470 };
+  const base = require('./vault').vault(raw, env);
+  const identity = require('./identity').identity(base, scope, env, AppError);
+  const personal = ['savePlan','saveJournal','importBills','classifyBills','correct','fileStart','fileFinish','filePart','fileBatch'].includes(action);
+  const storage = {
+    ...base,
+    transaction: work => base.transaction(async tx => {
+      await identity.guard(tx, actor, personal);
+      return work(tx);
+    }),
+    put: (key, row) => base.transaction(async tx => {
+      await identity.guard(tx, actor, personal);
+      await tx.put(key, row);
+    }),
+  };
+  const docKey = (key) => prefix + digest(key).slice(0, 32);
+  const getPlan = async () => {
+    const row = await storage.get(pid);
+    return { revision: row?.revision || 0, profile: row?.profile || null, ...(row?.starter && { starter:row.starter }) };
+  };
+  async function budget(use, max) {
+    const day = plan.today(),
+      id = scope + '-limit-' + use;
+    return storage.transaction(async (tx) => {
+      const old = await tx.get(id);
+      const n = old && old.day === day ? old.n : 0;
+      if (n >= max) return false;
+      await tx.put(id, { day, n: n + 1 });
+      return true;
+    });
+  }
+  // Transactions enforce a shared cap even when both partners send requests at once.
+  async function reserveAI() {
+    const day = plan.today();
+    const id = 'ai-global-limit', own = scope + '-limit-ai';
+    return storage.transaction(async (tx) => {
+      const global = await tx.get(id), personal = await tx.get(own);
+      const total = global?.day === day ? global.n : 0, used = personal?.day === day ? personal.n : 0;
+      if (total >= 120 || used >= 60) return false;
+      await tx.put(id, { day, n: total + 1 });
+      await tx.put(own, { day, n: used + 1 });
+      return true;
+    });
+  }
+  async function importBills(raw) {
+    if (!Array.isArray(raw) || !raw.length || raw.length > LIMIT) throw new AppError('单批流水数量无效。');
+    const dedup = new Map();
+    for (const entry of raw) {
+      const e = clean(entry);
+      if (!dedup.has(e.key)) dedup.set(e.key, e);
+    }
+    const rows = [...dedup.values()];
+    const entries = [], pendingKeys = [];
+    let added = 0;
+    // CloudBase rejects concurrent reads in one transaction. After deduplication
+    // the groups have disjoint keys, so up to six independent transactions can
+    // overlap within the trial's 3s timeout. Each still checks the current actor.
+    const groups = [];
+    for (let i = 0; i < rows.length; i += IMPORT_BLOCK) {
+      const block = rows.slice(i, i + IMPORT_BLOCK);
+      groups.push(storage.transaction(async (tx) => {
+        const values = [];
+        for (const entry of block) {
+          const id = docKey(entry.key);
+          const old = await tx.get(id);
+          values.push({ id, entry: old ? old.entry : entry, added: !old });
+        }
+        for (const row of values) {
+          if (row.added) await tx.put(row.id, { entry: row.entry });
+        }
+        return values;
+      }));
+    }
+    // Finish every in-flight write before signaling a retry. Preserve input order.
+    const commits = await Promise.allSettled(groups);
+    for (const result of commits) {
+      if (result.status === 'rejected') throw result.reason;
+      for (const { entry: e, added: fresh } of result.value) {
+        entries.push(e);
+        if (fresh) {
+          added++;
+          if (!e.chosenCategory && e.category === '待分类' && ['expense', 'refund'].includes(e.kind))
+            pendingKeys.push(e.key);
+        }
+      }
+    }
+    return { entries, added, duplicates: raw.length - added, modelCount: 0, modelUnavailable: false, pendingKeys };
+  }
+  const api = {
+    async session(event = {}) {
+      if (event.expected && event.expected !== scope) throw new AppError('微信身份已切换，请手动连接自己的账本。', 'AUTH');
+      const uid = await identity.touch('session', event);
+      return { scope, uid, aiEnabled: !!model.key, catalogSync:true };
+    },
+    async health() {
+      await base.transaction(async tx => {
+        for (const p of ['u-', 'hp-', 'hm-']) await tx.get(p + 'health-check');
+      });
+      return { schema: 2, personalPlanning: true, encrypted: base.encrypted, ai: !!model.key, familyPageSize: require('./family-pages').SIZE };
+    },
+    async aiStatus(event = {}) {
+      const result = { state: model.state, model: MODEL };
+      if (event.verify !== true || !model.key) return result;
+      if (!await budget('verify', 15)) throw new AppError('今天验证次数已用完，明天再试。');
+      try {
+        await verify(model);
+        return { ...result, verified: true };
+      } catch (error) {
+        throw new AppError(error.hint || '暂时无法验证密钥。');
+      }
+    },
+    getPlan,
+    async getJournal() {
+      const saved = await storage.get(scope + '-journal');
+      return saved ? journal.validate(saved) : journal.empty();
+    },
+    async saveJournal(event) {
+      let next;
+      try { next = journal.validate(event.journal); }
+      catch (error) { throw new AppError(error.message); }
+      const key = scope + '-journal';
+      return storage.transaction(async (tx) => {
+        const current = await tx.get(key);
+        if ((current?.revision || 0) !== next.revision)
+          throw new AppError('另一台设备已更新手记，请刷新后再试。', 'CONFLICT');
+        // Older clients submit only rows and matches. Keep their existing category data.
+        if (!next.catalog && current?.catalog) next = journal.validate({ ...next, catalog:current.catalog });
+        const result = { ...next, revision: next.revision + 1 };
+        await tx.put(key, result);
+        return result;
+      });
+    },
+    async agentTurn(event) {
+      const body = event.body;
+      if (!body || typeof body.message !== 'string' || !body.message.trim() ||
+          body.message.length > 1800 || JSON.stringify(body).length > 110000)
+        throw new AppError('请精简这次对话。');
+      if (event.useAI !== true) return interpret(body);
+      const basic = (reason) => ({ ...interpret(body), fallback: reason });
+      if (!model.key) return basic('云端未启用 DeepSeek');
+      try {
+        if (!await reserveAI()) return basic('今日 AI 次数已用完');
+        return await turn(body, model);
+      } catch (error) {
+        return basic(error.hint || 'DeepSeek 暂时不可用');
+      }
+    },
+    async savePlan(e) {
+      if (!Number.isSafeInteger(e.revision) || e.revision < 0) throw new AppError('请重新读取方案。');
+      const profile = e.profile === null ? null : normalizeProfile(e.profile);
+      let starter = null;
+      if (!profile && e.starter != null) {
+        try { starter = require('./personal').starterFrom(e.starter); }
+        catch { throw new AppError('请核对收入和固定开支。'); }
+      }
+      return storage.transaction(async (tx) => {
+        const old = await tx.get(pid),
+          revision = old ? old.revision : 0;
+        // Older clients can send a null profile when merely asking a question.
+        const partial = !profile && e.starter === undefined ? old?.starter : starter;
+        const value = { profile, ...(partial && { starter:partial }) };
+        if (revision !== e.revision) {
+          if (old && JSON.stringify(old.profile) === JSON.stringify(profile) &&
+              JSON.stringify(old.starter || null) === JSON.stringify(partial || null))
+            return { ...value, revision };
+          throw new AppError('其他设备已更新规划，请返回我的账本重新连接后再编辑。', 'CONFLICT');
+        }
+        await tx.put(pid, { revision: revision + 1, ...value });
+        return { revision: revision + 1, ...value };
+      });
+    },
+    async listBills(e) {
+      const cursor = e.cursor || '';
+      if (cursor && !/^[0-9a-f]{32}$/.test(cursor)) throw new AppError('无效的账单分页。');
+      const rows = await storage.range(prefix, cursor, 81);
+      return {
+        entries: rows.slice(0, 80).map((r) => r.entry),
+        next: rows.length > 80 ? rows[79]._id.slice(prefix.length) : '',
+      };
+    },
+    async importBills(e) {
+      return importBills(e.entries);
+    },
+    async classifyBills(e) {
+      const empty = { entries: [], unavailable: true };
+      if (!model.key || e.useAI !== true) return empty;
+      if (!Array.isArray(e.keys) || !e.keys.length || e.keys.length > 10 ||
+        !e.keys.every((k) => typeof k === 'string' && keyPattern.test(k)))
+        throw new AppError('请检查待分类交易。');
+      const ids = [...new Set(e.keys)].map(docKey);
+      const rows = await Promise.all(ids.map((id) => storage.get(id)));
+      const candidates = rows.filter(Boolean).map((row) => ({ ...row.entry }));
+      const result = await classifyWithModel(candidates, model, reserveAI);
+      if (result.unavailable) return empty;
+      const changes = candidates.filter((row) => result.classified.has(row.key));
+      if (!changes.length) return { entries: [], unavailable: false };
+      // Re-read inside the transaction to preserve any intervening manual corrections.
+      return storage.transaction(async (tx) => {
+        const entries = [];
+        for (const row of changes) {
+          const fresh = (await tx.get(docKey(row.key)))?.entry;
+          if (fresh && !fresh.chosenCategory && fresh.category === '待分类')
+            entries.push({ ...fresh, category: row.category });
+        }
+        for (const entry of entries) await tx.put(docKey(entry.key), { entry });
+        return { entries, unavailable: false };
+      });
+    },
+    async correct(e) {
+      const all =
+        e.field === 'chosenKind' ? bills.kinds : e.field === 'chosenCategory' ? bills.categories : null;
+      if (!keyPattern.test(e.key) || !all || (e.value !== '' && !all.includes(e.value)))
+        throw new AppError('请选择有效的收支用途或分类。');
+      const key = docKey(e.key);
+      return storage.transaction(async (tx) => {
+        const row = await tx.get(key);
+        if (!row) throw new AppError('找不到这笔交易。');
+        if (e.value) row.entry[e.field] = e.value;
+        else delete row.entry[e.field];
+        await tx.put(key, { entry: row.entry });
+        return row.entry;
+      });
+    },
+    async ask(e) {
+      const q = redactText(String(e.message || ''), 600);
+      if (!q) throw new AppError('请写下想测算的问题。');
+      const { profile } = await getPlan();
+      const previous = engine.CashAdvice.normalizePurchase(e.previous);
+      let entries = [];
+      if (/账单|流水|花了多少|花在哪/.test(q)) {
+        let cursor = '';
+        do {
+          const result = await api.listBills({ cursor });
+          entries.push(...result.entries);
+          cursor = result.next;
+        } while (cursor);
+      }
+      const assessmentResult = assessment(profile, q, previous, entries);
+      const fallback = { answer: assessmentResult.answer, engine: 'calculator' };
+      if (!model.key || e.useAI !== true) return { ...fallback, reason: '未启用 AI' };
+      try {
+        if (!await reserveAI()) return { ...fallback, reason: '今日 AI 次数已用完' };
+        const reply = await complete(model, {
+          max_tokens: 800,
+          messages: [
+            { role: 'system', content: '用简明中文解释给定的测算。不编造金额、回报或到账日。信息不足时只问一个问题。' },
+            { role: 'user', content: JSON.stringify({ question: q, calculation: redactText(assessmentResult.answer, 900) }) },
+          ],
+        });
+        const text = reply.content;
+        return typeof text === 'string' && text.trim()
+          ? { answer: text.slice(0, 2600), engine: 'ai' }
+          : { ...fallback, reason: '模型暂不可用' };
+      } catch {
+        return { ...fallback, reason: '模型暂不可用' };
+      }
+    },
+  };
+  const files = require('./files').fileActions(storage, scope, importBills, budget, AppError);
+  const actions = { ...api, ...files, ...familyActions(storage, scope, budget, AppError) };
+  const activity = new Set(['familyCreate', 'familyJoin', 'familyLeave', 'familyApprove', 'familyForget', 'familyInvite']);
+  const reads = new Set(['getPlan', 'getJournal', 'listBills', 'ask', 'fileFinish', 'fileBatch', 'filePart']);
+  for (const [name, original] of Object.entries(actions)) {
+    if (!activity.has(name) && !reads.has(name)) continue;
+    actions[name] = async (event = {}) => {
+      if (activity.has(name)) await identity.touch(name, { actor });
+      else await identity.guard(base, actor, true);
+      return original(event);
+    };
+  }
+  return { ...actions, ...identity.public };
+}
+module.exports = { service, AppError, APPID };

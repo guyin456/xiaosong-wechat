@@ -1,0 +1,79 @@
+const { CashPlan, CashBills } = require('./engine');
+const channels = { wechat: '微信', alipay: '支付宝', bank: '银行卡', cash: '现金', any: '不确定' };
+const kinds = { expense: '支出', income: '收入', refund: '退款' };
+const has = (map, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(map, key);
+const billKey = (key) => typeof key === 'string' && /^(wechat|alipay|bank|cmb|other):[a-z0-9:-]{1,93}$/.test(key);
+const empty = () => ({ revision: 0, rows: [], accepted: [] });
+
+// Private category paths are separate from payment categories used for matching.
+const emptyCatalog = () => ({ added:[], hidden:[], tags:{} });
+function validPath(path) {
+  if (typeof path !== 'string' || !/^[ei]:/.test(path)) return false;
+  const parts = path.slice(2).split(' / ');
+  return parts.length <= 2 && parts.every(name => name && name === name.trim() &&
+    name.length <= 32 && !/[/\u0000-\u001f\u007f]/.test(name));
+}
+function validateCatalog(raw, ids) {
+  if (!raw || !Array.isArray(raw.added) || !Array.isArray(raw.hidden) || !raw.tags ||
+      typeof raw.tags !== 'object' || Array.isArray(raw.tags) || !raw.added.every(validPath) ||
+      !raw.hidden.every(validPath)) throw new Error('请检查分类名称和层级。');
+  const tags = {};
+  for (const [key, path] of Object.entries(raw.tags)) {
+    const manual = /^manual:m[a-z0-9]{6,40}$/.test(key);
+    if ((!manual && !billKey(key)) || !validPath(path)) throw new Error('请检查流水分类。');
+    if (!manual || ids.has(key.slice(7))) tags[key] = path;
+  }
+  return { added:[...new Set(raw.added)], hidden:[...new Set(raw.hidden)], tags };
+}
+function mergeCatalog(current = emptyCatalog(), incoming = emptyCatalog()) {
+  return { added:[...new Set([...current.added, ...incoming.added])],
+    hidden:[...new Set([...current.hidden, ...incoming.hidden])], tags:{...incoming.tags, ...current.tags} };
+}
+
+function validate(data) {
+  if (!data || !Array.isArray(data.rows) || !Array.isArray(data.accepted) ||
+      !Number.isSafeInteger(data.revision) || data.revision < 0) throw new Error('手记格式有误。');
+  const ids = new Set();
+  const keys = new Set(data.accepted);
+  if (keys.size !== data.accepted.length || !data.accepted.every(billKey)) throw new Error('账单标识不正确。');
+  const rows = data.rows.map((row) => {
+    if (!row || typeof row.id !== 'string' || !/^m[a-z0-9]{6,40}$/.test(row.id) || ids.has(row.id))
+      throw new Error('手记编号无效或重复。');
+    ids.add(row.id);
+    const { id, date, cents, kind, channel, note, category, link, separate } = row;
+    if (typeof date !== 'string' || !CashPlan.validDay(date)) throw new Error('请选择有效日期。');
+    if (!Number.isSafeInteger(cents) || cents < 1 || cents > 99999999999)
+      throw new Error('请输入大于 0 的金额，最多两位小数。');
+    if (!has(kinds, kind) || !has(channels, channel) || !CashBills.categories.includes(category) ||
+        typeof note !== 'string' || note.length > 50) throw new Error('请检查类型、分类、方式和备注。');
+    const record = { id, date, cents, kind, channel, note: note.trim(), category };
+    if (link) {
+      if (!billKey(link) || keys.has(link) || separate || channel === 'cash')
+        throw new Error('这笔流水已处理，请重新核对。');
+      record.link = link;
+      keys.add(link);
+    } else if (separate === true) record.separate = true;
+    return record;
+  });
+  const normalized = { rows, accepted: [...data.accepted], revision: data.revision };
+  if (data.catalog) normalized.catalog = validateCatalog(data.catalog, ids);
+  if (JSON.stringify(normalized).length > 240000) throw new Error('手记存储空间不足，请先导出备份。');
+  return normalized;
+}
+
+function merge(current, incoming) {
+  const normalized = validate(incoming);
+  const ids = new Set(current.rows.map((row) => row.id));
+  const used = new Set([...current.accepted, ...current.rows.map((row) => row.link).filter(Boolean)]);
+  const next = { revision: current.revision, rows: [...current.rows], accepted: [...current.accepted] };
+  for (const row of normalized.rows) {
+    if (ids.has(row.id)) continue;
+    if (row.link && used.has(row.link)) delete row.link;
+    if (row.link) used.add(row.link);
+    next.rows.push(row);
+  }
+  for (const key of normalized.accepted) if (!used.has(key)) next.accepted.push(key);
+  if (current.catalog || normalized.catalog) next.catalog = mergeCatalog(current.catalog, normalized.catalog);
+  return validate(next);
+}
+module.exports = { channels, kinds, empty, validate, merge, emptyCatalog, validPath, mergeCatalog };

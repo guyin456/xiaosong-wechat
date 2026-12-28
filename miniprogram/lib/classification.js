@@ -1,0 +1,138 @@
+const { CashBills } = require('./engine');
+const { channels, emptyCatalog, validPath } = require('./journal');
+const { isQing, channel } = require('./history');
+
+const expenses = {
+  餐饮:['早餐','午餐','晚餐','外卖','买菜','零食','水果','饮品','聚餐'],
+  交通出行:['公交','地铁','打车','加油','停车','车贷','高铁','机票'],
+  日用购物:['日用品','服饰','美妆','数码','家电'],
+  住房水电:['房租','房贷','水电燃气','物业费','维修'],
+  休闲娱乐:['电影','游戏','运动','旅游','聚会'],
+  医疗健康:['看病','药品','体检'],
+  通讯订阅:['话费','宽带','会员'],
+  人情往来:['礼物','红包','随礼','孝敬父母'],
+  教育学习:['书籍','课程','学费'],
+  装修家居:['家具','装修','家纺'],
+  宠物:['食品','用品','医疗'], 育儿:['奶粉','玩具','托育'], 其他:[],
+};
+const incomes = { 工资:['月薪','加班费','奖金'], 兼职:[], 理财:['利息','分红'], 人情:['红包','礼金'], 报销:[], 其他收入:[] };
+const prefix = kind => kind === 'income' ? 'i:' : 'e:';
+const parent = path => path.split(' / ')[0];
+const aliases = {
+  餐饮:['餐饮','饮食','餐饮美食','吃喝','食品酒水'], 交通出行:['交通出行','交通','出行','行车交通'],
+  日用购物:['日用购物','购物','日用','日用品'], 住房水电:['住房水电','住房','居家住房','居住'],
+  休闲娱乐:['休闲娱乐','娱乐','休闲'], 医疗健康:['医疗健康','医疗','健康'], 教育学习:['教育学习','学习','教育'],
+  人情往来:['人情往来','人情','社交'], 通讯订阅:['通讯订阅','通讯','通信'],
+};
+function preferred(entries) {
+  const names = new Set();
+  for (const row of entries) if (isQing(row) && row.kind !== 'income') names.add(parent(original(row)));
+  const result = new Map();
+  for (const [standard, labels] of Object.entries(aliases)) {
+    const name = labels.find(label => names.has(label));
+    if (name) result.set(standard,name);
+  }
+  return result;
+}
+function standardPath(name) {
+  return ['房租','水电燃气'].includes(name) ? '住房水电 / ' + name : name;
+}
+function fixedPath(name) {
+  for (const [label,subs] of Object.entries(expenses)) {
+    const sub = subs.find(s => name === s || (s.length >= 2 && name.endsWith(s)));
+    if (sub) return label + ' / ' + sub;
+  }
+  const resolved = CashBills.categorize(name);
+  return resolved === '待分类' ? '' : standardPath(resolved);
+}
+// The base category remains suitable for matching, jars, sharing and the model.
+// Never send a private label as the category in any of these data flows.
+function base(path, note = '') {
+  if (!path) return CashBills.categorize(note);
+  const [main,sub] = path.split(' / ');
+  if (['房租','水电燃气'].includes(sub)) return sub;
+  if (CashBills.categories.includes(main)) return main;
+  for (const [key,labels] of Object.entries(aliases)) if (labels.includes(main)) return key;
+  if (/吃喝|饮食|食品|三餐|伙食/.test(main)) return '餐饮';
+  if (/出行|交通/.test(main)) return '交通出行';
+  if (/购物|衣服|服饰|日用/.test(main)) return '日用购物';
+  if (/娱乐|旅行/.test(main)) return '休闲娱乐';
+  if (/医疗|健康/.test(main)) return '医疗健康';
+  const resolved = CashBills.categorize(path);
+  return resolved === '待分类' ? '其他' : resolved;
+}
+// Earlier versions saved [book · main / sub · payment] in the description.
+// Read this in place without rewriting historical transactions or their keys.
+function original(row) {
+  if (!isQing(row)) return '';
+  const pieces = (row.description || '').split(' · ');
+  const payment = channels[channel(row)];
+  if (payment && pieces[pieces.length - 1] === payment) pieces.pop();
+  const name = (pieces.pop() || '').split(/\s*[/／]\s*/).join(' / ');
+  return name !== '待分类' && validPath(prefix(row.kind) + name) ? name : '';
+}
+function annotate(rows, catalog = emptyCatalog()) {
+  const names = preferred(rows);
+  const originals = new Map(), refunds = [];
+  for (const row of rows) {
+    const key = row.manualId ? 'manual:' + row.manualId : row.key;
+    const tag = catalog.tags[row.key] || catalog.tags[key];
+    const kind = ['review','transfer','duplicate'].includes(row.reportKind) ? row.kind : row.reportKind;
+    const custom = tag?.startsWith(prefix(kind)) ? tag.slice(2) : '';
+    const imported = !row.chosenCategory && !row.manualId ? original(row) : '';
+    if (custom && kind !== 'income') row.reportCategory = base(custom);
+    const standard = standardPath(row.reportCategory);
+    const primary = parent(standard);
+    const fallback = (names.get(primary) || primary) + standard.slice(primary.length);
+    row.categoryPath = custom || imported || (kind === 'income' ? '其他收入' : fallback);
+    row.categoryGroup = parent(row.categoryPath);
+    if (!row.order) continue;
+    const order = row.source + ':' + row.order;
+    if (row.reportKind === 'expense') {
+      const prior = originals.get(order);
+      originals.set(order,prior === undefined || prior?.categoryPath === row.categoryPath ? row : null);
+    } else if (row.reportKind === 'refund' && !row.chosenCategory && !custom && !imported) {
+      refunds.push({row,order});
+    }
+  }
+  for (const {row,order} of refunds) {
+    const paid = originals.get(order);
+    if (!paid) continue;
+    row.categoryGroup = paid.categoryGroup;
+    row.categoryPath = paid.categoryPath;
+    row.reportCategory = paid.reportCategory;
+  }
+}
+function tag(book, key, kind, path) {
+  if (!path && !book.catalog) return;
+  const catalog = book.catalog || (book.catalog = emptyCatalog());
+  if (!path) delete catalog.tags[key];
+  else catalog.tags[key] = prefix(kind) + path;
+}
+function groups(kind, entries, catalog = emptyCatalog()) {
+  const tree = new Map();
+  const code = prefix(kind);
+  const hidden = new Set(catalog.hidden);
+  function insert(path) {
+    const [main, sub] = path.split(' / ');
+    if (!main) return;
+    if (!tree.has(main)) tree.set(main,new Set());
+    if (sub) tree.get(main).add(sub);
+  }
+  for (const row of entries) if (isQing(row) && prefix(row.kind) === code) insert(original(row));
+  for (const path of [...catalog.added,...Object.values(catalog.tags)]) if (path.startsWith(code)) insert(path.slice(2));
+  const names = kind === 'income' ? new Map() : preferred(entries);
+  for (const [label, subs] of Object.entries(kind === 'income' ? incomes : expenses)) {
+    const main = names.get(label) || label;
+    insert(main);
+    for (const sub of subs) insert(main + ' / ' + sub);
+  }
+  const item = (name,path) => ({ name, path, hidden:hidden.has(code + path) });
+  return Array.from(tree, ([main,subs]) => ({ ...item(main,main),
+    children:Array.from(subs, name => item(name,main + ' / ' + name)) }));
+}
+function open(kind, current, pick, changed) {
+  wx.navigateTo({ url:'/pages/categories/index?pick=1&kind=' + (kind === 'income' ? 'income' : 'expense') +
+    '&current=' + encodeURIComponent(current || ''), events:{ pick, ...(changed && { changed }) } });
+}
+module.exports = { prefix, parent, standardPath, fixedPath, base, original, annotate, tag, groups, open };

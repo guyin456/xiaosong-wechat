@@ -1,0 +1,93 @@
+const { sourceName } = require('../lib/reconcile');
+const { cash } = require('../lib/ledger-view');
+const { money } = require('../lib/plan');
+
+function calendar(month, days, rows) {
+  if (!month) return [];
+  const [y, m] = month.split('-').map(Number);
+  const first = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;
+  const length = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const totals = new Map(days.map((d) => [d.key, (d.spend - d.refund) / 100]));
+  const peak = Math.max(0.01, ...Array.from(totals.values(), Math.abs));
+  const dates = new Set(rows.map((r) => r.date));
+  const cells = Array.from({ length: first }, (_, i) => ({ key: 'blank' + i }));
+  for (let day = 1; day <= length; day++) {
+    const key = month + '-' + String(day).padStart(2, '0'),
+      net = totals.get(key) || 0;
+    const active = dates.has(key),
+      magnitude = Math.abs(net);
+    // The date detail always shows cents. Use a compact amount to fit seven columns.
+    const short =
+      magnitude >= 10000
+        ? Math.round(net / 1000) / 10 + '万'
+        : net === 0
+          ? '0'
+          : magnitude < 1
+            ? net.toFixed(2)
+            : String(Math.round(net));
+    cells.push({
+      key,
+      day,
+      active,
+      intensity: Math.round(magnitude / peak * 100),
+      refund: net < 0,
+      value: active ? short : '',
+      label: active ? key + ' 净支出 ' + money(net) : key,
+    });
+  }
+  return cells;
+}
+
+// Use private labels only for the user's ledger reports, not assistant summaries.
+function breakdown(rows, scope, income = false) {
+  const values = new Map();
+  let hasSub = false;
+  for (const row of rows) {
+    if (income ? row.reportKind !== 'income' : !['expense','refund'].includes(row.reportKind)) continue;
+    const main = row.categoryGroup || row.reportCategory;
+    if (scope && scope.key !== main) continue;
+    const path = row.categoryPath || main;
+    const key = scope ? path : main;
+    if (path !== main) hasSub = true;
+    const value = values.get(key) || {key, spend:0, refund:0};
+    value[row.reportKind === 'refund' ? 'refund' : 'spend'] += row.cents;
+    values.set(key,value);
+  }
+  if (scope && !hasSub) return [];
+  const categories = [...values.values()].sort((a,b) => (b.spend-b.refund) - (a.spend-a.refund));
+  return categoryRows({categories}).map(row => ({ ...row,
+    name:!scope ? row.key : row.key === scope.key ? '未细分' : row.key.slice(scope.key.length+3) }));
+}
+
+function categoryRows(report) {
+  const max = Math.max(1, ...report.categories.map((r) => Math.abs(r.spend - r.refund)));
+  return report.categories.map((r) => ({
+    key: r.key,
+    value: cash(r.spend - r.refund),
+    width: Math.round((Math.abs(r.spend - r.refund) * 100) / max),
+    refund: r.refund > r.spend,
+  }));
+}
+
+function selectRows(rows, scope, keyword = '') {
+  const s = keyword.trim().toLowerCase();
+  return rows.filter((r) => {
+    if (scope?.kind === 'day' && r.date !== scope.key) return false;
+    if (
+      (scope?.kind === 'category' || scope?.kind === 'income') &&
+      ((r.categoryGroup || r.reportCategory) !== scope.key ||
+        (scope.kind === 'income' ? r.reportKind !== 'income' : !['expense', 'refund'].includes(r.reportKind)))
+    )
+      return false;
+    if (scope?.kind === 'review' && r.reportKind !== 'review') return false;
+    return (
+      !s ||
+      [r.merchant, r.description, r.manualNote, r.categoryPath, r.reportCategory, r.date, sourceName(r), r.cents / 100].some((v) =>
+        String(v || '')
+          .toLowerCase()
+          .includes(s),
+      )
+    );
+  });
+}
+module.exports = { calendar, categoryRows, breakdown, selectRows };

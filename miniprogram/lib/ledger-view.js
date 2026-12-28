@@ -1,0 +1,61 @@
+const { CashBills } = require('./engine');
+const { money } = require('./plan');
+const { sourceName } = require('./reconcile');
+
+const labels = { expense:'支出', income:'收入', refund:'退款', review:'待核对', transfer:'划转', duplicate:'重复' };
+const cash = cents => money(cents / 100).replace(/\.\d$/, fraction => fraction + '0');
+
+function totals(rows) {
+  const report = CashBills.summarize(rows);
+  const income = rows.reduce((n,row) => row.reportKind === 'income' ? n + row.cents : n, 0);
+  return { report, income:cash(income), net:cash(report.spend - report.refund),
+    spent:cash(report.spend), refunded:cash(report.refund) };
+}
+
+function line(row) {
+  const kind = row.reportKind;
+  const credit = kind === 'refund' || kind === 'income';
+  const manual = row.source === 'manual';
+  const category = row.categoryPath || row.reportCategory;
+  const label = row.manualNote || (manual ? row.note : row.merchant || row.description) ||
+    (category !== '待分类' && category) || labels[kind];
+  return {
+    key:row.key, date:row.date, label,
+    source:sourceName(row) + (row.manualId && row.source !== 'manual' ? ' · 已配对' : ''),
+    kind:labels[kind], category, credit,
+    amount:(credit ? '+' : kind === 'expense' ? '−' : '') + cash(row.cents),
+  };
+}
+
+function dashboard(result, today) {
+  const month = today.slice(0,7);
+  const rows = result.rows.filter(row => row.date.startsWith(month));
+  const { income, net } = totals(rows);
+  let pendingMonth = '', pending = 0;
+  function count(row) {
+    const m = row.date.slice(0,7);
+    if (m > pendingMonth) { pendingMonth = m; pending = 0; }
+    if (m === pendingMonth) pending++;
+  }
+  result.reviews.forEach(count);
+  for (const item of result.cases) if (item.state === 'check') count(item.row);
+  // Only the five rows shown on the home screen need ordering.
+  const top = [];
+  for (const row of result.rows) {
+    if (!['expense','income','refund'].includes(row.reportKind)) continue;
+    const stamp = row.date + (row.source === 'manual' ? '24' : row.time || '');
+    if (top.length === 5 && stamp < top[4].stamp) continue;
+    const i = top.findIndex(r => r.stamp <= stamp);
+    top.splice(i < 0 ? top.length : i, 0, { stamp, row });
+    if (top.length > 5) top.pop();
+  }
+  const recent = top.map(({row}) => {
+    const item = line(row);
+    const day = row.date === today ? '今天' : row.date.startsWith(today.slice(0,4)) ? row.date.slice(5) : row.date;
+    return { ...item, editId:row.source === 'manual' ? row.manualId : '',
+      note:[day, item.source, item.credit ? item.kind : ''].filter(Boolean).join(' · ') };
+  });
+  return { month, monthName:Number(month.slice(5)) + ' 月', net, income, recent,
+    hasBills:!!result.rows.length, pendingMonth, pending };
+}
+module.exports = { dashboard, totals, line, cash };

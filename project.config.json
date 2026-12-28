@@ -1,0 +1,18 @@
+{
+  "appid": "wxe43555aa79fc9974",
+  "projectname": "小松管钱",
+  "compileType": "miniprogram",
+  "miniprogramRoot": "miniprogram/",
+  "cloudfunctionRoot": "cloudfunctions/",
+  "setting": {
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true,
+    "urlCheck": true,
+    "uploadWithSourceMap": false
+  },
+  "packOptions": {
+    "ignore": []
+  }
+}

@@ -1,0 +1,38 @@
+<view class="page">
+  <block wx:if="{{!editing}}">
+    <view class="hero">
+      <view class="hero-caption">每月需预留</view>
+      <view class="hero-amount">{{total}}</view>
+      <view class="hero-footer">仅用于个人规划，付款后再记账或导入账单。</view>
+    </view>
+    <view class="section"><text class="section-title">固定开销</text><button class="link" wx:if="{{rows.length}}" bindtap="edit">＋ 添加</button></view>
+    <view wx:if="{{rows.length}}" class="sheet list-sheet">
+      <view class="row charge" wx:for="{{rows}}" wx:key="key">
+        <button class="info" bindtap="edit" data-key="{{item.key}}">
+          <view class="title">{{item.name}} <view class="chevron"></view></view>
+          <view class="row-note">{{item.cadence}} {{item.value}}{{item.interval > 1 ? ' · 月均 ' + item.average : ''}}</view>
+          <view class="row-note" wx:if="{{item.due}}">下次 {{item.due}}</view>
+        </button>
+        <button class="secondary small" bindtap="pay" data-key="{{item.key}}">记实付</button>
+      </view>
+    </view>
+    <view wx:else class="sheet">
+      <view class="hint">从房租、车贷或每月订阅开始。</view>
+      <button class="primary wide" bindtap="edit">添加固定开销</button>
+    </view>
+  </block>
+  <block wx:else>
+    <view class="sheet">
+      <view class="section-title">{{key ? '编辑固定开销' : '添加固定开销'}}</view>
+      <view class="row field"><text>名称</text><input placeholder="例如 房租" value="{{name}}" bindinput="input" data-field="name" maxlength="40"/></view>
+      <view class="row field"><text>每次金额</text><input type="digit" value="{{amount}}" placeholder="0.00" bindinput="input" data-field="amount" maxlength="12"/></view>
+      <picker range="{{intervals}}" value="{{index}}" bindchange="interval"><view class="row field"><text>付款周期</text><view>{{intervals[index]}} <view class="chevron"></view></view></view></picker>
+      <picker mode="date" value="{{anchor}}" data-field="anchor" bindchange="input">
+        <view class="row field"><text>付款日期</text><view>{{anchor || (index ? '选一次付款日期' : '选填')}} <view class="chevron"></view></view></view>
+      </picker>
+    </view>
+    <view class="actions"><button class="secondary" bindtap="render" disabled="{{busy}}">取消</button><button class="primary" bindtap="save" disabled="{{busy}}" loading="{{busy}}">保存</button></view>
+    <button class="link wide" wx:if="{{key}}" bindtap="remove" disabled="{{busy}}">移除固定开销</button>
+  </block>
+  <view wx:if="{{error}}" class="warn">{{error}}</view>
+</view>

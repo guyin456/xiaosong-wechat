@@ -1,0 +1,200 @@
+.chat-app {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+.chat-scroll {
+  flex: 1;
+  min-height: 0;
+  height: 0;
+}
+.chat-nav {padding:0 32rpx 12rpx;border-bottom:1rpx solid var(--line)}
+.intro {display:flex;flex-direction:column;align-items:center;padding:92rpx 0 52rpx;text-align:center}
+.intro-avatar {width:126rpx;height:126rpx;margin-bottom:24rpx;border-radius:50%}
+.intro .hint {margin:14rpx 0 20rpx}
+.mic-base::after {position:absolute;content:''}
+.chat-content {
+  padding: 18rpx 32rpx 0;
+}
+.turn {
+  margin: 18rpx 0 28rpx;
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+}
+.mine {
+  align-items: flex-end;
+}
+.speaker {
+  display: flex;
+  gap: 10rpx;
+  align-items: center;
+  font-size: 24rpx;
+  color: var(--muted);
+  margin-bottom: 10rpx;
+}
+.speaker .avatar {
+  width: 43rpx;
+  height: 43rpx;
+  border-radius: 50%;
+}
+.bubble {
+  border-radius: 6rpx 28rpx 28rpx 28rpx;
+  padding: 20rpx 25rpx;
+  max-width: 94%;
+  line-height: 1.65;
+  background: white;
+  overflow-wrap: anywhere;
+}
+.mine .bubble {
+  background: var(--berry);
+  color: #fffaf5;
+  border-radius: 28rpx 28rpx 6rpx 28rpx;
+  max-width: 86%;
+}
+.message-text {
+  white-space: pre-wrap;
+}
+.changes {
+  margin-top: 20rpx;
+  padding: 16rpx 20rpx;
+  border-radius: 18rpx;
+  background: var(--paper);
+}
+.change-title {
+  font-size: 24rpx;
+  font-weight: 620;
+  color: var(--rust);
+}
+.change-line, .needed, .stage {
+  font-size: 26rpx;
+  color: #6e5358;
+  margin-top: 6rpx;
+}
+.stage, .needed {
+  padding: 14rpx 4rpx;
+}
+.chat-end {
+  height: 12rpx;
+}
+.compose {
+  flex-shrink: 0;
+  padding: 10rpx 26rpx calc(14rpx + env(safe-area-inset-bottom));
+  background: var(--paper);
+}
+.compose.keyboard-open {
+  padding-bottom: 14rpx;
+}
+.composer-error {
+  margin: 4rpx 0 12rpx;
+}
+.send-line, .voice-btn, .dictation-tip, .voice-feedback {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+.composer-box {
+  background: white;
+  padding: 14rpx;
+  border: 2rpx solid #ebded5;
+  border-radius: 35rpx;
+  box-shadow: 0 5rpx 26rpx rgba(76, 46, 30, 0.055);
+}
+.message-input {
+  width: 100%;
+  min-height: 65rpx;
+  max-height: 160rpx;
+  padding: 7rpx 14rpx 16rpx;
+  font-size: 30rpx;
+  line-height: 1.45;
+}
+.chat-placeholder {
+  color: #948580;
+}
+.chat-app .voice-btn, .chat-app .send-btn {
+  min-height: 82rpx;
+  padding: 15rpx 30rpx;
+  border-radius: 24rpx;
+  font-size: 28rpx;
+  font-weight: 600;
+  background: var(--berry);
+  color: #fff9f3;
+}
+.chat-app .voice-btn {
+  flex: 1;
+  justify-content: center;
+  gap: 12rpx;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+.chat-app .has-text .hold-idle, .chat-app .send-btn.inactive {
+  background: #f5eee8;
+  color: var(--berry);
+}
+.chat-app .send-btn.inactive {
+  color: #978882;
+  opacity: 1;
+}
+.chat-app .hold-recording, .chat-app .hold-full {
+  background: #9c4524;
+}
+.chat-app .hold-cancel {
+  background: var(--danger);
+}
+.dictation-tip, .voice-feedback {
+  color: var(--muted);
+  font-size: 24rpx;
+  padding: 4rpx 14rpx 14rpx;
+}
+.voice-feedback {
+  flex-wrap: wrap;
+}
+.voice-feedback.discarding {
+  color: var(--danger);
+}
+.dictation-tip {
+  justify-content: space-between;
+}
+.chat-app .help-link {
+  color: var(--rust);
+  font-size: 24rpx;
+  text-decoration: underline;
+  flex-shrink: 0;
+}
+.microphone {
+  position: relative;
+  width: 26rpx;
+  height: 34rpx;
+}
+.mic-head {
+  position: absolute;
+  left: 7rpx;
+  top: 0;
+  width: 12rpx;
+  height: 20rpx;
+  border-radius: 9rpx;
+  background: currentColor;
+}
+.mic-base {
+  position: absolute;
+  top: 12rpx;
+  left: 1rpx;
+  width: 24rpx;
+  height: 14rpx;
+  border: 3rpx solid currentColor;
+  border-top: 0;
+  border-radius: 0 0 14rpx 14rpx;
+}
+.mic-base::after {
+  width: 3rpx;
+  height: 7rpx;
+  top: 12rpx;
+  left: 8rpx;
+  background: currentColor;
+}
+.budget-card {margin-top: 24rpx; padding: 20rpx 22rpx; border-radius: 22rpx; background: #faf4ed}
+.budget-card .amount {font-size: 34rpx}
+.budget-card .gap {color: var(--danger)}
+.budget-card .budget-line {font-size: 25rpx; padding: 7rpx 0}
+.budget-card .row-note {font-size: 23rpx; border-top: 1rpx solid #ebdfd3; padding-top: 14rpx}

@@ -1,0 +1,187 @@
+const { CashPlan: plan, CashSchedule: schedule } = require('./engine');
+const { money } = require('./plan');
+
+const cents = (value) => Math.round(value * 100);
+const asMoney = (value) => money(value / 100);
+const nameKey = (value) => String(value || '').toLowerCase().replace(/[\s\p{P}\p{S}]/gu, '');
+const livingAliases = {
+  rent: ['房租', '租金'],
+  utilities: ['水电燃气', '住房水电'],
+  food: ['餐饮'],
+  transport: ['交通出行'],
+  household: ['日用购物'],
+};
+
+function monthOffset(month, offset) {
+  const date = new Date(month + '-01T00:00:00Z');
+  date.setUTCMonth(date.getUTCMonth() + offset);
+  return date.toISOString().slice(0, 7);
+}
+
+function definitions(settings) {
+  if (!settings) return [];
+  const fixed = (settings.recurring || []).filter((rule) => schedule.types[rule.type].expense);
+  const fixedMonthly = fixed.filter((rule) => rule.type === 'expense')
+    .reduce((sum, rule) => sum + cents(schedule.monthly(rule)), 0);
+  const items = schedule.budgetItems(settings.livingItems, fixed);
+  const living = plan.budgetGroups(settings.livingCategories, items)
+    .flatMap((group) => group.items)
+    .map(([id, name]) => ({
+      key: 'living-' + id,
+      name,
+      aliases: livingAliases[id] || [],
+      allocation: cents(items[id] || 0) - (id === 'fixedOther' ? fixedMonthly : 0),
+    }))
+    .filter((item) => item.allocation > 0 && !(item.key === 'living-rent' && fixed.some((rule) => rule.type === 'rent')));
+  const remainder = cents(settings.spend) - fixed.reduce((sum, rule) => sum + cents(schedule.monthly(rule)), 0)
+    - living.reduce((sum, item) => sum + item.allocation, 0);
+  living.push({ key: 'living-rest', name: living.length || fixed.length ? '其他生活费' : '生活费', allocation: remainder });
+  return [
+    ...living,
+    ...fixed.map((rule) => ({
+      key: 'fixed-' + rule.id,
+      name: rule.name,
+      aliases: rule.type === 'rent' ? livingAliases.rent : [],
+      rule,
+    })),
+    ...(settings.annualExpenses || []).map((item) => ({
+      key: 'repeat-' + item.id,
+      name: item.name,
+      annual: item,
+    })),
+  ];
+}
+
+function assignments(defs, rows, overrides = {}) {
+  const result = new Map();
+  if (!defs.length) return result;
+  const available = new Set(defs.map((item) => item.key));
+  const named = defs.filter((item) => item.key !== 'living-rest').map((item) => ({
+    key: item.key,
+    name: nameKey(item.name),
+    aliases: (item.aliases || []).map(nameKey),
+    cycle: !!(item.annual || item.rule),
+  })).filter((item) => item.name);
+  const order = (row) => row.source + ':' + row.order;
+  const originals = new Map();
+  function automatic(row) {
+    const category = nameKey(row.reportCategory);
+    const categoryMatches = named.filter((item) => item.name === category || item.aliases.includes(category));
+    if (row.chosenCategory && categoryMatches.length === 1) return categoryMatches[0].key;
+    const text = nameKey([row.merchant, row.description].join(' '));
+    const mentions = named.filter((item) => item.cycle &&
+      [item.name, ...item.aliases].some((name) => name.length >= 2 && text.includes(name)));
+    if (mentions.length === 1) return mentions[0].key;
+    if (categoryMatches.length === 1) return categoryMatches[0].key;
+    const livingMentions = named.filter((item) => !item.cycle && item.name.length >= 2 && text.includes(item.name));
+    return livingMentions.length === 1 ? livingMentions[0].key : 'living-rest';
+  }
+  for (const row of rows) {
+    if (row.reportKind !== 'expense') continue;
+    const override = overrides[row.key];
+    const key = available.has(override) ? override : automatic(row);
+    result.set(row.key, key);
+    if (row.order) {
+      const original = order(row);
+      if (!originals.has(original)) originals.set(original, key);
+      else if (originals.get(original) !== key) originals.set(original, null);
+    }
+  }
+  for (const row of rows) {
+    if (row.reportKind !== 'refund') continue;
+    const override = overrides[row.key];
+    const original = !row.chosenCategory && row.order && originals.get(order(row));
+    result.set(row.key, available.has(override) ? override : original || automatic(row));
+  }
+  return result;
+}
+
+function period(item, month) {
+  const start = month + '-01';
+  const previous = monthOffset(month, -1);
+  if (item.annual) {
+    const expense = item.annual;
+    const current = schedule.annualMonth([expense], month);
+    const next = schedule.annualNext(expense, start, true);
+    const interval = expense.intervalMonths ?? 12;
+    const cycleStart = next === expense.firstDue
+      ? expense.reserveFrom.slice(0, 7)
+      : monthOffset(next.slice(0, 7), 1 - interval);
+    return {
+      allocation: cents(current.setAside),
+      opening: cents(schedule.annualMonth([expense], previous).held),
+      cycleStart: cycleStart > month ? month : cycleStart,
+      due: next,
+      target: cents(expense.amount),
+      cadence: schedule.intervalLabel(interval),
+    };
+  }
+  if (item.rule) {
+    const rule = item.rule;
+    const current = schedule.monthPlan([rule], month);
+    const opening = cents(schedule.monthPlan([rule], previous).reserve);
+    const next = schedule.next(rule, start, true);
+    return {
+      allocation: cents(current.expense + current.reserve) - opening,
+      opening,
+      cycleStart: next ? monthOffset(next.slice(0, 7), 1 - rule.interval) : month,
+      due: next,
+      target: cents(rule.amount),
+      cadence: schedule.intervalLabel(rule.interval),
+    };
+  }
+  return { allocation: item.allocation, opening: 0, cycleStart: month, target: item.allocation };
+}
+
+function snapshot(settings, month, rows, overrides) {
+  const defs = definitions(settings);
+  const assigned = assignments(defs, rows, overrides);
+  const periods = new Map(defs.map((item) => [
+    item.key, { ...item, ...period(item, month), spent: 0, cycleSpent: 0, count: 0 },
+  ]));
+  for (const row of rows) {
+    const item = periods.get(assigned.get(row.key));
+    const when = row.date.slice(0, 7);
+    if (!item || when > month || when < item.cycleStart) continue;
+    const change = row.reportKind === 'expense' ? row.cents : -row.cents;
+    item.cycleSpent += change;
+    if (when === month) {
+      item.spent += change;
+      item.count += 1;
+    }
+  }
+  return [...periods.values()].map((item) => ({
+    ...item,
+    balance: item.opening + item.allocation - item.cycleSpent,
+  }));
+}
+
+function display(settings, month, rows, overrides) {
+  const result = { monthly: [], cycles: [], allocation: 0 };
+  for (const item of snapshot(settings, month, rows, overrides)) {
+    const cycle = !!(item.rule || item.annual);
+    result.allocation += item.allocation;
+    if (!cycle && !item.allocation && !item.count) continue;
+    const bucket = cycle ? result.cycles : result.monthly;
+    bucket.push({
+      key: item.key,
+      name: item.name,
+      tone: cycle ? (item.rule ? 'clay' : 'honey') : ['plum', 'gold', 'rose'][bucket.length % 3],
+      allocation: asMoney(item.allocation),
+      spent: asMoney(item.spent),
+      balance: asMoney(Math.abs(item.balance)),
+      over: item.balance < 0,
+      count: item.count,
+      fill: Math.round(100 * Math.max(0, Math.min(1, item.balance / Math.max(1, item.target)))),
+      target: asMoney(item.target),
+      due: item.due ? Number(item.due.slice(5, 7)) + ' 月 ' + Number(item.due.slice(8)) + ' 日' : '',
+      dueYear: item.due && item.due.slice(0, 4) !== month.slice(0, 4) ? item.due.slice(0, 4) + '年' : '',
+      earlier: item.cycleSpent !== item.spent ? '前期净支出 ' + asMoney(item.cycleSpent - item.spent) : '',
+      cadence: item.cadence || '',
+    });
+  }
+  result.allocation = asMoney(result.allocation);
+  return result;
+}
+
+module.exports = { definitions, assignments, snapshot, display };

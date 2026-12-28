@@ -1,0 +1,76 @@
+<view wx:if="{{locked}}" class="page">
+  <view class="sheet"><view class="section-title">微信私有账本</view>
+    <view class="row-note">{{lockError || '正在核对微信身份并同步账本…'}}</view>
+    <block wx:if="{{lockError}}">
+      <button class="primary wide" bindtap="reconnect">重新连接</button>
+      <button class="link wide" bindtap="useDevice">打开独立的本机账本</button>
+      <button class="link wide" bindtap="navigate" data-to="account">管理账号与隐私</button>
+    </block>
+  </view>
+</view>
+<view wx:else class="chat-app" style="{{keyboardHeight?'height:calc(100vh - '+keyboardHeight+'px)':''}}">
+  <view class="row chat-nav">
+    <button class="link" data-to="assistant" bindtap="navigate" disabled="{{busy}}">{{deepseek ? 'DeepSeek' : '助手设置'}} <view class="chevron"></view></button>
+    <button wx:if="{{summary}}" class="link" bindtap="navigate" data-to="summary">我的钱罐</button>
+    <button wx:if="{{messages.length}}" class="link" bindtap="clearChat" disabled="{{busy}}">新对话</button>
+  </view>
+  <scroll-view class="chat-scroll" scroll-y scroll-into-view="{{landmark}}">
+    <view class="chat-content">
+      <view wx:if="{{!messages.length && !busy}}" class="intro">
+        <image src="/assets/squirrel.png" class="intro-avatar" aria-hidden="true"/>
+        <view class="section-title">想算算每月能存多少？</view>
+        <view class="hint">{{known ? '可以从你的收入和固定开支算起。' : '告诉我每月到手多少，固定要花多少。'}}</view>
+        <button class="link" bindtap="prompt" data-text="{{known ? '结合我的固定开支，帮我规划下个月的收支' : '我每月到手'}}">{{known ? '规划下个月' : '填入收入和开支'}} <view class="chevron"></view></button>
+      </view>
+      <view wx:for="{{messages}}" wx:key="id" class="turn {{item.role==='user'?'mine':'theirs'}}">
+        <view wx:if="{{item.role==='assistant'}}" class="speaker"><image class="avatar" src="/assets/squirrel.png"/>小松<text wx:if="{{item.source}}" class="hint"> · {{item.source}}</text></view>
+        <view class="bubble"><view class="message-text">{{item.text}}</view>
+          <view wx:if="{{item.caption}}" class="changes"><text class="change-title">{{item.caption}}</text><view wx:for="{{item.lines}}" wx:key="*this" wx:for-item="line" class="change-line">{{line}}</view></view>
+          <view wx:if="{{item.card}}" class="budget-card">
+            <view class="row"><text class="hint">{{item.card.month}} · {{item.card.title}}</text><text class="amount {{item.card.negative ? 'gap' : ''}}">{{item.card.value}}</text></view>
+            <view wx:for="{{item.card.rows}}" wx:for-item="line" wx:key="name" class="row budget-line"><text>{{line.name}}</text><text>{{line.value}}</text></view>
+            <view class="row-note">{{item.card.note}}</view>
+          </view>
+          <view wx:if="{{item.missing && item.missing.length}}" class="needed">待补充：<text wx:for="{{item.missing}}" wx:key="*this" wx:for-item="key">{{index?'、':''}}{{key}}</text></view>
+        </view>
+      </view>
+      <button wx:if="{{undoable}}" class="link" bindtap="undo" disabled="{{busy}}">撤销最近修改</button>
+      <view wx:if="{{busy}}" class="turn mine"><view class="bubble message-text">{{text}}</view></view>
+      <view wx:if="{{stage}}" class="stage">{{stage}}</view>
+      <view id="latest" class="chat-end"></view>
+    </view>
+  </scroll-view>
+  <view class="compose {{keyboardHeight?'keyboard-open':''}}">
+    <view wx:if="{{error}}" class="warn composer-error">{{error}}</view>
+    <form bindsubmit="send">
+      <view class="composer-box">
+        <textarea name="message" class="message-input" aria-label="给小松的消息" maxlength="1800"
+          value="{{inputValue}}" focus="{{focus}}" bindinput="edit" bindblur="blur" bindconfirm="blur"
+          bindkeyboardheightchange="keyboard" confirm-type="done" hold-keyboard="{{true}}"
+          adjust-position="{{false}}" show-confirm-bar="{{false}}" auto-height disabled="{{busy}}"
+          placeholder="问问小松…" placeholder-class="chat-placeholder"/>
+        <view wx:if="{{dictationHint}}" class="dictation-tip">
+          <text>点键盘上的麦克风，说完可修改文字。</text>
+          <button class="help-link" bindtap="keyboardHelp" aria-label="找不到键盘的麦克风">找不到？</button>
+        </view>
+        <view wx:elif="{{voiceNote}}" class="voice-feedback {{voicePhase==='cancel'?'discarding':''}}" aria-live="polite">
+          <text>{{voiceNote}}</text>
+          <button wx:if="{{micDenied}}" class="help-link" open-type="openSetting">麦克风设置</button>
+          <button wx:if="{{voicePhase==='pending'}}" class="help-link" bindtap="discardVoice">丢弃录音</button>
+          <button wx:if="{{keyboardFallback}}" class="help-link" bindtap="dictation">{{voicePhase === 'pending' ? '丢弃并听写' : '键盘听写'}}</button>
+        </view>
+        <view class="send-line {{hasText ? 'has-text' : ''}}">
+          <button wx:if="{{voicePhase==='pending'}}" class="voice-btn retry-voice" bindtap="transcribeVoice">重试转文字</button>
+          <button wx:elif="{{!voiceAvailable}}" class="voice-btn" bindtap="dictation">键盘听写</button>
+          <button wx:else class="voice-btn hold-{{voicePhase}}" hover-class="none"
+            catchtouchstart="holdStart" catchtouchmove="holdMove" catchtouchend="holdEnd" catchtouchcancel="holdCancel"
+            aria-label="{{voiceLabel}}" disabled="{{busy || voicePhase==='converting'}}" loading="{{voicePhase==='converting'}}">
+            <view class="microphone" aria-hidden="true"><view class="mic-head"></view><view class="mic-base"></view></view>
+            {{voiceLabel}}
+          </button>
+          <button class="send-btn {{!hasText || busy || voicePhase!=='idle' ? 'inactive' : ''}}" form-type="submit" disabled="{{!hasText || busy || voicePhase!=='idle'}}" loading="{{busy}}">发送</button>
+        </view>
+      </view>
+    </form>
+  </view>
+</view>

@@ -1,0 +1,31 @@
+{
+  "pages": [
+    "pages/home/index",
+    "pages/assistant/index",
+    "pages/entry/index",
+    "pages/categories/index",
+    "pages/fixed/index",
+    "pages/overview/index",
+    "pages/account/index",
+    "pages/privacy/index",
+    "pages/family/index"
+  ],
+  "subpackages": [
+    {
+      "root": "statements",
+      "pages": [
+        "index",
+        "migrate"
+      ]
+    }
+  ],
+  "window": {
+    "navigationBarTitleText": "小松管钱",
+    "navigationBarBackgroundColor": "#faf7f2",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#faf7f2"
+  },
+  "lazyCodeLoading": "requiredComponents",
+  "sitemapLocation": "sitemap.json",
+  "style": "v2"
+}

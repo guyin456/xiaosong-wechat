@@ -1,0 +1,281 @@
+page {
+  --ink: #342330;
+  --berry: #51243d;
+  --muted: #796b6b;
+  --line: #eee6df;
+  --paper: #faf7f2;
+  --peach: #faebdc;
+  --rust: #984628;
+  --danger: #aa3732;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 29rpx;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+view, text, button, input, textarea, image, picker, scroll-view {
+  box-sizing: border-box;
+}
+.page {
+  padding: 24rpx 32rpx calc(50rpx + env(safe-area-inset-bottom));
+}
+page button:not([size="mini"]) {
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+  color: inherit;
+  line-height: inherit;
+  background: transparent;
+  border-radius: 0;
+  padding: 0;
+}
+button::after {
+  border: none;
+}
+button[disabled] {
+  opacity: 0.5;
+}
+.button-hover {
+  opacity: 0.68;
+}
+.row, .actions, .section, .menu-row, .month-button, .link, .title-row {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+.row, .section, .menu-row, .title-row {
+  justify-content: space-between;
+}
+.section {
+  min-height: 74rpx;
+  margin: 28rpx 0 10rpx;
+}
+.section-title {
+  font-size: 34rpx;
+  font-weight: 650;
+  letter-spacing: -0.8rpx;
+  line-height: 1.35;
+}
+.title-row {
+  margin: 0 0 22rpx;
+}
+.screen-heading {
+  font-size: 46rpx;
+  font-weight: 680;
+  line-height: 1.28;
+  overflow-wrap: anywhere;
+}
+.sheet, .cover {
+  background: white;
+  border-radius: 32rpx;
+  box-shadow: 0 4rpx 20rpx rgba(77, 44, 33, 0.04);
+  overflow: hidden;
+}
+.sheet {
+  padding: 30rpx;
+}
+.list-sheet {
+  padding: 0 30rpx;
+}
+.page button.menu-row, .chat-app button.menu-row {
+  width: 100%;
+  text-align: left;
+  min-height: 106rpx;
+  padding: 22rpx 0;
+  border-bottom: 1rpx solid var(--line);
+}
+.page .menu-row:last-child, .chat-app .menu-row:last-child {
+  border-bottom: none;
+}
+.row-note, .hint {
+  font-size: 25rpx;
+  color: var(--muted);
+  line-height: 1.6;
+  font-weight: 400;
+}
+.row-note {
+  margin-top: 6rpx;
+}
+.amount {
+  font-weight: 650;
+  letter-spacing: -0.6rpx;
+  overflow-wrap: anywhere;
+}
+.actions {
+  margin-top: 26rpx;
+}
+.page button.primary, .page button.secondary, .chat-app button.primary {
+  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20rpx 28rpx;
+  border-radius: 24rpx;
+  min-height: 88rpx;
+  font-size: 28rpx;
+  line-height: 1.35;
+  font-weight: 600;
+}
+.page button.primary, .chat-app button.primary {
+  background: var(--berry);
+  color: #fff9f2;
+}
+.page button.secondary {
+  background: #f5eee9;
+  color: var(--berry);
+}
+.actions button {
+  flex: 1;
+}
+.page button.small {
+  min-height: 72rpx;
+  padding: 14rpx 26rpx;
+  font-size: 26rpx;
+  border-radius: 42rpx;
+}
+.page button.link, .chat-app button.link {
+  color: var(--rust);
+  font-weight: 540;
+  font-size: 26rpx;
+  min-height: 70rpx;
+  gap: 10rpx;
+  flex-shrink: 0;
+  justify-content: center;
+}
+.chevron {
+  display: inline-block;
+  width: 13rpx;
+  height: 13rpx;
+  margin: 0 6rpx;
+  border-top: 3rpx solid currentColor;
+  border-right: 3rpx solid currentColor;
+  transform: rotate(45deg);
+  flex-shrink: 0;
+}
+.menu-row .chevron {
+  color: #ae9e99;
+}
+.month-button {
+  font-weight: 630;
+  font-size: 38rpx;
+  padding: 12rpx 12rpx 12rpx 0;
+}
+.month-button .chevron {
+  transform: rotate(135deg);
+  margin-top: -7rpx;
+}
+.switcher {
+  display: flex;
+  border-radius: 24rpx;
+  background: #efe9e3;
+  padding: 7rpx;
+  margin: 0 0 24rpx;
+}
+.page .switcher button {
+  flex: 1;
+  border-radius: 18rpx;
+  padding: 15rpx 0;
+  font-size: 27rpx;
+  line-height: 1.5;
+  color: #796967;
+  font-weight: 520;
+}
+.page .switcher button.selected {
+  color: var(--berry);
+  background: white;
+  font-weight: 630;
+  box-shadow: 0 3rpx 10rpx rgba(76, 37, 33, 0.06);
+}
+.hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 32rpx;
+  background: linear-gradient(115deg, #381d34, #5d293e);
+  color: #fff9f4;
+  padding: 32rpx;
+}
+.hero-caption {
+  color: #f3d9cc;
+  font-size: 25rpx;
+}
+.hero-amount {
+  display: block;
+  font-size: 66rpx;
+  font-weight: 640;
+  letter-spacing: -2.5rpx;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.hero-footer {
+  margin-top: 28rpx;
+  padding-top: 22rpx;
+  border-top: 1rpx solid rgba(255, 229, 212, 0.2);
+  font-size: 24rpx;
+  color: #f6e6df;
+}
+.warn, .notice {
+  background: var(--peach);
+  color: var(--rust);
+  font-size: 25rpx;
+  border-radius: 20rpx;
+  padding: 18rpx 22rpx;
+  margin: 18rpx 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.warn {
+  background: #fce9e2;
+  color: #92332a;
+}
+.page button.review-row {
+  width: 100%;
+  background: var(--peach);
+  color: var(--rust);
+  padding: 20rpx 24rpx;
+  font-size: 26rpx;
+  border-radius: 20rpx;
+  margin-top: 18rpx;
+}
+.page button.wide {
+  width: 100%;
+  min-height: 86rpx;
+}
+.object {
+  position: relative;
+  width: 96rpx;
+  height: 96rpx;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.object image {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 300%;
+  height: 100%;
+}
+.object.book image {
+  left: -100%;
+}
+.object.wallet image {
+  left: -200%;
+}
+.empty {
+  text-align: center;
+  padding: 54rpx 34rpx 40rpx;
+}
+.empty .object {
+  margin: 0 auto 30rpx;
+  width: 164rpx;
+  height: 164rpx;
+}
+.empty .hint {
+  margin: 14rpx auto 0;
+  max-width: 510rpx;
+}
+.empty .actions {
+  margin-top: 36rpx;
+}

@@ -1,0 +1,289 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import store from '../miniprogram/lib/store.js';
+import journal from '../miniprogram/lib/journal.js';
+import categories from '../miniprogram/lib/classification.js';
+import fixed from '../miniprogram/lib/fixed.js';
+import personal from '../miniprogram/lib/personal.js';
+import plan from '../miniprogram/lib/plan.js';
+import engine from '../miniprogram/lib/engine.js';
+import report from '../miniprogram/statements/report.js';
+import qing from '../miniprogram/statements/qing.js';
+import cloud from '../cloudfunctions/wealth/service.js';
+
+const require = createRequire(import.meta.url);
+let next, nav, confirm = true;
+const data = new Map();
+globalThis.wx = {
+  getStorageSync:key=>structuredClone(data.get(key)),
+  setStorageSync:(key,value)=>data.set(key,structuredClone(value)),
+  removeStorageSync:key=>data.delete(key), getStorageInfoSync:()=>({keys:[...data.keys()]}),
+  navigateTo:params=>{nav=params;}, navigateBack(){}, setNavigationBarTitle(){}, showToast(){},
+  showModal:opts=>opts.success({confirm}),
+};
+globalThis.Page = definition=>{next=definition;};
+const pages = {};
+for (const name of ['pages/categories','pages/entry','pages/fixed','statements']) {
+  require('../miniprogram/'+name+'/index.js');
+  pages[name.split('/').pop()] = next;
+}
+const tap = dataset=>({currentTarget:{dataset}});
+const today = engine.CashPlan.today();
+function open(name,options={},channel=null) {
+  const def = pages[name];
+  const page = {...def, data:structuredClone(def.data),setData(fields){Object.assign(this.data,fields);},
+    getOpenerEventChannel(){return channel;}};
+  page.onLoad(options);
+  page.onShow?.();
+  return page;
+}
+function pickPage() {
+  const events = nav.events;
+  return open('categories',Object.fromEntries(new URLSearchParams(nav.url.split('?')[1])),{
+    emit:(event,...args)=>events[event]?.(...args),
+  });
+}
+const bill = {date:today,time:'11:02:03',source:'wechat',key:'wechat:personal1',cents:3200,
+  merchant:'咖啡馆',kind:'expense',category:'餐饮'};
+const fixedInput = (name,amount,interval=1,anchor='')=>({name,amount,interval,anchor});
+test.beforeEach(()=>{store.clearCloud();store.clearLocal();nav=null;confirm=true;delete wx.cloud;});
+
+test('add two levels during entry, remember and hide them without changing old transactions',async()=>{
+  const entry = open('entry');
+  entry.setData({amount:'24.60'});
+  entry.category();
+  const picker = pickPage();
+  picker.start(tap({type:'main'}));
+  picker.input({detail:{value:'小花园'}});
+  await picker.add();
+  assert.equal(picker.data.main,'小花园');
+  picker.start(tap({type:'sub'}));
+  picker.input({detail:{value:'花肥'}});
+  await picker.add();
+  assert.equal(entry.data.category,'小花园 / 花肥');
+  await entry.save();
+  assert.equal(entry.data.error,'');
+  const row = store.checkedLedger().rows[0];
+  assert.equal(row.categoryPath,'小花园 / 花肥');
+  assert.equal(row.reportCategory,'其他');
+  const settings = open('categories');
+  await settings.toggle(tap({path:'小花园 / 花肥'}));
+  const edit = open('entry',{id:row.manualId});
+  edit.category();
+  assert.ok(!pickPage().data.subs.some(e=>e.name==='花肥'));
+  assert.equal(edit.data.category,row.categoryPath);
+  edit.setData({amount:'26',note:'绣球花'});
+  await edit.save();
+  assert.equal(store.checkedLedger().rows[0].categoryPath,row.categoryPath);
+  assert.equal(open('statements').data.details[0].label,'绣球花');
+  const backup = plan.backup({version:1,settings:null,records:[],bills:{entries:[],files:[]},journal:store.notebook()});
+  store.clearLocal();
+  await store.mergeJournal(backup.journal);
+  assert.equal(store.checkedLedger().rows[0].categoryPath,row.categoryPath);
+  const last = open('entry',{id:row.manualId});
+  await last.remove();
+  assert.equal(Object.keys(store.notebook().catalog.tags).length,0);
+  assert.ok(store.notebook().catalog.added.includes('e:小花园 / 花肥'));
+});
+
+test('custom category survives reconciliation, net refunds, income, statement edits and drill-down',async()=>{
+  const entry = open('entry');
+  entry.setData({amount:'32',category:'餐饮 / 手冲咖啡',sharing:true,note:'私密备注'});
+  await entry.save();
+  let shared;
+  nav.success({eventChannel:{emit:(_,payload)=>{shared=payload;}}});
+  assert.equal(shared.name,'餐饮');
+  assert.doesNotMatch(JSON.stringify(shared),/手冲咖啡|私密备注/);
+  await store.importEntries([bill]);
+  const credit = open('entry');
+  credit.select(tap({key:'kind',value:'refund'}));
+  credit.setData({amount:'3.50',category:'餐饮 / 手冲咖啡',channel:'cash'});
+  await credit.save();
+  const wage = open('entry');
+  wage.select(tap({key:'kind',value:'income'}));
+  wage.setData({amount:'1200',category:'工资 / 奖金'});
+  await wage.save();
+  const result=store.checkedLedger();
+  assert.equal(result.cases[0].state,'matched');
+  assert.equal(result.rows.length,3);
+  const page = open('statements');
+  page.mode(tap({mode:'统计'}));
+  assert.equal(page.data.net,'¥28.50');
+  assert.equal(page.data.categories[0].key,'餐饮');
+  assert.equal(page.data.categories[0].value,'¥28.50');
+  const scoped = open('statements',{kind:'category',key:'餐饮',month:today.slice(0,7)});
+  assert.equal(scoped.data.subgroups[0].name,'手冲咖啡');
+  assert.equal(scoped.data.subgroups[0].value,'¥28.50');
+  page.statsKind(tap({kind:'income'}));
+  assert.equal(page.data.categories[0].key,'工资');
+  assert.equal(open('statements',{kind:'income',key:'工资',month:today.slice(0,7)}).data.scopeAmount,'¥1,200');
+  assert.equal(report.selectRows(result.rows,null,'手冲咖啡').length,2);
+  page.category(result.rows.find(row=>row.key===bill.key));
+  await nav.events.pick('休闲娱乐 / 聚会');
+  assert.equal(store.checkedLedger().rows.find(row=>row.key===bill.key).categoryPath,'休闲娱乐 / 聚会');
+  assert.equal(page.data.net,'¥28.50');
+});
+
+test('original Qing export becomes a selectable category and matching stats on legacy descriptions',async()=>{
+  const raw = '账本,交易日期,收支类型,一级分类,二级分类,金额,账户\n日常,2026-10-15,支出,交通,跨城拼车,78,微信\n日常,2026-10-16,收入,副业,摄影,450,支付宝\n日常,2026-10-16,支出,,,12,微信';
+  const [tab] = await qing.read({name:'小青账.csv',path:'mock',size:400},()=>Buffer.from(raw));
+  const entries = qing.preview(qing.parse(tab,tab.head.map),[]).entries;
+  await store.importEntries(entries);
+  const groups=categories.groups('expense',store.ledger());
+  assert.equal(groups[0].name,'交通');
+  assert.ok(groups[0].children.some(i=>i.name==='跨城拼车'));
+  assert.ok(!groups.some(i=>['交通出行','日常','副业'].includes(i.name)));
+  assert.equal(categories.groups('income',store.ledger())[0].name,'副业');
+  const rows=store.checkedLedger().rows;
+  assert.equal(report.breakdown(rows,{key:'交通'})[0].value,'¥78');
+  assert.equal(report.breakdown(rows,{key:'副业'},true)[0].name,'摄影');
+  assert.equal(categories.original({ ...entries[0],description:'旧账本 · 交通 / 跨城拼车 · 微信' }),'交通 / 跨城拼车');
+  assert.equal((await store.importEntries(entries)).added,0);
+});
+
+test('quarterly plans reserve only, record and reconcile actual once, keep history on removal',async()=>{
+  const fixedPage = open('fixed');
+  fixedPage.edit(tap({}));
+  fixedPage.setData({name:'房租',amount:'9000',index:1});
+  await fixedPage.save();
+  assert.match(fixedPage.data.error,/周期|日期/);
+  fixedPage.setData({anchor:'2026-10-05'});
+  await fixedPage.save();
+  assert.equal(fixedPage.data.error,'');
+  assert.equal(fixedPage.data.total,'¥3,000');
+  assert.equal(store.checkedLedger().rows.length,0);
+  assert.equal(personal.summarize(null,store.status().starter).fixedMonthly,3000);
+  const key=fixedPage.data.rows[0].key;
+  await fixedPage.pay(tap({key}));
+  let charge;
+  nav.success({eventChannel:{emit:(_,value)=>{charge=value;}}});
+  const actual = open('entry',{fixed:'1'},{on:(_,fn)=>fn(charge)});
+  assert.equal(actual.data.amount,'9000');
+  assert.equal(actual.data.note,'房租');
+  await actual.save();
+  await store.importEntries([{...bill,merchant:'房租',category:'房租',cents:900000}]);
+  assert.equal(open('statements').data.net,'¥9,000');
+  nav=null;confirm=false;
+  await fixedPage.pay(tap({key}));
+  assert.equal(nav,null);
+  confirm=true;
+  fixedPage.edit(tap({key}));
+  await fixedPage.remove();
+  assert.equal(store.status().starter,null);
+  assert.equal(open('statements').data.net,'¥9,000');
+});
+
+test('editing a complete plan preserves other recurring rules, fixed remainder, goals and assistant chat',async()=>{
+  const profile=engine.CashAdvice.profileFromFacts({...plan.factsFrom(null),pay:9000,cash:30000,spend:4800,
+    start:'2026-01-01',basis:'net',livingItems:{rent:2300,fixedOther:1200,food:500},
+    recurring:[{type:'rent',interval:3,amount:6900,anchor:'2026-01-01'},
+      {type:'expense',id:'car',name:'车贷',amount:1000,interval:1},
+      {type:'income',id:'side',name:'副业',amount:500,interval:1}]});
+  const agent=fixed.refreshAgent(null,{},{profile});
+  agent.messages.push({role:'user',text:'本机聊天'});
+  await store.saveAgent(profile,agent,0,store.agentScope());
+  const page=open('fixed');
+  assert.equal(page.data.total,'¥3,500');
+  page.edit(tap({key:'expense:car'}));
+  page.setData({amount:'1200'});
+  await page.save();
+  assert.equal(page.data.total,'¥3,700');
+  assert.equal(personal.summarize(store.status().profile,null).fixedMonthly,3700);
+  assert.equal(store.agentState().messages.length,1);
+  assert.equal(store.status().profile.settings.livingItems.food,500);
+  assert.equal(store.status().profile.settings.recurring.find(i=>i.type==='income').amount,500);
+  page.edit(tap({key:'rent:rent'}));
+  await page.remove();
+  assert.equal(page.data.total,'¥1,400');
+  assert.equal(personal.summarize(store.status().profile,null).fixedMonthly,1400);
+  page.edit(tap({}));
+  page.setData({name:'保险',amount:'4000'});
+  confirm=false;
+  await page.save();
+  assert.equal(store.status().profile.settings.spend,4800);
+  confirm=true;
+  await page.save();
+  assert.equal(page.data.error,'');
+  assert.equal(store.status().profile.settings.spend,5900);
+});
+
+test('a plan can start before income or cash are known, and preserves non-divisible payments',()=>{
+  const next=fixed.change({},'',fixedInput('房租','10000',3,'2026-03-31'),'apt');
+  assert.equal(fixed.list(next)[0].cents,1000000);
+  assert.equal(fixed.list(next)[0].monthly,333333);
+  assert.throws(()=>fixed.change(next,'',fixedInput('房租','10000'),'second'),/同名/);
+  assert.throws(()=>fixed.change(next,'',fixedInput('会员','8.999'),'third'),/金额/);
+});
+
+test('cloud keeps categories private and protects newer tags from legacy saves, incl. backup validation',async()=>{
+  const docs=new Map();
+  const db={async get(id){return structuredClone(docs.get(id));},async put(id,v){docs.set(id,structuredClone(v));},async transaction(fn){return fn(db);}};
+  const one=cloud.service(db,cloud.APPID,'one'), other=cloud.service(db,cloud.APPID,'other');
+  assert.equal((await one.session()).catalogSync,true);
+  const book={...journal.empty(),catalog:{added:['e:手作'],hidden:[],tags:{[bill.key]:'e:手作 / 材料'}}};
+  await one.saveJournal({journal:book});
+  await one.saveJournal({journal:{...journal.empty(),revision:1}});
+  assert.deepEqual((await one.getJournal()).catalog,book.catalog);
+  assert.equal((await other.getJournal()).catalog,undefined);
+  await assert.rejects(one.saveJournal({journal:book}),{code:'CONFLICT'});
+  assert.throws(()=>journal.validate({...book,catalog:{...book.catalog,added:['e:食 / 早 / 粥']}}),/分类/);
+  assert.throws(()=>journal.validate({...book,catalog:{...book.catalog,tags:{bad:'e:手作'}}}),/分类/);
+});
+
+test('client keeps labels on reconnect to an older cloud function, scoped to the same user',async()=>{
+  let remote=journal.empty(), uid='alice';
+  wx.cloud={callFunction:async({data})=>{
+    const api={session:()=>({scope:'a'.repeat(32),uid}), getPlan:()=>({revision:0,profile:null}),
+      getJournal:()=>remote,listBills:()=>({entries:[]}),saveJournal:()=>{
+        assert.equal(data.journal.catalog,undefined);
+        remote={...data.journal,revision:data.journal.revision+1};
+        return remote;
+      }};
+    return {result:{ok:true,data:api[data.action]()}};
+  }};
+  await store.connect();
+  assert.equal(store.catalogLocalOnly(),true);
+  await store.updateJournal(draft=>{draft.catalog={...journal.emptyCatalog(),added:['e:球赛']};});
+  await store.connect();
+  assert.deepEqual(store.notebook().catalog.added,['e:球赛']);
+  uid='newuser';
+  await store.connect();
+  assert.equal(store.notebook().catalog,undefined);
+});
+
+test('a matched order carries the custom path to refunds unless explicitly changed',async()=>{
+  const purchase={...bill,order:'order314'};
+  const refund={...purchase,key:'wechat:refund314',kind:'refund',cents:2000};
+  await store.importEntries([refund,purchase]);
+  await store.updateJournal(draft=>{categories.tag(draft,purchase.key,'expense','零食 / 蛋糕');});
+  assert.deepEqual(report.breakdown(store.checkedLedger().rows,null).map(r=>[r.key,r.value]),[['零食','¥12']]);
+  await store.updateJournal(draft=>{categories.tag(draft,refund.key,'refund','其他 / 退差价');});
+  assert.equal(store.checkedLedger().rows.find(row=>row.key===refund.key).categoryPath,'其他 / 退差价');
+});
+
+test('cloud-capable client recovers imported labels and starter schedules after a fresh sign-in',async()=>{
+  const docs=new Map();
+  const db={async get(id){return structuredClone(docs.get(id));},async put(id,v){docs.set(id,structuredClone(v));},async transaction(fn){return fn(db);},
+    async range(){return [];}};
+  wx.cloud={callFunction:async({data})=>{
+    const api=cloud.service(db,cloud.APPID,'private',{},data.actor,data.action);
+    return {result:{ok:true,data:await api[data.action](data)}};
+  }};
+  await store.connect();
+  const page=open('fixed');
+  page.edit(tap({}));
+  page.setData({name:'视频会员',amount:'25'});
+  await page.save();
+  assert.equal(page.data.error,'');
+  const e=open('entry');
+  e.setData({amount:'25',category:'爱好 / 订阅'});
+  await e.save();
+  assert.equal(e.data.error,'');
+  store.clearCloud();
+  assert.equal(store.checkedLedger().rows.length,0);
+  await store.connect();
+  assert.equal(store.catalogLocalOnly(),false);
+  assert.equal(store.checkedLedger().rows[0].categoryPath,'爱好 / 订阅');
+  assert.equal(open('fixed').data.total,'¥25');
+});

@@ -1,0 +1,212 @@
+const crypto = require('node:crypto');
+const family = require('./family');
+const { partition, pageKey, indexKey, SIZE } = require('./family-pages');
+const random = (bytes) => crypto.randomBytes(bytes).toString('hex');
+const member = (scope) => 'hm-' + scope;
+const invite = (code) => 'hi-' + crypto.createHash('sha256').update(code).digest('hex').slice(0, 32);
+const record = (id) => 'hf-' + id;
+const invalidInvite = '邀请码已使用、已过期或无效，请让另一半重新生成。';
+
+function familyActions(storage, scope, budget, AppError) {
+  function check(value, message, code) {
+    if (!value) throw new AppError(message, code);
+  }
+  function present(book, content) {
+    const self = book.members.indexOf(scope);
+    check(self >= 0, '你已不在这个家庭账本中。', 'MEMBERSHIP');
+    return {
+      id: book.id,
+      revision: book.revision,
+      self: self === 0 ? 'a' : 'b',
+      paired: book.members.length === 2,
+      pending: book.pending?.until > Date.now() ? book.pending.check : '',
+      goal: book.goal,
+      ...content,
+    };
+  }
+  function validated(book, action, side, paired) {
+    try {
+      return family.change(book, action, side, paired);
+    } catch (error) {
+      throw new AppError(error.message);
+    }
+  }
+  async function operate(event, update, changing = false) {
+    return storage.transaction(async (tx) => {
+      const link = await tx.get(member(scope));
+      if (!link?.id && !update) return null;
+      check(link?.id, '尚未加入家庭账本。', 'MEMBERSHIP');
+      const book = await tx.get(record(link.id));
+      check(book && book.members.includes(scope), '家庭关系已变更，请刷新。', 'MEMBERSHIP');
+      const parts = partition(book, tx);
+      const paged = event.paged === true;
+      const content = changing ? null : await parts.read(paged);
+      const view = present(book, content);
+      if (!update) return view;
+      check(book.id === event.id && book.revision === event.revision, '另一台设备刚刚更新了账本，已重新读取，请核对后再操作。', 'CONFLICT');
+      book.revision++;
+      const extra = await update(book, tx, view, parts);
+      const result = content || await parts.read(paged, paged && event.delta ? extra?.changed || 0 : 0);
+      await parts.flush();
+      await tx.put(record(book.id), book);
+      return book.members.includes(scope) ? { ...present(book, result), ...extra } : null;
+    });
+  }
+  return {
+    familyGet(event = {}) { return operate(event); },
+    async familyPage(event) {
+      return storage.transaction(async (tx) => {
+        const link = await tx.get(event.archived === true ? 'ha-' + scope : member(scope));
+        check(link?.id && link.id === event.id, '家庭账本已切换。', 'MEMBERSHIP');
+        const book = await tx.get(record(link.id));
+        check(book && (event.archived === true ? !book.members.length : book.members.includes(scope)),
+          '你已不在这个家庭账本中。', 'MEMBERSHIP');
+        check(book.revision === event.revision, '记录已更新，请刷新后重试。', 'CONFLICT');
+        check(Number.isSafeInteger(event.page) && event.page >= 0 &&
+          event.page < (book.pages ?? Math.ceil(book.items.length / SIZE)), '分页无效。');
+        return partition(book, tx).read(true, event.page);
+      });
+    },
+    async familyCreate(event) {
+      let initial = family.empty();
+      const seed = event.initial || {};
+      const records = seed.items || [];
+      check(Array.isArray(records), '请检查家庭账本记录。');
+      if (seed.goal) initial = validated(initial, { ...seed.goal, type: 'goal' }, 'a', false);
+      for (const row of records) {
+        initial = validated(initial, { ...row, type: 'add' }, 'a', false);
+        if (row.until) initial = validated(initial, { type: 'remove', id: row.id, month: row.until }, 'a', false);
+      }
+      return storage.transaction(async (tx) => {
+        const book = { ...initial, id: random(16), revision: 1, members: [scope] };
+        check(!(await tx.get(member(scope)))?.id, '你已有家庭账本，请刷新。', 'CONFLICT');
+        const parts = partition(book, tx);
+        parts.init();
+        const response = present(book, await parts.read(event.paged === true));
+        await parts.flush();
+        await tx.put(member(scope), { id: book.id });
+        await tx.put(record(book.id), book);
+        return response;
+      });
+    },
+    familyChange(event) {
+      return operate(event, async (book, tx, view, parts) => {
+        try {
+          const changed = await parts.change(event.change || {}, view.self, view.paired, validated);
+          return { changed };
+        } catch (error) {
+          if (error instanceof AppError) throw error;
+          if (/^(这笔|家庭索引|家庭记录|请重新读取)/.test(error.message)) throw new AppError(error.message);
+          throw error;
+        }
+      }, true);
+    },
+    async familyInvite(event) {
+      check(await budget('invite', 20), '今日生成邀请码次数已达上限。');
+      return operate(event, async (book, tx) => {
+        check(book.members.length === 1, '家庭已有两名成员。');
+        const code = random(8).toUpperCase();
+        if (book.invite && tx.remove) await tx.remove(book.invite);
+        book.invite = invite(code);
+        book.pending = null;
+        await tx.put(book.invite, { id: book.id, until: Date.now() + 600000 });
+        return { code };
+      });
+    },
+    async familyJoin(event) {
+      check(await budget('join', 20), '今日申请次数已达上限。');
+      const code = String(event.code || '').replace(/\s/g, '').toUpperCase();
+      check(/^[0-9A-F]{16}$/.test(code), invalidInvite);
+      const key = invite(code);
+      return storage.transaction(async (tx) => {
+        const ticket = await tx.get(key);
+        check(ticket && ticket.until > Date.now(), invalidInvite);
+        const book = await tx.get(record(ticket.id));
+        check(book && book.invite === key && book.members.length === 1, invalidInvite);
+        check(!(await tx.get(member(scope)))?.id, '你已有家庭账本，请先退出再加入。');
+        const challenge = String(crypto.randomInt(100000, 1000000));
+        const candidate = await tx.get('u-' + scope);
+        book.pending = { scope, uid: candidate?.uid || '', check: challenge, until: Date.now() + 600000 };
+        book.invite = '';
+        book.revision++;
+        if (tx.remove) await tx.remove(key);
+        else await tx.put(key, { until: 0 });
+        await tx.put(record(book.id), book);
+        return { check: challenge };
+      });
+    },
+    familyApprove(event) {
+      return operate(event, async (book, tx) => {
+        const pending = book.pending;
+        check(book.members.length === 1 && pending?.until > Date.now() && pending.check === event.check,
+          '申请已失效，请重新邀请。');
+        check(!(await tx.get(member(pending.scope)))?.id, '对方已经加入其他账本。');
+        const candidate = await tx.get('u-' + pending.scope);
+        check(!candidate?.closing && !candidate?.closed && (!pending.uid || candidate?.uid === pending.uid),
+          '申请人账号已变更，请重新邀请。');
+        book.members.push(pending.scope);
+        book.pending = null;
+        await tx.put(member(pending.scope), { id: book.id });
+      });
+    },
+    familyCancel(event) {
+      return operate(event, async (book, tx) => {
+        if (book.invite && tx.remove) await tx.remove(book.invite);
+        book.pending = null;
+        book.invite = '';
+      });
+    },
+    async familyArchive(event = {}) {
+      return storage.transaction(async (tx) => {
+        const last = await tx.get('ha-' + scope);
+        if (!last?.id) return null;
+        const archived = await tx.get(record(last.id));
+        check(archived && !archived.members.length, '没有可查看的归档。');
+        return { goal: archived.goal, ...await partition(archived, tx).read(event.paged === true),
+          id: archived.id, revision: archived.revision, self: last.side, archived: true };
+      });
+    },
+    async familyForget(event) {
+      return storage.transaction(async (tx) => {
+        const last = await tx.get('ha-' + scope);
+        check(last?.id && last.id === event.id, '归档已变更，请重新打开。', 'CONFLICT');
+        const book = await tx.get(record(last.id));
+        check(book && !book.members.length, '归档已变更。');
+        const rest = last.older || [];
+        // Pre-v2 archives contain no ownership map. Do not delete a partner’s copy.
+        if (book.readers) {
+          book.readers = book.readers.filter(side => side !== last.side);
+          if (book.readers.length) await tx.put(record(last.id), book);
+          else {
+            const ids = (book.indexes || []).map(tag => indexKey(last.id, tag));
+            for (let i = 0; i < (book.pages || 0); i++) ids.push(pageKey(last.id, i));
+            ids.push(record(last.id));
+            for (const id of ids) await tx.remove(id);
+          }
+        }
+        if (rest.length) await tx.put('ha-' + scope, { ...rest[0], older: rest.slice(1) });
+        else await tx.remove('ha-' + scope);
+        return { more: !!rest.length };
+      });
+    },
+    familyLeave(event) {
+      return operate(event, async (book, tx) => {
+        const archives = [];
+        for (const person of book.members) archives.push(await tx.get('ha-' + person));
+        if (book.invite && tx.remove) await tx.remove(book.invite);
+        book.invite = '';
+        book.pending = null;
+        book.readers = [];
+        for (const [index, person] of book.members.entries()) {
+          const prev = archives[index], side = index === 0 ? 'a' : 'b';
+          const older = prev?.id ? [{ id: prev.id, side: prev.side }, ...(prev.older || [])] : [];
+          book.readers.push(side);
+          await tx.put(member(person), { id: '' });
+          await tx.put('ha-' + person, { id: book.id, side, older });
+        }
+        book.members = [];
+      });
+    },
+  };
+}
+module.exports = { familyActions };

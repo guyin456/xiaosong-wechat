@@ -1,0 +1,29 @@
+.page.ledger {padding-top:8rpx}
+.heading {margin:0 4rpx 14rpx}
+.heading .section-title {font-size:38rpx}
+.page .heading .settings {color:var(--muted)}
+.landscape {position:relative;background:#ffe4bf;min-height:282rpx;display:flex;align-items:center}
+.mural {position:absolute;top:0;left:0;width:100%;height:100%}
+.balance {position:relative;color:#421e2c;padding:34rpx 0 45rpx 38rpx;width:62%;overflow-wrap:anywhere}
+.caption,.income {font-size:26rpx;font-weight:520;color:#783e2e}
+.net {font-size:68rpx;font-weight:700;line-height:1.25;letter-spacing:-2rpx;margin:7rpx 0 10rpx}
+.net.compact {font-size:46rpx;letter-spacing:-1rpx}
+.cover .actions {padding:24rpx;margin:0;gap:18rpx}
+.page .actions button {font-size:31rpx;min-height:96rpx;border-radius:23rpx}
+.page .actions .primary {flex:1.28}
+.page .actions .secondary {background:#f9eee5}
+.plus {font-size:39rpx;line-height:1;font-weight:400;margin-right:10rpx}
+.destinations {background:#f4eae0;border-radius:26rpx;margin:20rpx 0 0;gap:0}
+.page .destination {display:flex;justify-content:center;align-items:center;gap:14rpx;color:var(--berry);font-weight:560;font-size:28rpx;flex:1;height:100rpx}
+.divider {background:#dfcec2;width:2rpx;height:34rpx}
+.avatar {width:52rpx;height:52rpx;border-radius:50%}
+.rings {display:flex;transform:rotate(-20deg)}
+.rings view {border:4rpx solid var(--rust);border-radius:50%;width:32rpx;height:32rpx}
+.rings view+view {margin-left:-13rpx;border-color:var(--berry)}
+.info {min-width:0;flex:1}
+.label {white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-weight:530}
+.amount {font-size:32rpx;max-width:48%;text-align:right}
+.credit {color:#26715e}
+.start {display:flex;align-items:center;flex-direction:column;padding:40rpx 20rpx 28rpx;color:var(--muted);font-size:27rpx}
+.start .object {margin-bottom:14rpx;width:108rpx;height:108rpx}
+.page .start .link {margin-top:8rpx}

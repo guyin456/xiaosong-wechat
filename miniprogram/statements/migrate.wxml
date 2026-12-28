@@ -1,0 +1,87 @@
+<view class="page migration">
+  <view wx:if="{{!ready}}">
+    <view class="sheet steps">
+      <view class="section-title">导入小青账明细</view>
+      <view class="row-note">从小青账导出 Excel 或 CSV，发到微信文件传输助手。单份不超过 12 MB。</view>
+      <button class="primary wide" bindtap="choose" loading="{{busy}}" disabled="{{busy}}">选择文件</button>
+      <view class="hint foot">先预览一个月，确认后迁入{{target}}。不自动共享。</view>
+    </view>
+  </view>
+  <block wx:elif="{{saved}}">
+    <view class="hero intro">
+      <view class="hero-caption">{{target}}</view>
+      <view class="screen-heading">已新增 {{saved.count}} 笔</view>
+      <view class="hero-caption">{{summary.range}} · 跳过 {{saved.skipped}} 行</view>
+    </view>
+    <view class="sheet steps">
+      <button class="primary wide" bindtap="view">查看 {{saved.month}} 流水</button>
+      <button class="secondary wide" wx:if="{{month}}" bindtap="all">继续迁移其他月份</button>
+      <button class="link wide" wx:else bindtap="all">查看跳过原因</button>
+      <button class="link wide" bindtap="choose" disabled="{{busy}}">换一份文件</button>
+    </view>
+  </block>
+  <block wx:else>
+    <view class="row file"><text class="filename">{{filename}}</text><button class="link" bindtap="choose" disabled="{{busy}}">换文件</button></view>
+    <view class="sheet list-sheet controls">
+      <picker wx:if="{{sheets.length > 1}}" disabled="{{busy}}" range="{{sheets}}" value="{{sheet}}" bindchange="sheet">
+        <view class="row filter">工作表<view>{{sheets[sheet]}} <view class="chevron"></view></view></view>
+      </picker>
+      <picker wx:if="{{summary && books.length > 2}}" disabled="{{busy}}" range="{{books}}" value="{{book}}" bindchange="book">
+        <view class="row filter">原账本<view>{{books[book]}} <view class="chevron"></view></view></view>
+      </picker>
+      <picker wx:if="{{summary && months.length > 2}}" disabled="{{busy}}" range="{{months}}" value="{{month}}" bindchange="month">
+        <view class="row filter">迁移范围<view>{{months[month]}} <view class="chevron"></view></view></view>
+      </picker>
+      <button class="menu-row" bindtap="toggleEdit" disabled="{{busy}}"><text>调整列对应</text><text class="hint">{{edit ? '收起' : dateColumn ? '按「' + dateColumn + '」归账' : '选择日期列'}}</text></button>
+      <block wx:if="{{edit}}">
+        <view class="hint">按每一列的实际含义选择。收支分两列时，将「金额」设为不使用。</view>
+        <picker range="{{headers}}" value="{{headerIndex}}" bindchange="header" disabled="{{busy}}">
+          <view class="row filter">表头行<view>{{headers[headerIndex]}} <view class="chevron"></view></view></view>
+        </picker>
+        <view class="row filter" wx:if="{{canSign}}">
+          <view>按正负号区分收支<view class="row-note">请先确认负数是支出，正数是收入</view></view>
+          <switch color="#51243d" checked="{{signed}}" bindchange="toggleSign" disabled="{{busy}}" />
+        </view>
+        <picker wx:for="{{fields}}" wx:key="key" range="{{columns}}" value="{{item.index}}" data-key="{{item.key}}" bindchange="mapField" disabled="{{busy}}">
+          <view class="row filter"><text>{{item.label}}</text><view class="{{item.index ? '' : 'hint'}}">{{columns[item.index]}} <view class="chevron"></view></view></view>
+        </picker>
+      </block>
+    </view>
+    <block wx:if="{{summary}}">
+      <view class="hero preview">
+        <view class="hero-caption">预计新增 {{summary.count}} 笔 · 净支出</view>
+        <view class="hero-amount">{{summary.net}}</view>
+        <view class="hero-caption">{{summary.range}}</view>
+        <view class="totals row">
+          <view>支出<view class="amount">{{summary.expense}}</view></view>
+          <view>退款<view class="amount">{{summary.refund}}</view></view>
+          <view>收入<view class="amount">{{summary.income}}</view></view>
+        </view>
+      </view>
+      <view class="hint foot" wx:if="{{excluded}}">本表另有 {{excluded}} 行不在所选范围内或缺少日期。<text wx:if="{{month}}" class="jump" bindtap="all">预览全部月份</text></view>
+      <view class="notice" wx:if="{{summary.conflict}}">{{summary.conflict}} 行与已有记录同日同额，已暂时跳过。请在下方核对是否有不同的消费。</view>
+      <view class="warn" wx:if="{{!summary.count && !summary.repeat && !summary.conflict}}">没有可迁入的记录，请查看跳过原因，或调整列对应。</view>
+      <view class="hint foot">仅迁入{{target}}，不改账户余额。{{dateColumn === '记账时间' || dateColumn === '记录时间' ? '请核对补记日期。' : ''}}{{summary.clipped ? summary.clipped + ' 笔备注或说明将截短。' : ''}}{{target === '微信私有账本' ? '常见号码会隐藏。' : ''}}</view>
+      <button class="primary wide" bindtap="save" disabled="{{busy || !summary.count}}" loading="{{busy}}">{{progress || (summary.count ? '确认迁入 ' + summary.count + ' 笔' : '没有新增记录')}}</button>
+      <view class="switcher">
+        <button class="{{!skip ? 'selected' : ''}}" data-list="add" bindtap="changeList" disabled="{{busy}}">待迁入 {{summary.count}}</button>
+        <button class="{{skip ? 'selected' : ''}}" data-list="skip" bindtap="changeList" disabled="{{busy}}">已跳过 {{summary.skipped}}</button>
+      </view>
+      <view class="sheet list-sheet" wx:if="{{detail.length}}">
+        <view class="row line" wx:for="{{detail}}" wx:key="id">
+          <view class="label">{{item.label}}<view class="row-note">{{item.info}}</view>
+            <button wx:if="{{item.option}}" class="link" disabled="{{busy}}" bindtap="separate" data-key="{{item.key}}">{{item.option}}</button>
+          </view>
+          <view class="amount">{{item.amount}}</view>
+        </view>
+        <view class="row pager" wx:if="{{pages > 1}}">
+          <button class="link" bindtap="changePage" data-step="-1" disabled="{{!page}}">上一页</button>
+          <text class="hint">{{page+1}} / {{pages}}</text>
+          <button class="link" bindtap="changePage" data-step="1" disabled="{{page+1 >= pages}}">下一页</button>
+        </view>
+      </view>
+      <view wx:else class="hint">这里没有记录。</view>
+    </block>
+  </block>
+  <view class="warn" wx:if="{{error}}" role="alert">{{error}}</view>
+</view>

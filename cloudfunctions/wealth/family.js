@@ -1,0 +1,108 @@
+const types = ['income', 'fixed', 'expense', 'payment', 'deposit'];
+const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
+const validKey = (key) => typeof key === 'string' && /^[a-zA-Z0-9_-]{6,64}$/.test(key);
+const validName = (name) => typeof name === 'string' && name.trim().length > 0 && name.length <= 32;
+const validMoney = (amount) => Number.isSafeInteger(amount) && amount > 0 && amount <= 100000000000;
+const empty = () => ({ goal: null, items: [] });
+const other = (side) => side === 'a' ? 'b' : 'a';
+const recurring = (item) => item.kind === 'fixed' || item.kind === 'income';
+const active = (item, month) => recurring(item)
+  ? item.month <= month && (!item.until || month < item.until)
+  : item.month === month;
+
+function change(book, action, self, paired) {
+  const name = action.name;
+  const cents = action.cents;
+  const items = book.items.slice();
+  if (action.type === 'goal') {
+    if (!validName(name) || !validMoney(cents)) throw new Error('请写下目标和金额，例如 首付 200000。');
+    return { goal: { name: name.trim(), cents }, items };
+  }
+  const item = items.find((row) => row.id === action.id);
+  const month = action.month;
+  if (!monthPattern.test(month) || typeof month !== 'string') throw new Error('请选择记账月份。');
+  if (action.type === 'remove') {
+    if (!item || !active(item, month)) throw new Error('这条记录已经变动，请刷新。');
+    if (paired && item.author !== self && !(recurring(item) && item.owner === self))
+      throw new Error('请让记录这笔账的人操作。');
+    if (items.some((row) => row.fixedId === item.id && row.month >= month))
+      throw new Error('这项固定开销还有实付记录，请先撤销相应月份的实付。');
+    if (recurring(item) && month > item.month)
+      items[items.indexOf(item)] = { ...item, until: month };
+    else items.splice(items.indexOf(item), 1);
+    return { goal: book.goal, items };
+  }
+  const { id, kind, owner, payer } = action;
+  if (action.type !== 'add' || !types.includes(kind) || !validKey(id) || item)
+    throw new Error('这笔记录重复或格式有误，请刷新账本。');
+  if (!validMoney(cents)) throw new Error('请输入大于零的金额，最多两位小数。');
+  if (!['a', 'b', 'joint'].includes(owner) || !['a', 'b'].includes(payer))
+    throw new Error('请选择开销归属和付款人。');
+  const entry = { id, kind, month, cents, owner, payer, author: self };
+  if (kind === 'payment') {
+    const fixed = items.find((row) => row.id === action.fixedId && row.kind === 'fixed' && active(row, month));
+    if (!fixed) throw new Error('这个月没有这项固定开销。');
+    if (items.some((row) => row.fixedId === fixed.id && row.month === month))
+      throw new Error('这项开销本月已记实付，修改前请先撤销实付。');
+    entry.name = fixed.name;
+    entry.owner = fixed.owner;
+    entry.fixedId = fixed.id;
+  } else {
+    if (!validName(name)) throw new Error('请填写不超过 32 个字的名称。');
+    entry.name = name.trim();
+    if (kind === 'expense') entry.owner = 'joint';
+    if (kind === 'income' || kind === 'deposit') {
+      if (owner === 'joint') throw new Error('请选择家庭成员。');
+      entry.payer = owner;
+    }
+    if (recurring(entry)) {
+      const existing = items.some((row) => row.kind === kind && row.owner === entry.owner &&
+        (kind === 'income' || row.name === entry.name) && (!row.until || row.until > month));
+      if (existing) throw new Error('已有这项月计划。调整金额时，先从变更月份停用旧项。');
+    }
+    if (kind === 'expense' && items.some((row) => row.kind === 'fixed' && row.name === entry.name && active(row, month)))
+      throw new Error('已有同名固定开销，请点对应项目记实付，避免重复计算。');
+  }
+  if (paired && entry.owner === other(self) && kind !== 'payment')
+    throw new Error('请由另一半记录自己的收入、固定开销和存入。');
+  if (action.source) {
+    if (!['expense', 'payment'].includes(kind) || !validKey(action.source)) throw new Error('流水标识无效。');
+    if (items.some((row) => row.source === action.source)) throw new Error('这笔流水已经记入家庭账本。');
+    entry.source = action.source;
+  }
+  items.push(entry);
+  return { goal: book.goal, items };
+}
+
+function report(book, month) {
+  const rows = book.items.filter((row) => active(row, month));
+  const payments = new Map(rows.filter((row) => row.kind === 'payment').map((row) => [row.fixedId, row]));
+  const groups = { joint: 0, a: 0, b: 0 };
+  const paidBy = { a: 0, b: 0 };
+  const incomes = { a: null, b: null };
+  const deposits = { a: 0, b: 0 };
+  const expenses = [];
+  let held = 0;
+  for (const row of rows) {
+    if (row.kind === 'income') incomes[row.owner] = row.cents;
+    if (row.kind === 'deposit') deposits[row.owner] += row.cents;
+    if (!['fixed', 'expense'].includes(row.kind)) continue;
+    const payment = row.kind === 'expense' ? row : payments.get(row.id);
+    const amount = payment ? payment.cents : row.cents;
+    if (payment) paidBy[payment.payer] += amount;
+    else held += amount;
+    groups[row.owner] += amount;
+    expenses.push({ ...row, amount, payment: payment || null });
+  }
+  const total = groups.joint + groups.a + groups.b;
+  const saved = book.items.reduce((sum, row) =>
+    sum + (row.kind === 'deposit' && row.month <= month ? row.cents : 0), 0);
+  return {
+    expenses, incomes, deposits, groups, paidBy, total, held, saved,
+    paid: total - held,
+    forecast: incomes.a == null || incomes.b == null ? null : incomes.a + incomes.b - total,
+    records: rows.filter((row) => ['income', 'deposit'].includes(row.kind)),
+  };
+}
+
+module.exports = { empty, change, report, other, recurring };

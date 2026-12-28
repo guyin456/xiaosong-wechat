@@ -1,0 +1,281 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import family from '../miniprogram/lib/family.js';
+import cloud from '../cloudfunctions/wealth/service.js';
+import basic from '../miniprogram/lib/basic-plan.js';
+import dialog from '../miniprogram/lib/dialog-plan.js';
+const require = createRequire(import.meta.url);
+
+function clients() {
+  const docs = new Map();
+  let pending = Promise.resolve();
+  const storage = {
+    async get(key) { return structuredClone(docs.get(key) || null); },
+    async put(key, value) { docs.set(key, structuredClone(value)); },
+    async range() { return []; },
+    transaction(work) {
+      const next = pending.then(async () => {
+        const writes = new Map();
+        const result = await work({
+          async get(key) {
+            assert.equal(writes.size, 0);
+            return storage.get(key);
+          },
+          async put(key, value) { writes.set(key, structuredClone(value)); },
+        });
+        for (const [key, value] of writes) docs.set(key, value);
+        return result;
+      });
+      pending = next.catch(() => {});
+      return next;
+    },
+  };
+  return ['first', 'second', 'third'].map((name) => cloud.service(storage, cloud.APPID, name));
+}
+const month = '2026-12';
+let serial = 0;
+function row(kind, owner, name, cents, extra = {}) {
+  return { type: 'add', id: 'record' + (++serial), month, kind, owner, payer: 'a', cents, name, ...extra };
+}
+const ref = ({ id, revision }) => ({ id, revision });
+async function joined() {
+  const [first, second, stranger] = clients();
+  const initial = await first.familyCreate({});
+  const invitation = await first.familyInvite(ref(initial));
+  const { check } = await second.familyJoin({ code: invitation.code });
+  assert.equal(await second.familyGet(), null);
+  const pending = await first.familyGet();
+  assert.equal(pending.pending, check);
+  await assert.rejects(first.familyApprove({ ...ref(pending), check: 'invalid' }));
+  const book = await first.familyApprove({ ...ref(pending), check });
+  return { first, second, stranger, book, invitation };
+}
+
+test('source for offline computations agrees with both deployed modules', () => {
+  for (const name of ['family', 'basic-plan']) {
+    assert.equal(readFileSync(new URL('../miniprogram/lib/' + name + '.js', import.meta.url), 'utf8'),
+      readFileSync(new URL('../cloudfunctions/wealth/' + name + '.js', import.meta.url), 'utf8'));
+  }
+});
+test('two identities need approval, cannot access personal data or modify a different family', async () => {
+  const { first, second, stranger, book, invitation } = await joined();
+  assert.equal(book.paired, true);
+  assert.equal(book.self, 'a');
+  const spouse = await second.familyGet();
+  assert.equal(spouse.self, 'b');
+  assert.equal(spouse.members, undefined);
+  assert.equal(spouse.code, undefined);
+  await assert.rejects(stranger.familyJoin({ code: invitation.code }));
+  await assert.rejects(first.familyInvite(ref(book)));
+  await assert.rejects(stranger.familyChange({ ...ref(book), change: row('deposit','a','旅行',1234) }));
+  assert.equal(await stranger.familyGet({ id: book.id }), null);
+  await assert.rejects(first.familyChange({ ...ref(book), change: row('income','b','工资',1800000) }));
+  const settled = await Promise.allSettled([
+    first.familyChange({ ...ref(book), change: row('deposit','a','旅行',1234) }),
+    second.familyChange({ ...ref(book), change: row('deposit','b','旅行',9876) }),
+  ]);
+  assert.equal(settled.filter((item) => item.status === 'fulfilled').length, 1);
+  assert.equal(settled.find((item) => item.status === 'rejected').reason.code, 'CONFLICT');
+  const current = await second.familyGet();
+  assert.equal(current.items.length, 1);
+  await second.familyLeave(ref(current));
+  assert.equal(await first.familyGet(), null);
+  assert.equal(await second.familyGet(), null);
+  assert.deepEqual((await first.familyArchive()).items, current.items);
+  assert.equal(await stranger.familyArchive(), null);
+  await assert.rejects(first.familyChange({ ...ref(current), change: row('expense','joint','蔬菜',100) }));
+  assert.deepEqual((await first.familyCreate({})).items, []);
+});
+test('invite replacement, rejection, and approval only expose the intended household', async () => {
+  const [first, second, stranger] = clients();
+  const initial = await first.familyCreate({ initial: { goal: { name: '度假', cents: 500000 }, items: [] } });
+  const old = await first.familyInvite(ref(initial));
+  const fresh = await first.familyInvite(ref(old));
+  await assert.rejects(second.familyJoin({ code: old.code }));
+  const rejected = await stranger.familyJoin({ code: fresh.code });
+  const waiting = await first.familyGet();
+  const revoked = await first.familyCancel(ref(waiting));
+  await assert.rejects(first.familyApprove({ ...ref(revoked), check: rejected.check }));
+  const final = await first.familyInvite(ref(revoked));
+  const response = await second.familyJoin({ code: final.code });
+  await first.familyApprove({ ...ref(await first.familyGet()), check: response.check });
+  assert.equal((await second.familyGet()).goal.cents, 500000);
+  assert.equal(await stranger.familyGet(), null);
+});
+test('monthly fixed expenses are replaced by payments once, deposits never inflate income or forecast', () => {
+  let book = family.empty();
+  const rent = row('fixed','joint','房租',480000);
+  const mobile = row('fixed','a','话费',9900);
+  const payment = row('payment','joint','房租',470000,{ fixedId: rent.id, payer: 'b' });
+  const market = row('expense','joint','买菜',8060,{ source: 'wechat_expense_123' });
+  for (const entry of [rent, mobile, row('income','a','收入',1500000), market, payment])
+    book = family.change(book,entry,'a',true);
+  assert.equal(family.report(book,month).forecast,null);
+  for (const entry of [row('income','b','收入',1300000), row('fixed','b','通勤',30000), row('deposit','b','存入',200000)])
+    book = family.change(book,entry,'b',true);
+  const result = family.report(book,month);
+  assert.deepEqual(result.groups,{ joint: 478060, a: 9900, b: 30000 });
+  assert.deepEqual(result.paidBy,{ a: 8060, b: 470000 });
+  assert.equal(result.total, result.paid + result.held);
+  assert.equal(result.forecast, 2282040);
+  assert.equal(result.saved, 200000);
+  assert.throws(() => family.change(book, { ...payment, id:'recordAgain' },'b',true), /已记/);
+  assert.throws(() => family.change(book, { ...market, id:'recordRepeat' },'b',true), /已经记入/);
+  assert.throws(() => family.change(book, row('expense','joint','房租',480000),'a',true));
+  assert.throws(() => family.change(book, { type:'remove', id:mobile.id, month },'b',true));
+  const stopped = family.change(book,{ type:'remove', id: mobile.id, month:'2027-01' },'a',true);
+  assert.equal(family.report(stopped,month).total, result.total);
+  assert.equal(family.report(stopped,'2027-01').total,510000);
+  assert.equal(family.report(stopped,'2027-01').saved,200000);
+  assert.equal(family.report(stopped,'2026-11').saved,0);
+});
+test('no external model key is activated and the free parser can create and update a plan', async () => {
+  const [first] = clients();
+  const message = '每月到手12000，存款3万，生活费4500，想存到10万';
+  const reply = await first.agentTurn({body:{message}});
+  const draft = dialog.applyTurn(dialog.draftFrom(null),reply).draft;
+  assert.equal(draft.facts.pay,12000);
+  assert.equal(draft.facts.basis,'net');
+  assert.equal(draft.facts.cash,30000);
+  assert.equal(draft.facts.savingsTarget,100000);
+  assert.equal(dialog.materialize(draft,null).profile.settings.spend,4500);
+  assert.equal(basic.interpret({message:'如果工资20000会怎样？'}).intent,'ask');
+  assert.equal(basic.interpret({message:'家庭买菜100'}).intent,'ask');
+  assert.equal(basic.interpret({message:'房租四千八'}).changes[0].amount,4800);
+});
+test('cloud voice splits long MP3 input, joins the overlap, and never scans a computer', async () => {
+  const requests = [];
+  globalThis.wx = { cloud: { async callFunction({ name, data }) {
+    requests.push({name,data});
+    return { result: {ok:true, data:{text: requests.length===1 ? '我每月到手' : '到手两万'}} };
+  } } };
+  try {
+    const agent = require('../miniprogram/lib/agent-client');
+    const response = await agent.dictate({format:'mp3',audio:'A'.repeat(78000)});
+    assert.equal(requests.length,2);
+    assert.equal(response.text,'我每月到手两万');
+    assert.ok(requests.every((item)=>item.name==='speech' && item.data.audio.length<=45000));
+  } finally { delete globalThis.wx; }
+});
+test('two page instances can invite, jointly save, and apply a selected statement against rent once', async () => {
+  const [first, second] = clients();
+  const memory = new Map();
+  let page, actor = first;
+  globalThis.Page = (value) => { page = value; };
+  globalThis.wx = {
+    getStorageSync(key) { return structuredClone(memory.get(actor)?.get(key)); },
+    setStorageSync(key, value) {
+      if (!memory.has(actor)) memory.set(actor, new Map());
+      memory.get(actor).set(key, structuredClone(value));
+    },
+    showToast() {},
+    showModal(options) { options.success({ confirm: true }); },
+    cloud: {
+      async callFunction({ name, data }) {
+        assert.equal(name, 'wealth');
+        try {
+          return { result: { ok: true, data: await actor[data.action](data) } };
+        } catch (error) {
+          return { result: { ok: false, error: error.message, code: error.code } };
+        }
+      },
+    },
+  };
+  const location = require.resolve('../miniprogram/pages/family/index.js');
+  const instance = async () => {
+    const screen = { ...page, data: structuredClone(page.data),
+      setData(fields) { Object.assign(this.data, fields); } };
+    screen.onLoad();
+    await screen.onShow();
+    assert.equal(screen.data.ready, true);
+    return screen;
+  };
+  try {
+    require(location);
+    const owner = await instance();
+    owner.compose('goal', '旅行 2万');
+    await owner.save();
+    owner.compose('fixed', '房租 4800');
+    await owner.save();
+    assert.equal(owner.data.held, '¥4,800');
+    assert.equal(await first.familyGet(), null);
+    await owner.create();
+    await owner.invite();
+    assert.match(owner.data.invite, /^[A-F0-9]{16}$/);
+    actor = second;
+    const partner = await instance();
+    partner.enterCode({ detail: { value: owner.data.invite } });
+    await partner.join();
+    assert.equal(partner.data.rows.length, 0);
+    actor = first;
+    await owner.refresh();
+    assert.match(owner.data.pending, /^[0-9]{6}$/);
+    assert.equal(owner.data.pending, partner.data.challenge);
+    await owner.approve();
+    actor = second;
+    await partner.refresh();
+    assert.equal(partner.data.goal, '旅行');
+    assert.equal(partner.data.paired, true);
+    partner.compose('deposit', '3000');
+    await partner.save();
+    assert.equal(partner.data.percent, 15);
+    partner.compose('fixed', '手机 99');
+    partner.select({ currentTarget: { dataset: { key: 'owner', side: 'b' } } });
+    await partner.save();
+    const entry = { name: '居住', key: 'wechat_expense_12345', month: partner.data.month, cents: 472050 };
+    const importRent = () => {
+      partner.imported = entry;
+      partner.prepareImport();
+      const value = partner.data.openFixed.findIndex((row) => row.name === '房租');
+      partner.linkFixed({ detail: { value } });
+    };
+    importRent();
+    assert.equal(partner.data.draft,'4720.5');
+    await partner.save();
+    assert.equal(partner.data.error, '');
+    assert.equal(partner.data.total, '¥4,819.50');
+    assert.equal(partner.data.held, '¥99');
+    assert.equal(partner.data.members[0].paid,'¥4,720.50');
+    partner.imported = entry;
+    partner.prepareImport();
+    await partner.save();
+    assert.match(partner.data.error, /已经记入/);
+    actor = first;
+    await owner.refresh();
+    assert.equal(owner.data.members[1].paid, '¥4,720.50');
+    assert.equal(owner.data.members[1].saved, '¥3,000');
+    assert.equal(owner.data.groups[2].value, '¥99');
+    assert.equal(owner.data.saved,'¥3,000');
+    await owner.leave();
+    await owner.archive();
+    assert.equal(owner.data.archive,true);
+    assert.equal(owner.data.total,'¥4,819.50');
+  } finally {
+    delete require.cache[location];
+    delete globalThis.wx;
+    delete globalThis.Page;
+  }
+});
+test('free conversation sends limited context and treats a rent date separately from its price', async () => {
+  const agent = require('../miniprogram/lib/agent-client');
+  const [first] = clients();
+  const scenario = { history: ['personal history'], bills: { categories: ['private'], month, net: '¥100' },
+    draft: { items: [{ kind: 'rent', months: 3, amount: 7000 }, { kind: 'goal', name: 'private' }] } };
+  globalThis.wx = { cloud: { async callFunction({ data }) {
+    assert.deepEqual(data.body.draft.items, [{ kind: 'rent', months: 3 }]);
+    assert.equal(data.body.history, undefined);
+    assert.equal(data.body.bills.categories, undefined);
+    return { result: { ok: true, data: await first.agentTurn(data) } };
+  } } };
+  try {
+    const changed = await agent.turn({ ...scenario, message: '目标存款10万，房租季付9000' });
+    assert.deepEqual(changed.changes, [{ op:'fact', key:'savingsTarget', value:100000 },
+      { op:'upsert', kind:'rent', amount:3000, months:3 }]);
+    const date = await agent.turn({ ...scenario, message: '上次房租是2026年12月15日' });
+    assert.deepEqual(date.changes, [{ op:'upsert', kind:'rent', anchor:'2026-12-15' }]);
+    wx.cloud = null;
+    assert.deepEqual(await agent.turn({ ...scenario, message: '上次房租是2026年12月15日' }), date);
+  } finally { delete globalThis.wx; }
+});

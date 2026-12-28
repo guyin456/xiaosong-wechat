@@ -1,0 +1,132 @@
+<view class="page">
+  <view class="row top">
+    <picker mode="date" fields="month" value="{{month}}" disabled="{{!ready || busy || !!kind}}" bindchange="month">
+      <view class="month-button">{{month}} <view class="chevron"></view></view>
+    </picker>
+    <button wx:if="{{archive}}" class="link" bindtap="refresh">返回当前账本</button>
+    <button wx:elif="{{ready && !kind}}" class="link" bindtap="toggle">{{manage ? '收起' : paired ? '管理' : remote ? '邀请另一半' : enabled ? '开启共享' : '管理'}} <view class="chevron"></view></button>
+  </view>
+  <view wx:if="{{error}}" class="warn">{{error}}
+    <view class="row" wx:if="{{!ready}}">
+      <button class="link" bindtap="refresh" disabled="{{busy}}">重新连接</button>
+      <button wx:if="{{!remote}}" class="link" bindtap="useDevice" disabled="{{busy}}">查看独立的本机账本</button>
+    </view>
+  </view>
+  <view wx:if="{{!ready && busy}}" class="hint">正在打开家庭账本…</view>
+  <block wx:if="{{ready}}">
+    <view wx:if="{{archive}}" class="notice">历史家庭账本 · 只读
+      <view class="row"><button class="link" bindtap="backup" disabled="{{busy}}">导出备份</button><button class="link" bindtap="forget" disabled="{{busy}}">删除我的归档</button></view>
+    </view>
+    <view wx:elif="{{manage || pending || challenge}}" class="sheet sharing">
+      <view class="section-title">{{paired ? '两个人的账本' : remote ? '邀请另一半' : '一起记，一起存'}}</view>
+      <view class="row-note">{{remote ? '双方可见家庭记录，个人账本和聊天仍独立。' : '本机记录仅保存在此设备。创建后可邀请另一半。'}}</view>
+      <block wx:if="{{pending}}">
+        <view class="pass">{{pending}}</view><view class="hint">有人申请加入，请与另一半核对以上安全码。</view>
+        <view class="actions"><button class="secondary" bindtap="cancel" disabled="{{busy}}">拒绝</button><button class="primary" bindtap="approve" disabled="{{busy}}">核对后加入</button></view>
+      </block>
+      <block wx:elif="{{challenge}}">
+        <view class="pass">{{challenge}}</view>
+        <view class="hint">把上面的安全码告诉邀请人。对方刷新并确认后，点下方刷新。</view>
+        <button class="link wide" bindtap="showJoin">换一个邀请码</button>
+      </block>
+      <block wx:elif="{{enabled && !remote}}">
+        <view class="actions"><button class="primary" bindtap="create" disabled="{{busy}}">创建双人账本</button><button class="secondary" bindtap="showJoin">我有邀请码</button></view>
+      </block>
+      <block wx:elif="{{enabled && !paired}}">
+        <view wx:if="{{invite}}">
+          <view class="pass">{{invite}}</view>
+          <view class="hint">邀请码 10 分钟内有效，仅给另一半。对方提交申请后，点刷新核对安全码。</view>
+          <view class="actions"><button class="primary" bindtap="copy">复制邀请码</button><button class="secondary" bindtap="cancel" disabled="{{busy}}">作废</button></view>
+        </view>
+        <button wx:else class="primary wide" bindtap="invite" disabled="{{busy}}">生成一次性邀请码</button>
+      </block>
+      <view wx:if="{{joining && !remote}}">
+        <input class="entry" placeholder="输入对方的 16 位邀请码" maxlength="24" bindinput="enterCode" value="{{code}}"/>
+        <button class="primary wide" bindtap="join" disabled="{{busy}}">申请加入</button>
+      </view>
+      <view class="row">
+        <button class="link" bindtap="backup" disabled="{{busy}}">导出家庭备份</button>
+        <button wx:if="{{!remote}}" class="link" bindtap="restoreFamily" disabled="{{busy}}">恢复至本机</button>
+      </view>
+      <view wx:if="{{enabled}}" class="row">
+        <button class="link" bindtap="refresh" disabled="{{busy}}">刷新</button>
+        <button class="link" bindtap="archive" disabled="{{busy}}">上次归档</button>
+        <button wx:if="{{remote}}" class="link" bindtap="leave" disabled="{{busy}}">停止共享</button>
+      </view>
+    </view>
+    <block wx:if="{{!kind}}">
+    <view class="hero">
+      <view class="row">
+        <view class="hero-caption">{{goal}} · 累计已存</view>
+        <button wx:if="{{!archive}}" class="goal-btn" data-kind="goal" bindtap="start" disabled="{{busy || !!kind}}">{{target ? '调整目标' : '设个目标'}}</button>
+      </view>
+      <text class="hero-amount">{{saved}}</text>
+      <block wx:if="{{target}}">
+        <view class="progress"><view class="fill" style="width:{{percent}}%"></view></view>
+        <view class="row goal-caption"><text>目标 {{target}}</text><text>{{percent === 100 ? '目标已达成' : '还差 ' + left}}</text></view>
+      </block>
+      <view class="row hero-footer">
+        <view wx:for="{{members}}" wx:key="side">{{item.name}}本月存入 <text class="amount">{{item.saved}}</text></view>
+      </view>
+    </view>
+    <view wx:if="{{!archive}}" class="actions quick">
+      <button class="primary" data-kind="expense" bindtap="start" disabled="{{busy}}">记共同开销</button>
+      <button class="secondary" data-kind="deposit" bindtap="start" disabled="{{busy}}">存一笔</button>
+    </view>
+    </block>
+    <view class="sheet editor" id="entry" wx:if="{{kind}}">
+      <view class="row"><view class="section-title">{{title}}</view><text class="hint">{{remote ? '双方可见' : '保存在本机'}}</text></view>
+      <input wx:if="{{placeholder}}" class="entry" data-field="itemName" value="{{itemName}}" maxlength="32" placeholder="{{placeholder}}" bindinput="type" aria-label="名称" />
+      <input class="entry" data-field="draft" type="digit" value="{{draft}}" maxlength="13" placeholder="金额（元）" bindinput="type" confirm-type="done" aria-label="金额"/>
+      <view class="hint">{{fromBill ? (remote ? '仅共享名称、月份、金额、付款人和关联标识，私人备注保留在个人账本。' : '私人备注保留在个人账本。') : hint}}</view>
+      <picker wx:if="{{kind === 'expense' && openFixed.length}}" range="{{openFixed}}" range-key="name" bindchange="linkFixed">
+        <view class="month-button match-fixed">记为固定开销的实付 <view class="chevron"></view></view>
+      </picker>
+      <view wx:if="{{kind === 'fixed' || (!paired && (kind === 'income' || kind === 'deposit'))}}" class="switcher">
+        <button wx:if="{{kind === 'fixed'}}" class="{{owner === 'joint' ? 'selected' : ''}}" data-key="owner" data-side="joint" bindtap="select">共同</button>
+        <button class="{{owner === self ? 'selected' : ''}}" data-key="owner" data-side="{{self}}" bindtap="select">我</button>
+        <button wx:if="{{!paired}}" class="{{owner === partner ? 'selected' : ''}}" data-key="owner" data-side="{{partner}}" bindtap="select">另一半</button>
+      </view>
+      <view wx:if="{{kind === 'expense' || kind === 'payment'}}" class="switcher">
+        <button wx:for="{{members}}" wx:key="side" class="{{payer === item.side ? 'selected' : ''}}" data-key="payer" data-side="{{item.side}}" bindtap="select">{{item.name}}支付</button>
+      </view>
+      <view class="actions"><button class="secondary" bindtap="clearDraft" disabled="{{busy}}">取消</button><button class="primary" bindtap="save" loading="{{busy}}" disabled="{{busy}}">{{remote && fromBill ? '确认共享' : '保存'}}</button></view>
+    </view>
+    <block wx:if="{{!kind}}">
+    <view class="section"><text class="section-title">本月开销</text><text class="amount">{{total}}</text></view>
+    <view class="sheet">
+      <view class="parts">
+        <view class="part" wx:for="{{groups}}" wx:key="side">
+          <view class="hint">{{item.title}}</view>
+          <view class="amount">{{item.value}}</view>
+        </view>
+      </view>
+      <view class="row actual"><text>已付 {{paid}}</text><text>待付预留 {{held}}</text></view>
+      <view wx:if="{{forecast}}" class="row-note">预计结余 {{forecast}}</view>
+    </view>
+    <view class="section"><text class="section-title">本月明细</text>
+      <button wx:if="{{!archive}}" class="link" data-kind="{{tab === 'expenses' ? 'fixed' : 'income'}}" bindtap="start" disabled="{{busy}}">{{tab === 'expenses' ? '＋ 固定开销' : '＋ 月收入'}}</button>
+    </view>
+    <view id="details" class="switcher">
+      <button class="{{tab === 'expenses' ? 'selected' : ''}}" data-tab="expenses" bindtap="switchTab">开销</button>
+      <button class="{{tab === 'deposits' ? 'selected' : ''}}" data-tab="deposits" bindtap="switchTab">存入与收入</button>
+    </view>
+    <view class="sheet list-sheet">
+      <view class="hint blank" wx:if="{{tab === 'expenses' ? !rows.length : !records.length}}">{{tab === 'expenses' ? '本月暂无开销' : '本月暂无存入或收入'}}</view>
+      <button class="menu-row" wx:for="{{tab === 'expenses' ? rows : records}}" wx:key="id" data-id="{{item.id}}" bindtap="inspect">
+        <view class="line-name">{{item.name}}<view class="row-note">{{item.note}}</view></view>
+        <text class="amount">{{item.value}}</text><view class="chevron" wx:if="{{!archive}}"></view>
+      </button>
+    </view>
+    <view wx:if="{{hasPrev || (tab === 'expenses' ? hasExpenses : hasRecords)}}" class="row">
+      <button class="link" bindtap="flip" data-step="-50" disabled="{{!hasPrev}}">上一页</button>
+      <text class="hint">第 {{first}} 笔起 · 共 {{tab === 'expenses' ? rowCount : recordCount}} 笔</text>
+      <button class="link" bindtap="flip" data-step="50" disabled="{{tab === 'expenses' ? !hasExpenses : !hasRecords}}">下一页</button>
+    </view>
+    <view wx:if="{{tab === 'expenses' && rows.length}}" class="row-note row">
+      <text wx:for="{{members}}" wx:key="side">{{item.name}}已支付 {{item.paid}}</text>
+    </view>
+    <view class="hint foot" wx:if="{{!archive && !remote}}">只保存在本机</view>
+    </block>
+  </block>
+</view>

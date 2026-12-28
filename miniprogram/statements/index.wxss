@@ -1,0 +1,172 @@
+.compact-summary {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12rpx 24rpx;padding:26rpx 30rpx}
+.compact-summary .amount {font-size:39rpx;margin-top:4rpx}
+.compact-summary .breakdown {grid-column:1 / -1;border-top:1rpx solid #ffffff26;padding-top:16rpx}
+.ledger-switcher {
+  margin-top: 26rpx;
+}
+.page .category-line {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font-weight: 520;
+  font-size: 28rpx;
+  padding: 22rpx 0;
+}
+.category-line .chevron {
+  color: #b5a59d;
+}
+.cat-track {
+  height: 11rpx;
+  background: #f6eeea;
+  border-radius: 12rpx;
+  overflow: hidden;
+  margin-top: 13rpx;
+}
+.cat-track .cat-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #ad4931, #ed9854);
+}
+.cat-track .refund-bar {
+  background: #9c6494;
+}
+.calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5rpx;
+  padding: 18rpx 14rpx 28rpx;
+}
+.weekday {
+  text-align: center;
+  font-size: 24rpx;
+  padding: 12rpx 0;
+  color: var(--muted);
+}
+.calendar .day-cell {
+  width: 100%;
+  padding: 13rpx 1rpx;
+  min-height: 99rpx;
+  border-radius: 16rpx;
+  line-height: 1.35;
+  font-size: 28rpx;
+}
+.calendar .day-cell.inactive {
+  color: #a5958e;
+  opacity: 1;
+  background: transparent;
+}
+.calendar .has-bill {
+  background: var(--peach);
+  color: #76391f;
+}
+.calendar .refund-day {
+  color: #6c425f;
+  background: #f7edf4;
+}
+.day-money {
+  display: block;
+  font-size: 21rpx;
+  letter-spacing: -0.5rpx;
+  font-weight: 560;
+  margin-top: 5rpx;
+  overflow-wrap: anywhere;
+}
+.scope-name {
+  margin: 8rpx 0 20rpx;
+}
+.scope-total {
+  font-size: 26rpx;
+  color: var(--muted);
+  margin: 0 0 26rpx;
+}
+.scope-total .amount {
+  color: var(--ink);
+  font-size: 32rpx;
+}
+.search {
+  height: 84rpx;
+  margin: 16rpx 0;
+  padding: 0 24rpx;
+  width: 100%;
+  border: 2rpx solid #eadfd6;
+  border-radius: 24rpx;
+  background: white;
+  font-size: 28rpx;
+}
+.entry-text {
+  flex: 1;
+  min-width: 0;
+}
+.entry-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.entry-amount {
+  text-align: right;
+  max-width: 47%;
+}
+.credit {
+  color: #26715e;
+}
+.sheet-shade {
+  position: fixed;
+  inset: 0;
+  background: rgba(47, 24, 35, 0.38);
+  z-index: 3;
+}
+.choice-sheet {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: white;
+  border-radius: 36rpx 36rpx 0 0;
+  padding: 26rpx 32rpx calc(26rpx + env(safe-area-inset-bottom));
+  z-index: 4;
+}
+.choice-scroll {
+  max-height: 50vh;
+  margin-top: 18rpx;
+}
+.choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0,1fr));
+  gap: 14rpx;
+}
+.choices .choice {
+  min-height: 82rpx;
+  width: 100%;
+  font-size: 26rpx;
+  background: #f7f2ed;
+  padding: 20rpx 8rpx;
+  border-radius: 18rpx;
+  overflow-wrap: anywhere;
+}
+.choices .chosen {
+  color: white;
+  background: var(--berry);
+}
+.audit-hero {padding:26rpx 32rpx}
+.audit-caption {font-size:24rpx;color:#ffe2cf}
+.audit-filters {margin-top:20rpx;display:flex;gap:12rpx}
+.page .filter {flex:1;font-size:24rpx;border-radius:22rpx;background:white;color:var(--muted);padding:16rpx 0 18rpx;width:100%}
+.page .filter.active {background:#fae6d3;color:#8b3d23;box-shadow:inset 0 0 0 2rpx #daaa8d}
+.filter .number {font-size:38rpx;line-height:1.25;color:var(--ink);font-weight:620;margin-bottom:5rpx}
+.audit-help {margin:22rpx 4rpx}
+.audit-card {margin-bottom:20rpx;padding:18rpx 28rpx 22rpx}
+.audit-head {border-bottom:1rpx solid var(--line);margin-bottom:8rpx;padding-bottom:8rpx}
+.audit-tag {font-size:25rpx;color:var(--rust);font-weight:620}
+.page .audit-card .pencil {min-height:56rpx;font-size:24rpx;margin-left:auto}
+.detail-line {padding:13rpx 0}
+.audit-card .actions {margin-top:15rpx}
+.audit-card .actions .primary,.audit-card .actions .secondary {font-size:26rpx;min-height:78rpx;padding:12rpx}
+.extra {padding:16rpx 0;border-bottom:1rpx solid var(--line)}
+.extra:last-child {border-bottom:0}
+.audit-empty {text-align:center}
+
+.stats-kind{margin:0 0 20rpx}
+.split-total{margin-bottom:24rpx;padding:18rpx 28rpx}
+.split-total .row{font-size:27rpx;padding:10rpx 0}
+.split-total text,.category-line text,.entry-amount .row-note{overflow-wrap:anywhere}
+.entry-amount{max-width:46%}

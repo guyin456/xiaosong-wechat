@@ -1,0 +1,27 @@
+.match-fixed { font-size: 26rpx; color: var(--rust); margin: 12rpx 0; }
+.top { margin-bottom: 18rpx; }
+.hero { background: linear-gradient(130deg, #391e34, #6d3146); }
+.hero-caption, .line-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.page .goal-btn {
+  padding: 12rpx 24rpx;
+  color: #ffe6be;
+  font-size: 25rpx;
+  border-radius: 32rpx;
+  background: rgba(255,255,255,.12);
+}
+.progress { height: 13rpx; background: rgba(255,255,255,.15); border-radius: 10rpx; margin: 25rpx 0 12rpx; }
+.progress .fill { height: 100%; background: #ffc17a; border-radius: inherit; transition: width .32s; }
+.goal-caption { font-size: 24rpx; color: #ffe5cb; }
+.hero-footer .amount { display: block; color: white; font-size: 34rpx; }
+.quick {margin-top:20rpx}
+.parts { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 18rpx; }
+.parts .hint { font-size: 23rpx; }
+.parts .amount { font-size: 32rpx; margin-top: 8rpx; }
+.parts .part:first-child .amount { color: var(--rust); }
+.actual { font-size: 26rpx; border-top: 1rpx solid var(--line); padding-top: 22rpx; margin: 23rpx 0 12rpx; }
+.blank { padding: 38rpx 0; text-align: center; }
+.foot, .editor .switcher { margin-top: 20rpx; }
+.sharing { margin-bottom: 18rpx; }
+.sharing .primary.wide { margin-top: 16rpx; }
+.pass { font-size: 34rpx; font-weight: 660; letter-spacing: 1.5rpx; color: var(--berry); margin-top: 16rpx; }
+.entry { width: 100%; background: var(--paper); height: 96rpx; margin: 24rpx 0 14rpx; padding: 12rpx 22rpx; border-radius: 20rpx; font-size: 31rpx; }

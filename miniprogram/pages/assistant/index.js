@@ -1,0 +1,450 @@
+const store = require('../../lib/store'),
+  agent = require('../../lib/agent-client'),
+  dialog = require('../../lib/dialog-plan'),
+  ui = require('../../lib/ui');
+const { CashBills: bills } = require('../../lib/engine');
+const { assessment, money } = require('../../lib/plan');
+const personal = require('../../lib/personal');
+const budgetView = require('../../lib/personal-view');
+const { sharedHold, removeClip } = require('../../lib/hold-to-talk');
+const voiceLabels = {
+  idle: ['按住说话', ''],
+  starting: ['准备录音…', '请保持按住'],
+  recording: ['松开转文字', '正在听 · 上滑取消'],
+  cancel: ['松开取消', '松开会丢弃这段录音，滑回可继续'],
+  full: ['松开转文字', '已录满 45 秒'],
+  finishing: ['结束录音…', ''],
+  converting: ['正在转文字…', ''],
+  pending: ['', ''],
+};
+function ledgerSummary(compare = false) {
+  const checked = store.checkedLedger();
+  const entries = checked.rows,
+    month = entries.reduce((m, r) => (r.date.slice(0, 7) > m ? r.date.slice(0, 7) : m), '');
+  if (!month) return null;
+  const report = bills.summarize(entries.filter((r) => r.date.startsWith(month)));
+  const totals = (summary) => ({
+    net: money((summary.spend - summary.refund) / 100),
+    categories: summary.categories.slice(0, 6).map((x) => [x.key, (x.spend - x.refund) / 100]),
+  });
+  let previous;
+  if (compare) {
+    const before = new Date(month + '-01T00:00:00Z');
+    before.setUTCMonth(before.getUTCMonth() - 1);
+    const last = before.toISOString().slice(0, 7);
+    const earlier = entries.filter((r) => r.date.startsWith(last));
+    if (earlier.length) previous = { month: last, ...totals(bills.summarize(earlier)) };
+  }
+  return {
+    month,
+    ...totals(report),
+    ...(previous && { previous }),
+  };
+}
+function session(state) {
+  const old = store.agentState();
+  return old && old.baseRevision === state.revision
+    ? old
+    : { messages: [], draft: personal.withStarter(dialog.draftFrom(state.profile), state.starter), missing: [], undo: null };
+}
+Page({
+  data: {
+    text: '',
+    inputValue: '',
+    hasText: false,
+    messages: [],
+    missing: [],
+    voiceAvailable: false,
+    busy: false,
+    dictationHint: false,
+    voicePhase: 'idle',
+    voiceLabel: '按住说话',
+    voiceNote: '',
+    micDenied: false,
+    keyboardFallback: false,
+    stage: '',
+    error: '',
+    summary: null,
+    undoable: false,
+    focus: false,
+    keyboardHeight: 0,
+    landmark: '',
+  },
+  onLoad() {
+    this.visible = true;
+    this.alive = true;
+    this.hold = sharedHold();
+    this.voiceOwner = {
+      state: (phase, note, denied) => this.voiceState(phase, note, denied),
+      ready: (path) => this.clipReady(path),
+    };
+    this.restore();
+  },
+  onShow() {
+    this.visible = true;
+    this.alive = true;
+    this.restore();
+    if (this.data.locked) return this.reconnect();
+  },
+  async reconnect() {
+    if (this.connecting) return;
+    this.connecting = true;
+    this.setData({ lockError: '' });
+    try { await store.ensureOnline(); }
+    catch (error) { this.setData({ lockError: error.message }); }
+    finally { this.connecting = false; this.restore(); }
+  },
+  async useDevice() {
+    if (!await ui.confirm('打开本机账本', '未连接的微信账本会保持隐藏，可在隐私中心清除其缓存。本机记录不会自动上传。', '打开')) return;
+    store.device();
+    this.restore();
+  },
+  async clearChat() {
+    if (this.sending || !await ui.confirm('开始新对话', '清除本账本的对话、未完成的规划草稿和撤销记录。已确认的收支资料、资金规划和账单保留。', '清除')) return;
+    try { store.clearChat(); this.restore(); }
+    catch (error) { ui.toast(error.message || '清空失败，请重试'); }
+  },
+  onHide() {
+    this.visible = false;
+    this.hold.cancel(this.voiceOwner);
+    this.flushDraft();
+    this.setData({ inputValue: this.data.text, keyboardHeight: 0, focus: false, dictationHint: false });
+  },
+  onUnload() {
+    this.alive = false;
+    this.hold.cancel(this.voiceOwner);
+    this.discardVoice();
+    this.flushDraft();
+  },
+  restore() {
+    const state = store.status(),
+      s = session(state),
+      scope = store.agentScope();
+    this.setData({ locked: state.cloud && !state.connected });
+    const version = store.chatVersion();
+    if (this.composerScope !== scope || this.chatVersion !== version) {
+      this.chatVersion = version;
+      clearTimeout(this.draftTimer);
+      this.draftDirty = false;
+      if (this.composerScope) {
+        this.hold.cancel(this.voiceOwner);
+        this.discardVoice();
+      }
+      this.setData({ error: '', stage: '' });
+      this.composerScope = scope;
+      const value = store.composerText(scope);
+      this.setData({ text: value, inputValue: value, hasText: !!value.trim(), dictationHint: false });
+    }
+    const summary = dialog.summary(state.profile);
+    this.setData({
+      messages: s.messages,
+      missing: s.missing || [],
+      summary,
+      voiceAvailable: agent.voiceAvailable(),
+      deepseek: store.aiPreferences().chat,
+      memory: store.aiPreferences().memory,
+      planning: store.aiPreferences().planning,
+      known: !!(state.profile || state.starter),
+      undoable: !!s.undo,
+    });
+    this.bottom();
+  },
+  bottom() {
+    if (!this.alive) return;
+    this.setData({ landmark: '' }, () => this.setData({ landmark: 'latest' }));
+  },
+  edit(e) {
+    const value = e?.detail?.value;
+    if (this.sending || typeof value !== 'string' || value === this.data.text) return;
+    // Let the native keyboard own its marked text and cursor throughout dictation.
+    this.setData({ text: value, hasText: !!value.trim(), error: '' });
+    this.draftDirty = true;
+    clearTimeout(this.draftTimer);
+    this.draftTimer = setTimeout(() => this.flushDraft(), 300);
+  },
+  flushDraft() {
+    clearTimeout(this.draftTimer);
+    if (!this.draftDirty || !this.composerScope) return;
+    try {
+      store.saveComposerText(this.composerScope, this.data.text);
+      this.draftDirty = false;
+    } catch {
+      if (this.alive) this.setData({ error: '手机存储未能保存草稿，请保留输入框里的文字。' });
+    }
+  },
+  dictation() {
+    if (this.sending) return;
+    if (this.clip) this.discardVoice();
+    this.setData({ focus: true, dictationHint: true, error: '' });
+  },
+  voiceState(phase, note, denied = false) {
+    if (!this.alive) return;
+    const [voiceLabel, hint] = voiceLabels[phase];
+    this.setData({
+      voicePhase: phase, voiceLabel, voiceNote: note ?? hint,
+      micDenied: denied === true, keyboardFallback: !!denied,
+    });
+  },
+  holdStart(e) {
+    if (this.sending || this.clip || this.data.voicePhase !== 'idle') return;
+    if (!store.speechAllowed()) {
+      const scope = store.agentScope();
+      ui.confirm('允许云端转写录音', '松开后将录音发送至微信云函数转写，不写入账本数据库。转写完成后可编辑，发送文字才会交给助手。可在隐私中心撤回。', '允许').then(yes => {
+        if (yes && scope === store.agentScope()) { store.allowSpeech(true); ui.toast('请重新按住说话'); }
+      });
+      return;
+    }
+    if (this.data.keyboardHeight) wx.hideKeyboard();
+    this.setData({ dictationHint: false, error: '' });
+    return this.hold.start(this.voiceOwner, e);
+  },
+  holdMove(e) { this.hold.move(this.voiceOwner, e); },
+  holdEnd(e) { this.hold.end(this.voiceOwner, e); },
+  holdCancel() { this.hold.cancel(this.voiceOwner); },
+  clipReady(path) {
+    if (!this.alive) {
+      removeClip(path);
+      return;
+    }
+    this.clip = { path, scope: this.composerScope };
+    return this.transcribeVoice();
+  },
+  discardVoice() {
+    if (this.clip) removeClip(this.clip.path);
+    this.clip = null;
+    this.voiceState('idle');
+  },
+  async transcribeVoice() {
+    const clip = this.clip;
+    if (!clip || clip.working || this.sending) return;
+    clip.working = true;
+    this.voiceState('converting');
+    try {
+      if (clip !== this.clip || clip.scope !== store.agentScope()) return;
+      this.setData({ error: '' });
+      if (!clip.transcript) {
+        const audio = await ui.read(clip.path, 'base64');
+        if (clip !== this.clip) return;
+        const result = await agent.dictate({ format: 'mp3', audio });
+        clip.transcript = String(result.text || '').trim();
+      }
+      if (!this.alive || clip !== this.clip || clip.scope !== store.agentScope()) return;
+      if (!clip.transcript) throw new Error('没有听清，请重新录音。');
+      const text = [this.data.text.trimEnd(), clip.transcript].filter(Boolean).join('\n');
+      if (text.length > 1800) throw new Error('合并后超过 1800 字，请先缩短输入框里的文字，再点重试。');
+      this.discardVoice();
+      this.setData({ text, inputValue: text, hasText: true, voiceNote: '已转成文字，核对后发送。' });
+      this.draftDirty = true;
+      this.flushDraft();
+    } catch (e) {
+      if (this.alive && this.clip === clip) this.voiceState('pending', e.message || '转文字失败，可以重试。', 'keyboard');
+    } finally {
+      clip.working = false;
+    }
+  },
+  keyboardHelp() {
+    const ios = wx.getDeviceInfo?.().platform === 'ios';
+    wx.showModal({
+      title: '找到键盘的麦克风',
+      content: ios
+        ? '苹果键盘的话筒通常在右下方。若看不到，请在 iPhone 的「设置 → 通用 → 键盘」打开「启用听写」。使用第三方输入法时，请查看该输入法的语音设置。'
+        : '点开手机输入法的工具栏，找到麦克风或「语音输入」。如果没有，请在输入法设置里启用语音输入，并允许该输入法访问麦克风。',
+      showCancel: false,
+      confirmText: '知道了',
+    });
+  },
+  keyboard(e) {
+    this.setData({ keyboardHeight: Math.max(0, Number(e.detail.height) || 0) });
+    this.bottom();
+  },
+  blur(e) {
+    if (this.sending) return;
+    this.edit(e);
+    this.flushDraft();
+    this.setData({ inputValue: this.data.text, focus: false, keyboardHeight: 0, dictationHint: false });
+  },
+  prompt(e) {
+    const suggestion = e.currentTarget.dataset.text;
+    if (this.data.hasText && suggestion !== this.data.text) {
+      ui.toast('已保留你的草稿，清空后可换个话题。');
+    }
+    this.openComposer(suggestion);
+  },
+  openComposer(suggestion) {
+    if (this.sending) return;
+    const value = this.data.text || suggestion || '';
+    this.setData({ text: value, inputValue: value, hasText: !!value.trim(), focus: true, error: '' });
+    this.draftDirty = true;
+    this.flushDraft();
+    this.bottom();
+  },
+  navigate(e) {
+    const target = e.currentTarget.dataset.to;
+    if (target === 'summary') {
+      wx.navigateTo({ url:'/pages/overview/index', events:{ compose:text => this.openComposer(text) } });
+      return;
+    }
+    if (target === 'assistant') wx.navigateTo({ url:'/pages/account/index?assistant=1' });
+    if (target === 'account') wx.navigateTo({ url:'/pages/account/index' });
+  },
+  send(e) {
+    const nativeText = e?.detail?.value?.message;
+    return this.submit(typeof nativeText === 'string' ? nativeText : this.data.text);
+  },
+  async submit(raw) {
+    const text = String(raw || '').trim();
+    if (!text || this.sending || this.data.voicePhase !== 'idle') return;
+    if (text.length > 1800) return ui.toast('请将这次内容精简到 1800 字以内');
+    const scope = store.agentScope();
+    this.sending = true;
+    try {
+      this.setData({
+        text,
+        inputValue: text,
+        hasText: true,
+        busy: true,
+        dictationHint: false,
+        voiceNote: '',
+        focus: false,
+        keyboardHeight: 0,
+        stage: '小松正在梳理这句话…',
+        error: '',
+      });
+      this.draftDirty = true;
+      this.flushDraft();
+      wx.hideKeyboard();
+      this.bottom();
+      const version = store.chatVersion();
+      if (store.needsAssistantChoice()) {
+        this.setData({ stage: '正在检查助手是否可用…' });
+        await agent.chooseAssistant({ firstSend:true, current:() => this.alive && this.visible && this.sending });
+      }
+      if (!this.alive || version !== store.chatVersion() || store.agentScope() !== scope)
+        throw new Error('账本已切换，请重新发送。');
+      const prefs = store.aiPreferences();
+      const state = store.status(),
+        current = session(state);
+      this.setData({ deepseek:prefs.chat, memory:prefs.memory, planning:prefs.planning,
+        stage:prefs.chat ? '小松正在用 DeepSeek 分析…' : '小松正在梳理这句话…' }, () => this.bottom());
+      let scenario = null;
+      if (state.profile && /[?？]|能不能|合不合理|合适|假如|如果|多久/.test(text)) {
+        try {
+          const a = assessment(state.profile, text, null, []);
+          scenario = a.result?.kind === 'spending' ? null : a.answer;
+        } catch {}
+      }
+      const epoch = prefs.memory ? prefs.epoch : '';
+      const preview = (prefs.planning || !prefs.chat) && personal.planningQuestion(text) && personal.readOnly(text);
+      let reply = await agent.turn({
+        history: epoch ? current.messages : [],
+        message: text,
+        draft: current.draft,
+        summary: dialog.summary(state.profile),
+        scenario,
+        bills: /账单|实际花费|消费|多花|少花|花了|月报|复盘/.test(text) ||
+          (!personal.planningQuestion(text) && /花费|开销|支出/.test(text)) ? ledgerSummary(prefs.chat) : null,
+      });
+      if (version !== store.chatVersion() || scope !== store.agentScope()) throw new Error('账本或会话已变更，请重新发送。');
+      const activePrefs = store.aiPreferences();
+      if (prefs.planning !== activePrefs.planning || prefs.chat !== activePrefs.chat || prefs.epoch !== activePrefs.epoch)
+        throw new Error('助手授权有变，请重新发送。');
+      if ((prefs.planning || preview) && personal.readOnly(text)) {
+        reply = { ...reply, intent: 'ask', changes: [] };
+        if (preview && !reply.model) reply.reply = budgetView.localReply(budgetView.describe(state, text));
+      }
+      const parsed = dialog.applyTurn(current.draft, reply, { newId: ui.id });
+      let profile = state.profile, starter = state.starter,
+        missing = current.missing || [],
+        caption = '',
+        notes = [],
+        undo = current.undo;
+      if (reply.intent === 'update' && parsed.lines.length) {
+        let built;
+        try {
+          built = dialog.materialize(parsed.draft, state.profile);
+        } catch (e) {
+          built = { profile: null, missing: [e.message] };
+        }
+        missing = built.missing || [];
+        if (built.profile) {
+          profile = built.profile;
+          starter = null;
+          caption = '已更新规划';
+        } else {
+          caption = '已记入草稿';
+          if (prefs.planning && !profile) {
+            starter = personal.starterFrom(parsed.draft);
+            if (JSON.stringify(starter) !== JSON.stringify(state.starter))
+              caption = starter ? '已保存收支资料' : '已清空收支资料';
+          }
+        }
+        if (prefs.planning && caption !== '已记入草稿') {
+          const detail = parsed.lines.join('\n') + '\n\n' +
+            (profile ? '保存到当前个人资金规划。' : '只保存工资、固定收支和生活费，其他未完成内容仍是本机草稿。') +
+            (state.connected ? '同步至微信私有账本。' : '仅保存在本机。');
+          if (!await ui.confirm('确认更新个人规划', detail, '确认保存')) return;
+          if (scope !== store.agentScope() || version !== store.chatVersion() || !store.aiPreferences().planning)
+            throw new Error('账本或授权已变更，请重新发送。');
+        }
+        undo = { draft: current.draft, profile: state.profile, starter: state.starter, missing: current.missing || [] };
+        notes = parsed.lines;
+      }
+      const card = preview || (prefs.planning && caption && caption !== '已记入草稿')
+        ? budgetView.describe({ profile, starter }, preview ? text : '') : null;
+      const messages = current.messages
+        .concat([
+          { id: ui.id(), role: 'user', text, epoch },
+          {
+            id: ui.id(),
+            role: 'assistant', epoch,
+            text: reply.reply,
+            source: reply.model === 'deepseek-flash' ? 'DeepSeek Flash' : reply.fallback ? '基础规划 · ' + reply.fallback : '',
+            lines: notes, card,
+            caption,
+            missing: caption && missing.length ? missing.filter(label => !(starter && label === '当前存款')) : [],
+          },
+        ])
+        .slice(-40);
+      await store.saveAgent(
+        profile, { draft: parsed.draft, messages, missing, undo }, state.revision, scope, text, version, starter,
+      );
+      if (this.alive) {
+        const remaining = store.composerText(scope);
+        this.setData({ text: remaining, inputValue: remaining, hasText: !!remaining.trim() });
+        this.draftDirty = false;
+        this.restore();
+      }
+    } catch (e) {
+      if (this.alive && scope === this.composerScope)
+        this.setData({ error: e.message || '这句话未处理成功，请重试。' });
+    } finally {
+      this.sending = false;
+      if (this.alive) {
+        this.setData({ busy: false, stage: '' });
+        this.bottom();
+      }
+    }
+  },
+  async undo() {
+    if (this.sending) return;
+    const state = store.status(),
+      scope = store.agentScope(),
+      current = session(state),
+      prev = current.undo;
+    if (!prev) return;
+    try {
+      const messages = current.messages
+        .concat([{ id: ui.id(), role: 'assistant', text: '已撤销最近一次规划修改。', lines: [] }])
+        .slice(-40);
+      await store.saveAgent(
+        prev.profile,
+        { draft: prev.draft, missing: prev.missing, messages, undo: null },
+        state.revision,
+        scope, undefined, store.chatVersion(), prev.starter || null,
+      );
+      this.restore();
+    } catch (e) {
+      this.setData({ error: e.message });
+    }
+  },
+});
