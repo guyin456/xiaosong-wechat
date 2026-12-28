@@ -1,6 +1,6 @@
 const { CashBills } = require('./engine');
-const { channels, emptyCatalog, validPath } = require('./journal');
-const { isQing, channel } = require('./history');
+const { emptyCatalog, validPath } = require('./journal');
+const { isQing, qingDetails } = require('./history');
 
 const expenses = {
   餐饮:['早餐','午餐','晚餐','外卖','买菜','零食','水果','饮品','聚餐'],
@@ -65,10 +65,7 @@ function base(path, note = '') {
 // Read this in place without rewriting historical transactions or their keys.
 function original(row) {
   if (!isQing(row)) return '';
-  const pieces = (row.description || '').split(' · ');
-  const payment = channels[channel(row)];
-  if (payment && pieces[pieces.length - 1] === payment) pieces.pop();
-  const name = (pieces.pop() || '').split(/\s*[/／]\s*/).join(' / ');
+  const name = qingDetails(row).category;
   return name !== '待分类' && validPath(prefix(row.kind) + name) ? name : '';
 }
 function annotate(rows, catalog = emptyCatalog()) {

@@ -820,3 +820,50 @@ test('household-only purchases accept partial refunds from their detail actions'
   assert.equal(instance.data.month,'2025-04');
   assert.equal(instance.data.paid,'¥-120');
 });
+
+test('legacy Qing refunds appear on cold start, can be filtered, detached or confirmed, and never write on read',async t=>{
+  const {load,page,api,calls}=fixture(t);
+  const raw=['账本,记账时间,收支类型,金额（元）,一级分类,账户,备注',
+    '个人,2026/01/05,支出,18.00,午餐,微信,林间面馆',
+    '个人,2026/01/08,支出,18.00,午餐,微信,林间面馆',
+    '个人,2026/02/02,退款,18.00,退款,微信,退款-林间面馆',
+    '个人,2026/01/31,支出,108.80,购物,支付宝,溪谷服饰',
+    '个人,2026/02/06,退款,108.80,退款,支付宝,溪谷服饰退款',
+    '个人,2026/02/12,支出,11.00,其他,现金,早餐',
+  ].map(r=>r.split(','));
+  const {entries}=qing.preview(qing.parse({rows:raw,head:{i:0}},qing.columns(raw[0])),[]);
+  const [first,,unclear,unique,credit]=entries;
+  await api().importBills({entries});
+  const store=load();
+  await store.connect();
+  calls.length=0;
+  const list=page('statements/index',{month:'2026-02'});
+  assert.equal(list.data.details.length,3);
+  list.toggleRefunds();
+  assert.equal(list.data.details.length,2);
+  assert.equal(list.data.linkedCount,1);
+  assert.equal(list.data.smartCount,1);
+  assert.match(list.data.details.find(r=>r.key===credit.key).refundLabel,/智能关联/);
+  const open=key=>page('pages/entry/index',{bill:encodeURIComponent(key)});
+  const automatic=open(credit.key);
+  assert.equal(automatic.data.original.key,unique.key);
+  assert.ok(automatic.data.smartReason);
+  assert.equal(open(unique.key).data.purchase.full,true);
+  assert.deepEqual(calls,[]);
+  automatic.clearOrder();
+  await automatic.save();
+  assert.equal(automatic.data.error,'');
+  const candidate=open(unclear.key);
+  assert.equal(candidate.data.suggestions.length,2);
+  candidate.pickSuggested(tap({key:first.key}));
+  assert.equal(candidate.data.original.key,first.key);
+  await candidate.save();
+  assert.equal(candidate.data.error,'');
+  assert.deepEqual((await api().getJournal()).refunds,{[credit.key]:'',[unclear.key]:first.key});
+  const reload=load();
+  await reload.connect();
+  assert.equal(open(unclear.key).data.original.key,first.key);
+  assert.ok(!open(credit.key).data.original);
+  assert.equal(reload.checkedLedger().rows.length,entries.length);
+  list.onUnload();
+});

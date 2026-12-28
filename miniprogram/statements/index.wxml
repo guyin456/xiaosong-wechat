@@ -122,7 +122,11 @@
       </block>
     </block>
     <block wx:else>
-      <input wx:if="{{!scope}}" class="search" confirm-type="search" bindinput="search" value="{{keyword}}" placeholder="搜索商户、分类或日期"/>
+      <view wx:if="{{!scope}}" class="row bill-search">
+        <input class="search" confirm-type="search" bindinput="search" value="{{keyword}}" placeholder="搜索商户、分类或日期"/>
+        <button wx:if="{{hasRefund}}" class="refund-filter {{refundsOnly ? 'active' : ''}}" bindtap="toggleRefunds" aria-pressed="{{refundsOnly}}">{{refundsOnly ? '全部流水' : '只看退款'}}</button>
+      </view>
+      <view wx:if="{{refundsOnly}}" class="hint refund-stats">本月 {{creditCount}} 笔退款 · 已关联 {{linkedCount}} 笔{{smartCount ? '（含智能关联 ' + smartCount + ' 笔）' : ''}}</view>
       <view wx:if="{{details.length}}" class="sheet list-sheet">
         <view wx:for="{{details}}" wx:key="key" class="menu-row bill-row">
           <button class="bill-edit" bindtap="edit" data-key="{{item.key}}" aria-label="修改{{item.label}}">

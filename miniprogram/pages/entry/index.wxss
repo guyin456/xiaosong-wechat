@@ -33,3 +33,5 @@
 .order-heading {font-size:35rpx;font-weight:600}
 .order-search {background:#efe8e3;border-radius:24rpx;height:86rpx;margin:16rpx 0 22rpx;padding:0 28rpx;font-size:28rpx}
 .no-orders {padding:48rpx 0;text-align:center}
+.smart-reason {display:inline-block;font-size:24rpx;color:#205e51;background:#e5f3eb;border-radius:14rpx;padding:7rpx 16rpx}
+.order-pick {margin-top:7rpx;font-size:24rpx;font-weight:500;color:var(--berry)}

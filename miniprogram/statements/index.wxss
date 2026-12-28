@@ -93,6 +93,10 @@
   background: white;
   font-size: 28rpx;
 }
+.bill-search .search {flex:1;min-width:0}
+.page button.refund-filter {font-size:25rpx;font-weight:550;color:var(--berry);background:#f1e4e8;padding:21rpx 22rpx;border-radius:24rpx}
+.page button.refund-filter.active {background:var(--berry);color:white}
+.refund-stats {margin:2rpx 0 16rpx 6rpx}
 .entry-text {
   flex: 1;
   min-width: 0;

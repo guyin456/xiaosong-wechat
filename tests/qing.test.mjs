@@ -245,3 +245,80 @@ test('migration prefers the purchase date across months and skips a clock value 
   assert.equal(clock.entries.length,0);
   assert.equal(clock.skipped.length,1);
 });
+
+const historical = async entries => qing.preview(await rows([
+  '账本,记账时间,收支类型,金额（元）,一级分类,二级分类,账户,商户,备注',
+  ...entries,
+].join('\n')),[]).entries;
+
+test('prior Qing imports resolve a cross-year purchase and partial refunds in either file order without writes',async()=>{
+  const entries=await historical([
+    '日常,2025/12/29,支出,108.70,购物,数码,支付宝,松果数码,蓝牙耳机',
+    '日常,2026/01/03,退款,8.70,退款,,支付宝,松果数码,退差价',
+    '日常,2026/01/16,退款,100,退款,,支付宝,松果数码,耳机退款',
+  ]);
+  const [paid,first,last]=entries;
+  const input=structuredClone(entries);
+  for(const order of [entries,[last,paid,first]]) {
+    const {rows}=run(order);
+    const credits=rows.filter(r=>r.reportKind==='refund');
+    assert.ok(credits.every(r=>r.refundOf===paid.key && r.smartRefund));
+    assert.equal(rows.find(r=>r.key===paid.key).returnedCents,10870);
+    require('../miniprogram/lib/classification').annotate(rows);
+    assert.ok(credits.every(r=>r.categoryPath==='购物 / 数码'));
+    assert.deepEqual([...require('../miniprogram/lib/jars').assignments([{key:'gadget',name:'兴趣'}],rows,
+      {[paid.key]:'gadget'}).values()],Array(3).fill('gadget'));
+    assert.equal(engine.CashBills.summarize(rows).refund,10870);
+  }
+  assert.deepEqual(entries,input);
+});
+
+test('Qing smart refunds only link meaningful matches in the right book, channel and date range',async()=>{
+  const entries=await historical([
+    '日常,2026/04/02 12:00,支出,33,餐饮,午餐,微信,,街角面馆',
+    '日常,2026/04/03,退款,33,退款,,微信,,退款-街角面馆',
+  ]);
+  const [paid,credit]=entries;
+  const match=(p=paid,c=credit)=>run([p,c]).rows[1];
+  assert.equal(match().refundOf,paid.key);
+  assert.equal(match(paid,{...credit,date:'2026-04-02',time:'11:59:59'}).refundOf,'');
+  assert.equal(match(paid,{...credit,date:'2026-08-03'}).refundOf,'');
+  assert.equal(match({...paid,description:'旅行 · 餐饮 / 午餐 · 微信'}).refundOf,'');
+  assert.equal(match({...paid,key:paid.key.replace('wechat','alipay'),description:'日常 · 餐饮 / 午餐 · 支付宝'}).refundOf,'');
+  assert.equal(match({...paid,chosenKind:'transfer'}).refundOf,'');
+  assert.equal(match({...paid,cents:3299}).refundOf,'');
+  assert.equal(match({...paid,merchant:'街角米店'}).refundOf,'');
+  for(const merchant of ['微信支付','餐饮 / 午餐','美团','[号码]','[已隐藏]','退款','']) {
+    const row=match({...paid,merchant},{...credit,merchant});
+    assert.equal(row.refundOf,'');
+    assert.ok(row.refundSuggestions?.length);
+  }
+  const result=run([...entries,{...bill,date:paid.date,cents:paid.cents}]);
+  assert.equal(result.rows[0].reportKind,'review');
+  assert.equal(result.rows[1].refundOf,'');
+});
+
+test('Qing smart refunds respect manual decisions, over-refunds, competing orders, and purchase overrides', async()=>{
+  const [pay,credit]=await historical([
+    '日常,2026/05/12,支出,180,购物,衣服,微信,松林衣橱,风衣',
+    '日常,2026/05/14,退款,120,退款,,微信,松林衣橱,部分退款',
+  ]);
+  const earlier={...pay,date:'2026-05-11',key:pay.key+'a'};
+  const later={...credit,date:'2026-05-15',key:credit.key+'b'};
+  const competing=run([pay,earlier,credit]).rows[2];
+  assert.equal(competing.refundOf,'');
+  assert.deepEqual(competing.refundSuggestions.map(r=>r.key),[pay.key,earlier.key]);
+  const over=run([pay,credit,later]).rows;
+  assert.ok(over.slice(1).every(r=>!r.refundOf && r.refundSuggestions.length===1));
+  assert.equal(over[0].returnedCents,undefined);
+  const runWith=refunds=>matching.reconcile([pay,earlier,credit],{...journal.empty(),refunds}).rows[2];
+  assert.equal(runWith({[credit.key]:earlier.key}).refundOf,earlier.key);
+  const detached=matching.reconcile([pay,credit],{...journal.empty(),refunds:{[credit.key]:''}}).rows[1];
+  assert.equal(detached.refundOf,'');
+  assert.equal(detached.refundSuggestions,undefined);
+  const smaller={...later,cents:6000};
+  const partial=matching.reconcile([pay,credit,smaller],{...journal.empty(),refunds:{[credit.key]:pay.key}}).rows;
+  assert.equal(partial[2].refundOf,pay.key);
+  assert.equal(partial[0].returnedCents,18000);
+  assert.equal(matching.reconcile([pay,credit],{...journal.empty(),changes:{[pay.key]:{deleted:true}}}).rows[0].refundOf,'');
+});

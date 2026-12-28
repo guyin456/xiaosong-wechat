@@ -24,6 +24,12 @@ module.exports = store => ({
     } else if (this.data.kind==='refund') {
       const paid = links.find(rows,this.current?.refundOf);
       if (paid) this.setOrder(paid,false);
+      else if (this.current?.refundSuggestions) {
+        const suggestions = this.current.refundSuggestions.map(({key,reason})=>({
+          ...describe(links.find(rows,key)),reason
+        }));
+        this.setData({suggestions});
+      }
       else if (this.current?.refundIssue) this.setData({error:'原订单或可退金额有变化，请重新选择。'});
     } else if (links.isPurchase(this.current)) {
       const paid = this.current;
@@ -32,10 +38,20 @@ module.exports = store => ({
         returned:cash(paid.returnedCents || 0),returns}});
     }
   },
+  pickSuggested(event) {
+    if (this.data.busy || store.agentScope()!==this.scope) return;
+    const {key}=event.currentTarget.dataset;
+    const paid=links.find(store.checkedLedger().rows,key);
+    if (!links.isPurchase(paid) || paid.date>this.data.date ||
+        links.available(paid)<Math.round(Number(this.data.amount)*100))
+      return this.setData({error:'请核对原订单、退款日期和金额。'});
+    this.setOrder(paid,true);
+  },
   setOrder(paid,changed) {
     this.order = paid;
     this.orderChanged = changed;
-    const fields = {choosingOrder:false,original:paid ? describe(paid,this.current) : null,error:''};
+    const fields = {choosingOrder:false,original:paid ? describe(paid,this.current) : null,error:'',
+      smartReason:!changed && this.current?.smartRefund || '',suggestions:[]};
     if (paid) {
       fields.category = paid.categoryPath;
       fields.icon = paid.icon;

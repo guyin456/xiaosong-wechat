@@ -1,3 +1,4 @@
+const { isQing } = require('./history');
 // Resolve after reconciliation. A manual entry and its payment are one purchase.
 const manualKey = row => row?.manualId && 'manual:' + row.manualId;
 const isPurchase = row => row?.reportKind === 'expense' ||
@@ -12,7 +13,7 @@ const available = (paid,editing) => paid.cents - (paid.returnedCents || 0) +
   (editing?.refundOf === paid.key ? editing.cents : 0);
 
 function attach(rows, links = {}) {
-  const byKey = new Map(), orders = new Map(), pending = new Map();
+  const byKey = new Map(), orders = new Map(), pending = new Map(), migrated = [];
   for (const row of rows) {
     if (!isPurchase(row)) continue;
     byKey.set(row.key,row);
@@ -37,6 +38,10 @@ function attach(rows, links = {}) {
       else if (key) row.refundIssue = true;
       continue;
     }
+    if (isQing(row) && !orderKey(row)) {
+      migrated.push(row);
+      continue;
+    }
     const paid = orders.get(orderKey(row));
     if (!paid || paid.date > row.date) continue;
     if (!pending.has(paid)) pending.set(paid,[]);
@@ -48,6 +53,7 @@ function attach(rows, links = {}) {
       for (const row of credits) row.refundIssue = true;
     } else for (const row of credits) connect(row,paid);
   }
+  if (migrated.length) require('./qing-refunds').match(rows,migrated,available,connect);
   for (const row of rows) {
     if (row.fullRefund && row.reportKind === 'review' && row.returnedCents === row.cents) {
       row.reportKind = 'expense';

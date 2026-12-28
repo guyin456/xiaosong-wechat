@@ -3,6 +3,14 @@
 const isQing = (row) => row.source === 'other' && /^other:xq1:/.test(row.key);
 const channel = (row) => isQing(row) ? row.key.split(':')[2] :
   row.source === 'manual' ? row.channel : ['wechat', 'alipay'].includes(row.source) ? row.source : 'bank';
+// Qing stores [book · category · payment] in the private description.
+function qingDetails(row) {
+  const parts = (row.description || '').split(' · ');
+  const payment = require('./journal').channels[channel(row)];
+  if (payment && parts[parts.length-1] === payment) parts.pop();
+  const category = (parts.pop() || '').split(/\s*[/／]\s*/).join(' / ');
+  return {book:parts.join(' · '),category};
+}
 const signature = (row) => [row.date, row.cents, row.source === 'manual' ? row.kind : row.reportKind || row.kind].join('|');
 const samePayment = (a, b) => {
   const x = channel(a), y = channel(b);
@@ -44,4 +52,4 @@ function checkHistory(rows) {
     old.reason = '记账明细与支付流水同日同额';
   }
 }
-module.exports = { isQing, channel, signature, samePayment, checkHistory };
+module.exports = { isQing, channel, qingDetails, signature, samePayment, checkHistory };

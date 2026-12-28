@@ -25,7 +25,7 @@ Page({
     modes: ['流水', '统计', '对账'],
     weekdays: ['一', '二', '三', '四', '五', '六', '日'],
     scope: null,
-    keyword: '',
+    keyword: '', refundsOnly:false,
     months: [],
     month: '',
     status: '',
@@ -104,6 +104,7 @@ Page({
         .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time)),
       { report, income, net, spent, refunded } = totals(rows);
     this.monthRows = rows;
+    const credits = rows.filter(r=>r.reportKind==='refund');
     if (scope?.kind === 'jar') {
       const defs = jars.definitions(jars.settingsFor(store.status(),store.notebook().catalog?.jars));
       const assigned = jars.assignments(defs, all, store.jarChoices());
@@ -126,6 +127,9 @@ Page({
       monthLabel: annual ? period + ' 年' : month ? month.slice(0, 4) + ' 年 ' + Number(month.slice(5)) + ' 月' : '',
       monthIndex: months.indexOf(month),
       net, income, spent, refunded, hasRefund:report.refund > 0,
+      refundsOnly:!!credits.length && !scope && this.data.refundsOnly,
+      creditCount:credits.length, linkedCount:credits.filter(r=>r.refundOf).length,
+      smartCount:credits.filter(r=>r.smartRefund).length,
       review:report.review,
       duplicates: report.duplicates,
       calendar:stats && !annual ? calendar(month, report.days, rows) : [],
@@ -162,8 +166,14 @@ Page({
     if (this.fromAssistant === this.data.month) return wx.navigateBack();
     wx.navigateTo({url:'/pages/assistant/index?from=stats&month='+this.data.month});
   },
+  toggleRefunds() {
+    this.setData({refundsOnly:!this.data.refundsOnly,limit:60,keyword:''});
+    this.refreshDetails();
+  },
   refreshDetails() {
-    const selected = selectRows(this.monthRows || [], this.data.scope, this.data.keyword);
+    const rows = this.monthRows || [];
+    const selected = selectRows(this.data.refundsOnly ? rows.filter(r=>r.reportKind==='refund') : rows,
+      this.data.scope, this.data.keyword);
     const summary = bills.summarize(selected);
     this.setData({
       scopeAmount: this.data.scope?.kind === 'income' ? totals(selected).income : asMoney(summary.spend - summary.refund),
@@ -230,14 +240,14 @@ Page({
     this.setData({
       status: '',
       month: this.data.months[Number(e.detail.value)],
-      keyword: '',
+      keyword: '', refundsOnly:false,
       limit: 60,
     });
     this.render();
   },
   mode(e) {
     if (this.data.busy) return;
-    this.setData({ mode:e.currentTarget.dataset.mode, annual:false, status:'', keyword:'',limit:60 });
+    this.setData({ mode:e.currentTarget.dataset.mode, annual:false, status:'', keyword:'',refundsOnly:false,limit:60 });
     this.tab = '';
     this.render();
   },

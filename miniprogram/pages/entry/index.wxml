@@ -42,6 +42,15 @@
       <text>原订单</text>
       <button class="link" bindtap="chooseOrder" disabled="{{busy}}">{{original ? '更换' : '关联支出'}} <view class="chevron"/></button>
     </view>
+    <view wx:if="{{smartReason}}" class="smart-reason">智能关联 · {{smartReason}}</view>
+    <block wx:if="{{suggestions.length && !original}}">
+      <view class="hint">可能的原单，选中后保存</view>
+      <button wx:for="{{suggestions}}" wx:key="key" class="menu-row" data-key="{{item.key}}" bindtap="pickSuggested" disabled="{{busy}}">
+        <image class="cat-icon" src="{{item.icon}}"/>
+        <view class="order-body"><view class="order-name">{{item.label}}</view><view class="row-note">{{item.date}} · {{item.reason}}</view></view>
+        <view class="order-money">{{item.amount}}<view class="order-pick">选这笔</view></view>
+      </button>
+    </block>
     <button wx:if="{{original}}" class="menu-row" data-key="{{original.key}}" bindtap="visitRecord">
       <image class="cat-icon" src="{{original.icon}}"/>
       <view class="order-body"><view class="order-name">{{original.label}}</view><view class="row-note">{{original.date}} · {{original.amount}}</view></view>
