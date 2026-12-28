@@ -15,6 +15,21 @@ Page({
     if (cloudEnv && this.data.assistant) return this.checkAI();
   },
   assistantSettings() { wx.navigateTo({ url:'/pages/account/index?assistant=1' }); },
+  trash() { this.setData({showTrash:!this.data.showTrash}); },
+  async bringBack(e) {
+    const key = e.currentTarget.dataset.key;
+    if (this.data.busy || this.data.locked) return;
+    await this.run(async () => {
+      await store.updateJournal(book => {
+        const patch = book.changes?.[key];
+        if (!patch?.deleted) throw new Error('记录已更新，请刷新。');
+        if (patch.date) { const {deleted,...value} = patch; book.changes[key]=value; }
+        else delete book.changes[key];
+      },this.trashRevision,this.trashScope);
+      this.refresh();
+      ui.toast('已恢复流水');
+    });
+  },
   backupMenu() {
     const canExport = this.data.hasCatalog || this.data.count || this.data.hasPlan || this.data.partial;
     if (!canExport) return this.restore();
@@ -110,7 +125,17 @@ Page({
     if (!s.profile && !s.starter && store.aiPreferences().planning) {
       try { canSaveDraft = !!require('../../lib/personal').starterFrom(store.agentState()?.draft); } catch {}
     }
+    const book = store.notebook(), changes = book.changes || {};
+    this.trashRevision = book.revision;
+    this.trashScope = store.agentScope();
+    const bills = store.ledger();
+    const removed = bills.filter(row => changes[row.key]?.deleted).map(row => {
+      const patch = changes[row.key];
+      return {key:row.key,date:patch.date || row.date,label:patch.note || row.merchant || row.description || row.category,
+        amount:require('../../lib/ledger-view').cash(patch.cents || row.cents)};
+    });
     this.setData({
+      removed,
       ai: store.aiPreferences(), locked:s.cloud && !s.connected,
       planningView: budgetView.describe(s), canSaveDraft,
       partial: !!s.starter && !s.profile,

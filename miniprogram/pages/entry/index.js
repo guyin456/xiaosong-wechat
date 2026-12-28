@@ -5,6 +5,8 @@ const { CashPlan } = require('../../lib/engine');
 const { channels, kinds } = require('../../lib/journal');
 const { familyKey } = require('../../lib/reconcile');
 const options = (map) => Object.keys(map).map((key) => ({ key, label: map[key] }));
+const art=require('../../lib/icons');
+const optionsList = () => options({...kinds,transfer:'划转',review:'待核对'});
 const preference = (scope) => 'squirrel-channel-' + scope;
 Page({
   data: {
@@ -15,6 +17,21 @@ Page({
     this.scope = store.agentScope();
     const ledger = store.notebook();
     this.revision = ledger.revision;
+    if (options.bill) {
+      const key = decodeURIComponent(options.bill);
+      const bill = store.checkedLedger().rows.find(row => row.key === key && row.source !== 'manual');
+      if (!bill) return this.setData({disabled:true,error:'流水已变动，请返回刷新。'});
+      this.bill = bill;
+      const patch = ledger.changes?.[key];
+      const kind = patch?.kind || bill.chosenKind || bill.kind;
+      this.originalKind = kind;
+      this.setData({editing:true, imported:true, cloud:store.status().cloud, today:CashPlan.today(),
+        kinds:optionsList(), kind, note:patch?.note || '', amount:String(bill.cents/100), date:bill.date,
+        category:bill.categoryPath || '',icon:bill.icon, source:require('../../lib/reconcile').sourceName(bill),
+        merchant:bill.merchant || bill.description, matched:!!bill.manualId, adjusted:!!patch});
+      wx.setNavigationBarTitle({title:'修改流水'});
+      return;
+    }
     this.old = ledger.rows.find((item) => item.id === options.id);
     if (options.id && !this.old) {
       this.setData({ error: '该手记已变动，请返回刷新。', disabled: true });
@@ -35,11 +52,13 @@ Page({
     }
     if (!this.old && options.fixed === '1') {
       this.getOpenerEventChannel?.()?.on?.('charge', ({name,amount}) => {
-        this.setData({ note:name, amount, category:categories.fixedPath(name) });
+        const category = categories.fixedPath(name);
+        this.setData({ note:name, amount, category, icon:art.picture(category,'expense',ledger.catalog) });
       });
     }
     fields.channelIndex = this.data.channels.findIndex(c => c.key === fields.channel);
     fields.channelName = channels[fields.channel];
+    if (fields.category) fields.icon=art.picture(fields.category,fields.kind,ledger.catalog);
     this.setData(fields);
   },
   input(event) {
@@ -59,14 +78,48 @@ Page({
   category() {
     if (this.data.busy) return;
     categories.open(this.data.kind,this.data.category, category => {
-      this.setData({ category,error:'' });
+      this.setData({ category,icon:art.picture(category,this.data.kind,store.notebook().catalog),error:'' });
       this.picked = true;
     }, ({before,revision}) => {
       if (before === this.revision) this.revision = revision;
     });
   },
   toggle() { this.setData({ sharing: !this.data.sharing }); },
+  async changeBill(action, cents) {
+    if (this.data.busy || !this.bill) return;
+    const {key,manualId} = this.bill;
+    const {kind,date,note,category} = this.data;
+    if (action === 'delete' && !await ui.confirm('移到回收站？',
+      (manualId ? '配对的手记会保留。' : '') + '这笔流水将退出个人统计，可在账本设置恢复。已共享的家庭记录不变。','删除')) return;
+    if (action === 'reset' && !await ui.confirm('恢复导入值？','取消对这笔流水的金额、日期、收支类型、备注和分类的修改。','恢复')) return;
+    this.setData({busy:true,error:''});
+    try {
+      await store.updateJournal(book => {
+        const changes = book.changes || (book.changes = {});
+        if (action === 'delete') {
+          changes[key] = {...changes[key],deleted:true};
+          book.accepted = book.accepted.filter(k => k !== key);
+          for (const row of book.rows) if (row.link === key) delete row.link;
+        } else if (action === 'reset') {
+          delete changes[key];
+          categories.tag(book,key,kind,'');
+        } else {
+          changes[key] = {date,cents,kind,note};
+          if (this.picked || categories.prefix(kind) !== categories.prefix(this.originalKind))
+            categories.tag(book,key,kind,category);
+          if (manualId && (this.bill.cents !== cents || this.bill.date !== date || kind !== this.originalKind)) {
+            const row = book.rows.find(row => row.id === manualId);
+            if (row) delete row.link;
+          }
+        }
+      },this.revision,this.scope);
+      this.getOpenerEventChannel?.()?.emit?.('saved',date.slice(0,7));
+      wx.navigateBack({success:()=>ui.toast(action === 'delete' ? '已移到回收站' : '已保存')});
+    } catch (e) { this.setData({busy:false,error:e.message}); }
+  },
+  resetBill() { return this.changeBill('reset'); },
   async remove() {
+    if (this.bill) return this.changeBill('delete');
     if (this.data.busy || !this.old) return;
     if (!(await ui.confirm('删除这笔手记？', '保留导入的原始流水和已经记入家庭的记录。', '删除'))) return;
     this.setData({ busy: true });
@@ -84,6 +137,7 @@ Page({
       return this.setData({ error: '金额需要大于 0，最多填两位小数。' });
     if (date > this.data.today) return this.setData({ error: '请选择今天或之前的日期。' });
     const cents = Math.round(Number(amount) * 100);
+    if (this.bill) return this.changeBill('save',cents);
     const category = kind === 'income' ? '其他' : categories.base(this.data.category,note);
     const row = { id: this.id, date, cents, note: note.trim(), kind, channel, category };
     const old = this.old;
@@ -119,5 +173,8 @@ Page({
       wx.navigateBack({ success: () => ui.toast('已保存') });
     }
   },
-  onShow() { if (this.data.saved) wx.navigateBack(); },
+  onShow() {
+    if (this.data.saved) return wx.navigateBack();
+    if (this.data.category) this.setData({icon:art.picture(this.data.category,this.data.kind,store.notebook().catalog)});
+  },
 });

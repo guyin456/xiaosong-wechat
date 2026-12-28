@@ -157,7 +157,8 @@ Page({
   clearDraft() {
     this.source = '';
     this.fixedId = '';
-    this.setData({ kind: '', draft: '', itemName:'', fromBill: false, error: '' });
+    this.editing = null;
+    this.setData({ editing:false,kind: '', draft: '', itemName:'', fromBill: false, error: '' });
   },
   start(event) {
     const kind = event.currentTarget.dataset.kind;
@@ -193,11 +194,25 @@ Page({
     this.clearDraft();
     ui.toast('已更新家庭账本');
   },
+  changeEntry(item) {
+    this.compose(item.kind,String(item.cents/100),null,item.name);
+    this.editing = {item,revision:this.book.revision};
+    this.setData({title:item.kind === 'payment' ? '修改本月实付' : '修改记录',
+      editing:true,owner:item.owner,payer:item.payer,
+      hint:family.recurring(item) ? '修改整项计划，从 ' + item.month + ' 起生效，已记实付不变。' : '仅更新家庭账本，个人账单不变。'});
+  },
   save() {
     if (!this.data.kind) return;
     return this.run(async () => {
       const { kind, owner, payer, draft, month } = this.data;
       const values = parse(draft, this.data.itemName, kind);
+      if (this.editing) {
+        const {item,revision} = this.editing;
+        if (revision !== this.book.revision) throw new Error('账本已更新，请取消后重新选择记录。');
+        if (family.recurring(item) && !await ui.confirm('修改整项计划？','从 ' + item.month + ' 起生效，已记实付不变。','保存')) return;
+        await this.commit({type:'edit',month,id:item.id,...values,payer});
+        return;
+      }
       const change = {
         type: kind === 'goal' ? 'goal' : 'add', id: ui.id(), kind, month, ...values,
         owner, payer, fixedId: this.fixedId, source: this.source,
@@ -214,11 +229,15 @@ Page({
     const payment = fixed && this.book.items.find((row) => row.fixedId === item.id && row.month === this.data.month);
     const repeat = family.recurring(item);
     const choices = [];
+    if (payment && (payment.author === this.book.self || !this.book.paired))
+      choices.push(['修改本月实付', () => this.changeEntry(payment)]);
+    if (!this.book.paired || item.author === this.book.self || (repeat && item.owner === this.book.self))
+      choices.push([repeat ? '修改整项计划' : '修改记录', () => this.changeEntry(item)]);
     if (fixed && !payment) choices.push(['记本月实付', () => this.compose('payment', String(item.cents / 100), item)]);
     if (payment && (payment.author === this.book.self || !this.book.paired))
       choices.push(['撤销本月实付', () => this.remove(payment)]);
     if (!payment && (!this.book.paired || item.author === this.book.self || (repeat && item.owner === this.book.self)))
-      choices.push([repeat ? '从本月起停用' : '撤销这条记录', () => this.remove(item)]);
+      choices.push([repeat ? '从本月起停用' : '删除记录', () => this.remove(item)]);
     if (!choices.length) return ui.toast('请由记录人修改这笔账。');
     wx.showActionSheet({ itemList: choices.map((option) => option[0]), success: (result) => choices[result.tapIndex][1]() });
   },

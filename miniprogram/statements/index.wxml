@@ -49,7 +49,7 @@
       <view wx:if="{{categories.length}}" class="sheet list-sheet">
         <button class="category-line" wx:for="{{categories}}" wx:key="key" bindtap="drill" data-kind="{{incomeStats ? 'income' : 'category'}}" data-key="{{item.key}}">
           <view class="row">
-            <text>{{item.key}}</text>
+            <view class="row"><image class="cat-icon" src="{{item.icon}}"/><text>{{item.key}}</text></view>
             <view class="amount">{{item.value}} <view class="chevron"></view></view>
           </view>
           <view class="cat-track"><view class="cat-fill {{item.refund ? 'refund-bar' : ''}}" style="width:{{item.width}}%"></view></view>
@@ -71,17 +71,21 @@
     <block wx:else>
       <input wx:if="{{!scope}}" class="search" confirm-type="search" bindinput="search" value="{{keyword}}" placeholder="搜索商户、分类或日期"/>
       <view wx:if="{{details.length}}" class="sheet list-sheet">
-        <button wx:for="{{details}}" wx:key="key" class="menu-row" bindtap="edit" data-key="{{item.key}}">
+        <view wx:for="{{details}}" wx:key="key" class="menu-row bill-row">
+          <button class="bill-edit" bindtap="edit" data-key="{{item.key}}" aria-label="修改{{item.label}}">
+          <image class="cat-icon" src="{{item.icon}}" aria-hidden="true"/>
           <view class="entry-text">
             <view class="entry-name">{{item.label}}</view>
-            <view class="row-note">{{item.date}} · {{item.source}} · {{item.kind}}</view>
+            <view class="row-note brief">{{item.shortDate}} · {{item.source}}{{item.kind === '支出' ? '' : ' · ' + item.kind}}</view>
             <view wx:if="{{item.origin}}" class="row-note">{{item.origin}}</view>
           </view>
           <view class="entry-amount">
             <view class="amount {{item.credit ? 'credit' : ''}}">{{item.amount}}</view>
-            <view wx:if="{{item.category !== item.label && item.category !== '其他收入'}}" class="row-note">{{item.category}}</view>
+            <view wx:if="{{item.category !== item.label && item.category !== '其他收入'}}" class="row-note brief">{{item.category}}</view>
           </view>
-        </button>
+          </button>
+          <button class="bill-more" aria-label="更多操作" bindtap="moreActions" data-key="{{item.key}}">•••</button>
+        </view>
         <button wx:if="{{more}}" class="link wide" bindtap="more">加载更多</button>
       </view>
       <view wx:else class="sheet hint">{{keyword ? '没有找到匹配的流水。' : '这里暂时没有流水。'}}</view>

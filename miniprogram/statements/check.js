@@ -9,7 +9,7 @@ const hints = {
   only: '已计入，无需补记。',
   done: '配对后按实际账单统计。',
 };
-const billName = (bill) => bill.merchant || bill.description || bill.reportCategory;
+const billName = (bill) => bill.overrideNote || bill.merchant || bill.description || bill.reportCategory;
 function billView(bill) {
   return { key: bill.key, label: billName(bill), amount: value(bill.cents),
     info: [bill.date.slice(5), bill.time?.slice(0,5), sourceName(bill), kinds[bill.reportKind] || bill.reason].filter(Boolean).join(' · ') };

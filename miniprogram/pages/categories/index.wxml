@@ -1,35 +1,53 @@
-<view class="page">
-  <view wx:if="{{!pick}}" class="switcher">
+<view class="page catalog">
+  <view wx:if="{{!pick && !adding}}" class="switcher">
     <button data-kind="expense" class="{{kind === 'expense' ? 'selected' : ''}}" bindtap="kind">支出</button>
     <button data-kind="income" class="{{kind === 'income' ? 'selected' : ''}}" bindtap="kind">收入</button>
   </view>
-  <view wx:else class="row top">
+  <view wx:if="{{pick && !adding}}" class="row top">
     <button wx:if="{{!edit}}" class="link" bindtap="pick">自动分类</button>
     <text wx:else class="hint">隐藏不影响历史账单</text>
     <button class="link" bindtap="manage">{{edit ? '完成' : '管理'}}</button>
   </view>
-  <view wx:if="{{localOnly}}" class="hint reminder">当前云端版本下，自定义分类仅保存在本机，可随账本备份。</view>
-  <view wx:if="{{adding}}" class="sheet form">
-    <view class="section-title">{{adding === 'sub' ? main + ' · 新增子分类' : '新增一级分类'}}</view>
-    <input class="entry" maxlength="32" focus="{{true}}" placeholder="分类名称" value="{{value}}" bindinput="input" bindconfirm="add" confirm-type="done"/>
-    <view class="actions"><button class="secondary" bindtap="start" disabled="{{busy}}">取消</button><button class="primary" bindtap="add" disabled="{{busy}}">添加</button></view>
-  </view>
+  <view wx:if="{{localOnly}}" class="hint">当前分类只保存在本机</view>
   <view wx:if="{{error}}" class="warn">{{error}}</view>
-  <view class="sheet chooser" wx:if="{{!adding}}">
-    <scroll-view class="left" scroll-y scroll-into-view="{{activeId}}">
-      <button class="link new" data-type="main" bindtap="start">＋ 一级分类</button>
-      <button wx:for="{{groups}}" wx:key="name" id="group{{index}}" data-name="{{item.name}}" class="group {{item.name === main ? 'active' : ''}} {{item.hidden ? 'muted' : ''}}" bindtap="select">{{item.name}}<view wx:if="{{item.hidden}}" class="hint">已隐藏</view></button>
-    </scroll-view>
-    <scroll-view class="right" scroll-y>
-      <view wx:if="{{!main}}" class="hint">点管理可恢复分类</view>
-      <block wx:else>
-        <button wx:if="{{edit}}" class="menu-row" bindtap="toggle" data-path="{{main}}"><text>{{main}}</text><text class="op">{{mainHidden ? '恢复' : '隐藏'}}</text></button>
-        <button wx:else class="menu-row {{current === main ? 'chosen' : ''}}" bindtap="pick" data-path="{{main}}"><text>只选{{main}}</text><text wx:if="{{current === main}}">✓</text></button>
-        <button class="link new" wx:if="{{!mainHidden}}" data-type="sub" bindtap="start">＋ 子分类</button>
-        <button wx:for="{{subs}}" wx:key="path" class="menu-row {{item.path === current ? 'chosen' : ''}}" bindtap="sub" data-path="{{item.path}}">
-          <text>{{item.name}}</text><text class="op" wx:if="{{edit}}">{{item.hidden ? '恢复' : '隐藏'}}</text><text wx:elif="{{item.path === current}}">✓</text>
+  <block wx:if="{{adding}}">
+    <view class="sheet form">
+      <view class="section-title">{{adding === 'icon' ? path : adding === 'sub' ? main + ' · 新增子分类' : '新增一级分类'}}</view>
+      <view class="row name-row">
+        <image src="{{preview}}" class="preview"/>
+        <input wx:if="{{adding !== 'icon'}}" class="entry" maxlength="32" focus="{{true}}" placeholder="分类名称" value="{{value}}" bindinput="input" bindconfirm="add" confirm-type="done"/>
+        <button wx:else class="link" bindtap="toggle" data-path="{{path}}" disabled="{{busy}}">{{hidden ? '恢复显示' : '隐藏分类'}}</button>
+      </view>
+      <view class="palette">
+        <button wx:for="{{palette}}" wx:key="id" class="sample {{icon === item.id ? 'chosen' : ''}}" bindtap="chooseIcon" data-icon="{{item.id}}" aria-label="图标 {{index + 1}}"><image src="{{item.src}}"/></button>
+      </view>
+    </view>
+    <view class="actions"><button class="secondary" bindtap="start" disabled="{{busy}}">取消</button><button class="primary" bindtap="add" disabled="{{busy}}">{{adding === 'icon' ? '保存' : '添加'}}</button></view>
+  </block>
+  <block wx:else>
+    <view class="section">
+      <text class="section-title">一级分类</text>
+      <button class="link" data-type="main" bindtap="start">＋ 新增</button>
+    </view>
+    <view class="grid sheet">
+      <button wx:for="{{groups}}" wx:key="name" data-name="{{item.name}}" class="tile {{item.name === main ? 'active' : ''}} {{item.hidden ? 'muted' : ''}}" bindtap="select">
+        <image src="{{item.src}}"/><view>{{item.name}}</view><text wx:if="{{item.hidden}}">已隐藏</text>
+      </button>
+    </view>
+    <view class="sheet child" wx:if="{{main}}">
+      <view class="row child-head">
+        <button wx:if="{{edit}}" class="row main-option" bindtap="configure" data-path="{{main}}">
+          <image src="{{mainIcon}}"/><text>{{main}}</text><text class="edit-label">编辑</text>
         </button>
-      </block>
-    </scroll-view>
-  </view>
+        <button wx:else class="link" bindtap="pick" data-path="{{main}}">只选{{main}} {{current === main ? '✓' : ''}}</button>
+        <button class="link new" wx:if="{{!mainHidden}}" data-type="sub" bindtap="start">＋ 子分类</button>
+      </view>
+      <view class="grid" wx:if="{{subs.length}}">
+        <button wx:for="{{subs}}" wx:key="path" class="tile {{item.path === current ? 'active' : ''}} {{item.hidden ? 'muted' : ''}}" bindtap="sub" data-path="{{item.path}}">
+          <image src="{{item.src}}"/><view>{{item.name}}</view><text wx:if="{{item.hidden}}">已隐藏</text>
+        </button>
+      </view>
+    </view>
+    <view wx:else class="hint">点管理可恢复分类</view>
+  </block>
 </view>

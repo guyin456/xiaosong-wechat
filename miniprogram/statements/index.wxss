@@ -170,3 +170,7 @@
 .split-total .row{font-size:27rpx;padding:10rpx 0}
 .split-total text,.category-line text,.entry-amount .row-note{overflow-wrap:anywhere}
 .entry-amount{max-width:46%}
+
+.bill-row{gap:4rpx}.page button.bill-edit{flex:1;display:flex;min-width:0;align-items:center;gap:16rpx;text-align:left;padding:16rpx 0}.page button.bill-more{color:var(--muted);padding:28rpx 0 28rpx 8rpx;font-size:23rpx;min-width:60rpx}
+
+.bill-row .brief{font-size:23rpx;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.bill-row .entry-amount{max-width:40%;min-width:0}.bill-row .entry-amount .amount{overflow-wrap:anywhere}

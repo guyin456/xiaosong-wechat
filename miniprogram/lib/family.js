@@ -21,6 +21,28 @@ function change(book, action, self, paired) {
   const item = items.find((row) => row.id === action.id);
   const month = action.month;
   if (!monthPattern.test(month) || typeof month !== 'string') throw new Error('请选择记账月份。');
+  if (action.type === 'edit') {
+    if (!item || !active(item,month)) throw new Error('记录已更新，请刷新。');
+    if (paired && item.author !== self && !(recurring(item) && item.owner === self))
+      throw new Error('请让记录这笔账的人操作。');
+    if (!validMoney(cents)) throw new Error('请检查金额。');
+    const next = {...item,cents};
+    if (item.kind === 'expense' || item.kind === 'payment') {
+      if (!['a','b'].includes(action.payer)) throw new Error('请选择付款人。');
+      next.payer = action.payer;
+    }
+    if (['expense','deposit','fixed'].includes(item.kind)) {
+      if (!validName(name)) throw new Error('请检查名称。');
+      next.name = name.trim();
+      if (items.some(other => other.id !== item.id && other.kind === 'fixed' &&
+        other.name === next.name && (item.kind === 'expense' ? active(other,month) :
+          item.kind === 'fixed' && other.owner === item.owner &&
+          (!other.until || other.until > item.month) && (!item.until || item.until > other.month))))
+        throw new Error('已有同名固定开销，请核对。');
+    }
+    items[items.indexOf(item)] = next;
+    return {goal:book.goal,items};
+  }
   if (action.type === 'remove') {
     if (!item || !active(item, month)) throw new Error('这条记录已经变动，请刷新。');
     if (paired && item.author !== self && !(recurring(item) && item.owner === self))

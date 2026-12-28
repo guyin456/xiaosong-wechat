@@ -23,13 +23,54 @@ function validateCatalog(raw, ids) {
     if ((!manual && !billKey(key)) || !validPath(path)) throw new Error('请检查流水分类。');
     if (!manual || ids.has(key.slice(7))) tags[key] = path;
   }
-  return { added:[...new Set(raw.added)], hidden:[...new Set(raw.hidden)], tags };
+  const icons = {};
+  if (raw.icons != null) {
+    if (typeof raw.icons !== 'object' || Array.isArray(raw.icons)) throw new Error('分类图标无效。');
+    for (const [path,id] of Object.entries(raw.icons)) {
+      if (!validPath(path) || typeof id !== 'string' || !/^[a-z]{2,18}$/.test(id)) throw new Error('分类图标无效。');
+      icons[path] = id;
+    }
+  }
+  return { added:[...new Set(raw.added)], hidden:[...new Set(raw.hidden)], tags, ...(raw.icons && {icons}) };
 }
 function mergeCatalog(current = emptyCatalog(), incoming = emptyCatalog()) {
   return { added:[...new Set([...current.added, ...incoming.added])],
-    hidden:[...new Set([...current.hidden, ...incoming.hidden])], tags:{...incoming.tags, ...current.tags} };
+    hidden:[...new Set([...current.hidden, ...incoming.hidden])], tags:{...incoming.tags, ...current.tags},
+    ...((incoming.icons || current.icons) && {icons:{...incoming.icons,...current.icons}}) };
 }
 
+// A correction belongs to the private book. Preserve the payment's source key
+// and original fields so retries, restore and family deduplication stay stable.
+function changesFrom(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('流水修改格式有误。');
+  const changes = {};
+  for (const [key, patch] of Object.entries(raw)) {
+    if (!billKey(key) || !patch || typeof patch !== 'object') throw new Error('流水标识有误。');
+    const {date,cents,kind,note,deleted} = patch;
+    const next = deleted === true ? {deleted:true} : {};
+    if (date != null || cents != null || kind != null || note != null) {
+      if (typeof date !== 'string' || !CashPlan.validDay(date) || !Number.isSafeInteger(cents) ||
+          cents < 1 || cents > 99999999999 || !CashBills.kinds.includes(kind) ||
+          typeof note !== 'string' || note.length > 120) throw new Error('请核对金额、日期、收支和备注。');
+      Object.assign(next,{date,cents,kind,note:note.trim()});
+    }
+    if (Object.keys(next).length) changes[key] = next;
+  }
+  return changes;
+}
+function applyChanges(entries, book) {
+  if (!book.changes) return entries;
+  const result = [];
+  for (const row of entries) {
+    const patch = book.changes[row.key];
+    if (patch?.deleted) continue;
+    if (!patch?.date) { result.push(row); continue; }
+    const {date,cents,kind,note} = patch;
+    result.push({ ...row, date, cents, overrideNote:note,
+      ...(kind !== (row.chosenKind || row.kind) && {chosenKind:kind}) });
+  }
+  return result;
+}
 function validate(data) {
   if (!data || !Array.isArray(data.rows) || !Array.isArray(data.accepted) ||
       !Number.isSafeInteger(data.revision) || data.revision < 0) throw new Error('手记格式有误。');
@@ -56,6 +97,7 @@ function validate(data) {
     return record;
   });
   const normalized = { rows, accepted: [...data.accepted], revision: data.revision };
+  if (data.changes != null) normalized.changes = changesFrom(data.changes);
   if (data.catalog) normalized.catalog = validateCatalog(data.catalog, ids);
   if (JSON.stringify(normalized).length > 240000) throw new Error('手记存储空间不足，请先导出备份。');
   return normalized;
@@ -73,7 +115,8 @@ function merge(current, incoming) {
     next.rows.push(row);
   }
   for (const key of normalized.accepted) if (!used.has(key)) next.accepted.push(key);
+  if (current.changes || normalized.changes) next.changes = {...normalized.changes,...current.changes};
   if (current.catalog || normalized.catalog) next.catalog = mergeCatalog(current.catalog, normalized.catalog);
   return validate(next);
 }
-module.exports = { channels, kinds, empty, validate, merge, emptyCatalog, validPath, mergeCatalog };
+module.exports = { applyChanges, channels, kinds, empty, validate, merge, emptyCatalog, validPath, mergeCatalog };

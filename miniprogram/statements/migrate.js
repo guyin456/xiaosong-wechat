@@ -10,24 +10,52 @@ Page({
   data: { busy:false, ready:false, error:'', progress:'', saved:null, edit:false, skip:false },
   onLoad() {
     this.alive = true;
+    this.scope = store.agentScope();
+    this.unwatch = store.migration.watch(job => {
+      if (this.scope !== store.agentScope()) return this.setData({job:null, ready:false, error:'账本已切换，请返回。'});
+      this.setData({job});
+      if (job?.state === 'done' && this.lines) {
+        this.token = store.importToken();
+        this.existing = this.known();
+        this.setData({saved:{month:job.month},detail:[]});
+      }
+    });
     this.setData({ target:store.status().cloud ? '微信私有账本' : '本机个人账本' });
     this.getOpenerEventChannel()?.on('qing', file => this.open(file));
   },
   onUnload() {
     this.alive = false;
+    this.unwatch?.();
     this.tab = this.tabs = this.lines = this.selected = this.existing = this.preview = null;
   },
   onShow() {
+    if (this.data.job) return;
     if (this.token && this.token !== store.importToken() && !this.data.busy) this.reset('账本有更新，请重新选择文件。');
+  },
+  known() {
+    const changes = store.notebook().changes || {};
+    return [...store.checkedLedger().rows, ...store.ledger().filter(row => changes[row.key]?.deleted).map(row=>({...row,deleted:true}))];
   },
   reset(message) {
     this.tab = this.tabs = this.lines = this.selected = this.preview = this.existing = this.token = null;
     this.setData({ ready:false, saved:null, filename:'', detail:[], summary:null, error:message || '',
       target:store.status().cloud ? '微信私有账本' : '本机个人账本' });
   },
-  choose() { return this.open(); },
+  pause() { store.migration.pause(); },
+  resume() { store.migration.resume(); },
+  leave() { wx.navigateBack(); },
+  async stop() {
+    if (!await ui.confirm('结束迁移？','已同步的记录会保留。剩余记录需要重新选文件才能继续。','结束迁移')) return;
+    store.migration.discard();
+    this.reset();
+  },
+  rest() { store.migration.discard(); this.all(); },
+  choose() {
+    if (this.data.job?.state === 'done') { store.migration.discard(); this.reset(); }
+    return this.open();
+  },
   async open(file) {
-    if (this.data.busy) return;
+    if (this.data.busy || this.data.job) return;
     const scope = store.agentScope();
     this.setData({ busy:true, error:'' });
     try {
@@ -41,7 +69,7 @@ Page({
       if (scope !== store.agentScope()) throw new Error('账本已切换，请重新选择文件。');
       this.tabs = tabs;
       this.token = store.importToken();
-      this.existing = store.checkedLedger().rows;
+      this.existing = this.known();
       this.setData({ ready:true, filename:file.name, sheets:tabs.map(t => t.name) });
       this.useSheet(0);
     } catch (error) {
@@ -160,31 +188,28 @@ Page({
         '不改变余额、规划或家庭账本。'].join('\n');
       if (!await ui.confirm('迁入' + target + '？', message, '确认迁入') || !this.alive) return;
       if (this.token !== store.importToken()) return this.reset('账本有更新，请重新选择文件。');
+      if (store.status().cloud) {
+        const month = summary.range.slice(-10,-3);
+        store.migration.begin(entries,{range:summary.range,month,skipped:summary.skipped});
+        return;
+      }
       started = true;
-      const result = await store.importEntries(entries, null, {
-        token:this.token,
-        progress:(i,total) => {
-          if (!this.alive) throw new Error('已离开迁移页面');
-          this.setData({ progress:'正在同步 ' + i + ' / ' + total + ' 笔，请留在此页' });
-        },
-      });
+      const result = await store.importEntries(entries,null,{token:this.token});
       if (!this.alive) return;
       this.token = store.importToken();
-      this.existing = store.checkedLedger().rows;
+      this.existing = this.known();
       const latest = entries.reduce((max,e) => e.date > max ? e.date : max, '').slice(0,7);
       this.setData({ saved:{ count:result.added, month:latest, skipped:summary.skipped + result.duplicates },
         detail:[], edit:false });
     } catch (e) {
       if (!this.alive) return;
-      const warning = started && store.status().cloud ?
-        ' 云端可能已保存部分流水。请刷新账本后重选同一文件，已迁入的记录会跳过。' : '';
-      if (started) this.reset((e.message || '未完成迁移。') + warning);
+      if (started) this.reset(e.message);
       else this.setData({ error:e.message });
     } finally {
       if (this.alive) this.setData({ busy:false, progress:'' });
     }
   },
   view() {
-    wx.navigateTo({ url:'/statements/index?from=qing&month=' + this.data.saved.month });
+    wx.navigateTo({ url:'/statements/index?from=qing&month=' + (this.data.job || this.data.saved).month });
   },
 });

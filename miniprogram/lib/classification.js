@@ -79,13 +79,14 @@ function annotate(rows, catalog = emptyCatalog()) {
     const tag = catalog.tags[row.key] || catalog.tags[key];
     const kind = ['review','transfer','duplicate'].includes(row.reportKind) ? row.kind : row.reportKind;
     const custom = tag?.startsWith(prefix(kind)) ? tag.slice(2) : '';
-    const imported = !row.chosenCategory && !row.manualId ? original(row) : '';
+    const imported = !row.chosenCategory && !row.manualId && prefix(kind) === prefix(row.kind) ? original(row) : '';
     if (custom && kind !== 'income') row.reportCategory = base(custom);
     const standard = standardPath(row.reportCategory);
     const primary = parent(standard);
     const fallback = (names.get(primary) || primary) + standard.slice(primary.length);
     row.categoryPath = custom || imported || (kind === 'income' ? '其他收入' : fallback);
     row.categoryGroup = parent(row.categoryPath);
+    row.icon = require('./icons').picture(row.categoryPath,kind,catalog);
     if (!row.order) continue;
     const order = row.source + ':' + row.order;
     if (row.reportKind === 'expense') {
@@ -98,6 +99,7 @@ function annotate(rows, catalog = emptyCatalog()) {
   for (const {row,order} of refunds) {
     const paid = originals.get(order);
     if (!paid) continue;
+    row.icon = paid.icon;
     row.categoryGroup = paid.categoryGroup;
     row.categoryPath = paid.categoryPath;
     row.reportCategory = paid.reportCategory;

@@ -58,6 +58,12 @@ Page({
   onShow() {
     this.drilling = false;
     this.render();
+    this.stopWatching?.();
+    let initial = true;
+    this.stopWatching = store.migration.watch(job => {
+      if (!initial && !this.data.busy && (job?.state === 'done' || job?.state === 'paused')) this.render();
+    });
+    initial = false;
   },
   async onPullDownRefresh() {
     try {
@@ -69,12 +75,15 @@ Page({
     } catch (err) { this.setData({ error: err.message }); }
     finally { wx.stopPullDownRefresh(); }
   },
+  onHide() { this.stopWatching?.(); },
   onUnload() {
+    this.stopWatching?.();
     if (this.resolvePass) this.resolvePass(null);
   },
   render() {
     this.result = store.checkedLedger();
-    this.revision = store.notebook().revision;
+    const book=store.notebook();
+    this.revision = book.revision;
     this.owner = store.agentScope();
     const all = this.result.rows;
     const months = [...new Set(all.map((e) => e.date.slice(0, 7)))].sort().reverse();
@@ -100,7 +109,8 @@ Page({
       review:report.review,
       duplicates: report.duplicates,
       calendar:this.data.mode === '统计' ? calendar(month, report.days, rows) : [],
-      categories:this.data.mode === '统计' ? breakdown(rows,null,this.data.incomeStats) : [],
+      categories:this.data.mode === '统计' ? breakdown(rows,null,this.data.incomeStats).map(item=>({...item,
+        icon:require('../lib/icons').picture(item.key,this.data.incomeStats ? 'income':'expense',book.catalog)})) : [],
       subgroups:['category','income'].includes(scope?.kind) ? breakdown(rows,scope,scope.kind === 'income') : [],
     });
     this.refreshDetails();
@@ -114,7 +124,7 @@ Page({
       count: selected.length,
       more: selected.length > this.data.limit,
       details: selected.slice(0,this.data.limit).map(e => ({
-        ...line(e),
+        ...line(e), shortDate:e.date.slice(5),
         origin:isQing(e) ? [e.description, e.reason].filter(Boolean).join(' · ') : '',
       })),
     });
@@ -181,6 +191,8 @@ Page({
   },
   async pick(selected) {
     if (this.data.busy) return;
+    const job = store.migration.status();
+    if (job && job.state !== 'done') return this.setData({error:'请等小青账迁移完成后再导入对账。'});
     this.setData({ busy: true, status: '', error: '' });
     const messages = [];
     const months = new Set();
@@ -317,6 +329,14 @@ Page({
   },
   edit(e) {
     if (this.data.busy) return;
+    const row = this.monthRows.find(entry => entry.key === e.currentTarget.dataset.key);
+    if (!row) return;
+    if (row.source === 'manual') return this.openEntry({currentTarget:{dataset:{id:row.manualId}}});
+    wx.navigateTo({url:'/pages/entry/index?bill=' + encodeURIComponent(row.key),
+      events:{saved:month => { if (!this.data.scope) this.setData({month}); }}});
+  },
+  moreActions(e) {
+    if (this.data.busy) return;
     const key = e.currentTarget.dataset.key;
     const row = this.monthRows.find((entry) => entry.key === key);
     if (row?.source === 'manual') {
@@ -355,7 +375,7 @@ Page({
           return store.correct(key, 'chosenKind', 'transfer').then(() => this.render())
             .catch((error) => this.setData({ error: error.message }));
         }
-        const field = ['chosenKind', 'chosenCategory', 'jar'][r.tapIndex];
+        const field = selected === '调整钱罐' ? 'jar' : 'chosenKind';
         this.chooseCorrection(key, field, defs);
       },
     });

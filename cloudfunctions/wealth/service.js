@@ -187,6 +187,9 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
           throw new AppError('另一台设备已更新手记，请刷新后再试。', 'CONFLICT');
         // Older clients submit only rows and matches. Keep their existing category data.
         if (!next.catalog && current?.catalog) next = journal.validate({ ...next, catalog:current.catalog });
+        if (current?.changes && !next.changes) next.changes = current.changes;
+        if (current?.catalog?.icons && !next.catalog?.icons) next.catalog.icons = current.catalog.icons;
+        next = journal.validate(next);
         const result = { ...next, revision: next.revision + 1 };
         await tx.put(key, result);
         return result;
@@ -296,6 +299,7 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
           entries.push(...result.entries);
           cursor = result.next;
         } while (cursor);
+        entries = journal.applyChanges(entries, await api.getJournal());
       }
       const assessmentResult = assessment(profile, q, previous, entries);
       const fallback = { answer: assessmentResult.answer, engine: 'calculator' };

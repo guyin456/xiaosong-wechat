@@ -10,14 +10,15 @@
       </picker>
     </view>
     <view class="price"><text>¥</text><input class="number" type="digit" focus="{{!editing && !busy}}" value="{{amount}}" data-key="amount" bindinput="input" maxlength="12" placeholder="0.00" placeholder-class="ghost" aria-label="金额" confirm-type="done"/></view>
-    <input class="note" value="{{note}}" data-key="note" bindinput="input" maxlength="50" placeholder="备注（选填）" placeholder-class="ghost"/>
+    <input class="note" value="{{note}}" data-key="note" bindinput="input" maxlength="{{imported ? 120 : 50}}" placeholder="备注（选填）" placeholder-class="ghost"/>
   </view>
   <view class="sheet list-sheet options">
-    <picker range="{{channels}}" range-key="label" value="{{channelIndex}}" bindchange="channel">
+    <view wx:if="{{imported}}" class="row option"><text>{{source}}</text><text class="merchant">{{merchant}}</text></view>
+    <picker wx:else range="{{channels}}" range-key="label" value="{{channelIndex}}" bindchange="channel">
       <view class="row option"><text>{{kind === 'expense' ? '支付方式' : '收款方式'}}</text><view>{{channelName}} <view class="chevron"></view></view></view>
     </picker>
     <button class="row option category" bindtap="category" disabled="{{busy}}">
-      <text>分类</text><view>{{category || '自动分类'}} <view class="chevron"></view></view>
+      <text>分类</text><view class="row"><image wx:if="{{category && icon}}" class="cat-icon" src="{{icon}}"/><text>{{category || '自动分类'}}</text> <view class="chevron"></view></view>
     </button>
     <button wx:if="{{kind === 'expense' && !editing}}" class="share row" bindtap="toggle" role="checkbox" aria-checked="{{sharing}}">
       <text>也记到家庭账本</text><view class="tick {{sharing ? 'on' : ''}}">{{sharing ? '✓' : ''}}</view>
@@ -26,5 +27,6 @@
   <view wx:if="{{editing || sharing && kind === 'expense'}}" class="hint footer">{{editing ? '只修改个人记录，原始流水和已共享记录不变。' : '先保存个人记录，再确认家庭开销。私人备注不共享。'}}</view>
   <view wx:if="{{error}}" class="warn">{{error}}</view>
   <button class="wide primary" bindtap="save" disabled="{{busy || disabled}}" loading="{{busy}}">{{sharing && kind === 'expense' ? '保存并继续' : editing ? '保存修改' : '保存'}}</button>
-  <button class="wide link" wx:if="{{editing}}" bindtap="remove" disabled="{{busy}}">删除手记</button>
+  <button class="wide link" wx:if="{{adjusted}}" bindtap="resetBill" disabled="{{busy}}">恢复导入值</button>
+  <button class="wide link remove" wx:if="{{editing}}" bindtap="remove" disabled="{{busy}}">{{imported ? '删除流水' : '删除手记'}}</button>
 </view>

@@ -82,7 +82,7 @@ function selectRows(rows, scope, keyword = '') {
     if (scope?.kind === 'review' && r.reportKind !== 'review') return false;
     return (
       !s ||
-      [r.merchant, r.description, r.manualNote, r.categoryPath, r.reportCategory, r.date, sourceName(r), r.cents / 100].some((v) =>
+      [r.overrideNote, r.merchant, r.description, r.manualNote, r.categoryPath, r.reportCategory, r.date, sourceName(r), r.cents / 100].some((v) =>
         String(v || '')
           .toLowerCase()
           .includes(s),

@@ -17,3 +17,5 @@
 
 .page button.category {width:100%;text-align:left;padding:12rpx 0;border-bottom:1rpx solid var(--line)}
 .category>view {max-width:80%;overflow-wrap:anywhere;text-align:right}
+
+.merchant{max-width:68%;overflow-wrap:anywhere;text-align:right;color:var(--muted)}.page button.remove{color:var(--danger)}.page .switcher button{white-space:nowrap;padding-left:4rpx;padding-right:4rpx}

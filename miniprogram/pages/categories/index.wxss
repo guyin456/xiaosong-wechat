@@ -1,13 +1,24 @@
-.top,.reminder{margin:0 4rpx 22rpx}
-.chooser{display:flex;padding:0;align-items:stretch}
-.left,.right{height:calc(100vh - 205rpx - env(safe-area-inset-bottom));min-height:420rpx}
-.left{width:36%;background:#f3eae3}
-.right{width:64%;padding:0 24rpx}
-.page button.group,.page button.new{width:100%;padding:24rpx 12rpx;text-align:center;min-height:90rpx;overflow-wrap:anywhere}
-.page .right button.new{text-align:left;padding-left:0}
-.page button.active{background:white;font-weight:650;color:var(--berry)}
-.page .right button.menu-row{min-height:96rpx;overflow-wrap:anywhere}
-.op{font-size:25rpx;color:var(--rust);flex-shrink:0}
-.page button.muted{color:var(--muted)}
-.page button.chosen{color:var(--rust);font-weight:650}
-.entry{margin:24rpx 0;background:var(--paper);border-radius:20rpx;padding:0 20rpx;height:96rpx}
+.catalog .section{margin-top:15rpx}
+.catalog .sheet{padding:20rpx}
+.grid,.palette{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12rpx 6rpx}
+.catalog button.tile{display:flex;flex-direction:column;align-items:center;gap:9rpx;padding:14rpx 2rpx;border-radius:24rpx;font-size:23rpx;line-height:1.32;overflow-wrap:anywhere;border:2rpx solid transparent}
+.tile image{width:74rpx;height:74rpx}
+.tile view{max-width:100%}
+.catalog button.active{background:#fcf4f0;border-color:#9c6b78;color:var(--berry);font-weight:650}
+.tile text{font-size:20rpx}
+.catalog button.muted{opacity:.55}
+.child{margin-top:20rpx}
+.child-head{padding:4rpx 10rpx 18rpx}
+.child .grid{padding-top:20rpx;border-top:1rpx solid var(--line)}
+.main-option image{width:54rpx;height:54rpx;flex:none}
+.catalog button.main-option{font-weight:650;overflow-wrap:anywhere}
+.edit-label{font-size:24rpx;color:var(--rust);font-weight:400;flex:none}
+.catalog button.new{flex:none}
+.catalog .form{padding:28rpx;margin-bottom:22rpx}
+.name-row{margin:24rpx 0;gap:24rpx}
+.entry{background:var(--paper);border-radius:20rpx;padding:0 20rpx;height:96rpx;flex:1;min-width:0}
+.preview{width:100rpx;height:100rpx}
+.palette{grid-template-columns:repeat(6,minmax(0,1fr));gap:12rpx 6rpx;padding:22rpx 0 0;border-top:1rpx solid var(--line)}
+.catalog button.sample{display:flex;align-items:center;justify-content:center;padding:9rpx;border:3rpx solid transparent;border-radius:28rpx}
+.catalog button.chosen{border-color:var(--berry)}
+.sample image{width:72rpx;height:72rpx}

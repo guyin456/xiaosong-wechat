@@ -52,6 +52,7 @@ async function updateJournal(change, expectedRevision, expectedScope) {
         (expectedRevision != null && expectedRevision !== old.revision))
       throw new Error('账本有更新，请返回后重新核对。');
     const draft = { revision: old.revision, rows: old.rows.map((row) => ({ ...row })), accepted: [...old.accepted] };
+    if (old.changes) draft.changes = { ...old.changes };
     if (old.catalog) draft.catalog = journal.mergeCatalog(old.catalog);
     const next = journal.validate(change(draft) || draft);
     let saved;
@@ -60,6 +61,8 @@ async function updateJournal(change, expectedRevision, expectedScope) {
         // During the client rollout an older cloud function still syncs the base journal.
         const { catalog, ...base } = next;
         saved = await request('saveJournal', { journal:catalogSync ? next : base });
+        if ((next.changes && !saved.changes) || (catalog?.icons && !saved.catalog?.icons))
+          throw Object.assign(new Error('云端版本暂不支持修改，请刷新后重试。'),{code:'CONFLICT'});
         if (catalog && !saved.catalog) saved = { ...saved, catalog };
       } else saved = { ...next, revision: old.revision + 1 };
     } catch (error) {
@@ -72,7 +75,7 @@ async function updateJournal(change, expectedRevision, expectedScope) {
   } finally { writingNotes = false; }
 }
 function mergeJournal(incoming) {
-  if (incoming?.rows?.length || incoming?.accepted?.length || incoming?.catalog)
+  if (incoming?.rows?.length || incoming?.accepted?.length || incoming?.catalog || incoming?.changes)
     return updateJournal((current) => journal.merge(current, incoming));
 }
 function jarChoices() {
@@ -120,6 +123,30 @@ function saveLedger(entries) {
   }
   for (const doc of Object.values(old)) wx.removeStorageSync(PREFIX + active + '-batch-' + doc);
 }
+// Append only the confirmed batch. Rewriting the full year for every small
+// checkpoint would make the cost grow quadratically.
+function appendMigration(entries) {
+  if (!entries.length) return;
+  const index = read(active + '-ledger', {});
+  const id = 'qing-' + require('./ui').id();
+  write(active + '-batch-' + id, entries);
+  try {
+    write(active + '-ledger', { ...index, [id]:id });
+    ledgerRevision++;
+  } catch (err) {
+    wx.removeStorageSync(PREFIX + active + '-batch-' + id);
+    throw err;
+  }
+}
+const migration = require('./migration').createMigration({
+  owner:() => connected && active !== 'device' && actor ? active + '/' + actor + '/' + generation : '',
+  load:key => read(active + '-' + key, null),
+  save:(key,value) => write(active + '-' + key,value),
+  remove:key => wx.removeStorageSync(PREFIX + active + '-' + key),
+  keys:() => ledger().map(row => row.key),
+  send:entries => request('importBills',{entries}),
+  append:appendMigration,
+});
 async function request(action, data = {}) {
   if (!wx.cloud) throw new Error('当前微信未提供云开发，请更新微信或使用本机账本。');
   let response;
@@ -174,12 +201,18 @@ async function connect(enroll = false, expected = '') {
     ({ active, snapshot, connected, actor, catalogSync } = previous);
     throw e;
   }
+  migration.notify();
+  migration.auto();
   return session;
 }
 function keys() { return wx.getStorageInfoSync?.().keys || []; }
 function purge(scope) {
   if (!/^wx-[0-9a-f]{32}$/.test(scope) && scope !== 'device') return;
   const prefix = PREFIX + scope + '-';
+  const pending = wx.getStorageSync(prefix + 'qing-job');
+  if (pending?.id && Number.isSafeInteger(pending.total))
+    for (let i=0;i<pending.total;i+=require('./migration').SIZE) wx.removeStorageSync(prefix + 'qing-job-' + pending.id + '-' + i);
+  wx.removeStorageSync(prefix + 'qing-job');
   const cache = Object.values(wx.getStorageSync(prefix + 'ledger') || {}).map(v => 'batch-' + v);
   for (const name of ['uid','profile','journal','ledger','jar-choices','deepseek','speech',...cache])
     wx.removeStorageSync(prefix + name);
@@ -194,6 +227,7 @@ function device() {
   connected = false;
   snapshot = read('device-profile', { profile: null, revision: 0 });
   wx.removeStorageSync(PREFIX + 'last-account');
+  migration.notify();
 }
 function clearCloud() {
   const scope = agentScope();
@@ -328,7 +362,11 @@ async function classifyNew(keys, scope, onProgress) {
   }
   return result;
 }
-async function importEntries(incoming, onProgress, migration) {
+async function importEntries(incoming, onProgress, migrationOptions) {
+  if (migration.status() && migration.status().state !== 'done') throw new Error('小青账迁移尚未完成，请完成后再导入其他账单。');
+  return importRows(incoming, onProgress, migrationOptions);
+}
+async function importRows(incoming, onProgress, migration) {
   context();
   await ensureOnline();
   const scope = active, pending = [];
@@ -380,11 +418,20 @@ async function correct(key, field, value) {
   if (!['chosenKind', 'chosenCategory'].includes(field)) throw new Error('无效的修改。');
   await ensureOnline();
   const scope = active;
-  const entries = ledger(),
-    e = entries.find((row) => row.key === key);
+  const version = generation;
+  const book = notebook();
+  if (field === 'chosenKind' && book.changes?.[key]?.date) {
+    const original = ledger().find(e => e.key === key);
+    if (!original || (value && !bills.kinds.includes(value))) throw new Error('请检查收支用途。');
+    return updateJournal(draft => {
+      draft.changes[key] = {...draft.changes[key],kind:value || original.chosenKind || original.kind};
+    },book.revision,agentScope());
+  }
+  const saved = connected ? await request('correct', { key, field, value }) : null;
+  if (scope !== active || version !== generation) throw new Error('账本已切换。');
+  const entries = ledger(), e = entries.find(row => row.key === key);
   if (!e) throw new Error('找不到这笔交易。');
-  if (connected) Object.assign(e, await request('correct', { key, field, value }));
-  if (scope !== active) throw new Error('账本已切换。');
+  if (saved) Object.assign(e,saved);
   if (value) e[field] = value;
   else delete e[field];
   saveLedger(entries);
@@ -421,7 +468,7 @@ module.exports = {
   setAI,
   composerText,
   saveComposerText,
-  importEntries, importToken,
+  importEntries, importToken, migration,
   classifyNew,
   correct,
   connect,

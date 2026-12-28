@@ -17,6 +17,12 @@
     </view>
     <view class="sheet list-sheet group">
       <button class="menu-row" bindtap="migrate" disabled="{{busy || locked}}">从小青账迁移<view class="chevron"></view></button>
+      <button wx:if="{{removed.length}}" class="menu-row" bindtap="trash">流水回收站 · {{removed.length}}<view class="chevron"></view></button>
+      <block wx:if="{{showTrash && removed.length}}">
+        <view class="hint">保留原始流水，重新导入也不会重复记账。</view>
+        <view class="row menu-row" wx:for="{{removed}}" wx:key="key"><view>{{item.label}}<view class="row-note">{{item.date}} · {{item.amount}}</view></view>
+          <button class="link" data-key="{{item.key}}" bindtap="bringBack" disabled="{{busy}}">恢复</button></view>
+      </block>
       <button class="menu-row" bindtap="backupMenu" disabled="{{busy || locked}}">{{count || hasPlan || partial || hasCatalog ? '备份与恢复' : '导入备份'}}<view class="chevron"></view></button>
     </view>
     <view class="sheet list-sheet group">

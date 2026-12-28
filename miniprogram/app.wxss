@@ -279,3 +279,5 @@ button[disabled] {
 .empty .actions {
   margin-top: 36rpx;
 }
+
+.cat-icon{width:68rpx;height:68rpx;flex:none}

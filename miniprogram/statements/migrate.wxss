@@ -20,3 +20,6 @@
 .label { min-width:0; overflow-wrap:anywhere; }
 .line .amount { max-width:40%; flex-shrink:0; }
 .pager { padding:14rpx 0; }
+
+.progress-line{height:12rpx;margin:24rpx 0;border-radius:12rpx;overflow:hidden;background:#ffffff29}
+.progress-line view{height:100%;background:#ffce98;border-radius:12rpx;transition:width .24s}

@@ -17,10 +17,10 @@ function line(row) {
   const credit = kind === 'refund' || kind === 'income';
   const manual = row.source === 'manual';
   const category = row.categoryPath || row.reportCategory;
-  const label = row.manualNote || (manual ? row.note : row.merchant || row.description) ||
+  const label = row.overrideNote || row.manualNote || (manual ? row.note : row.merchant || row.description) ||
     (category !== '待分类' && category) || labels[kind];
   return {
-    key:row.key, date:row.date, label,
+    key:row.key, date:row.date, label, icon:row.icon || require('./icons').picture(category,kind),
     source:sourceName(row) + (row.manualId && row.source !== 'manual' ? ' · 已配对' : ''),
     kind:labels[kind], category, credit,
     amount:(credit ? '+' : kind === 'expense' ? '−' : '') + cash(row.cents),

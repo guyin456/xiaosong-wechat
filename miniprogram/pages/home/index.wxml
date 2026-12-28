@@ -13,6 +13,10 @@
     <text class="section-title">{{monthName}}账本</text>
     <button class="link settings" data-to="account" bindtap="navigate">账本设置 <view class="chevron"></view></button>
   </view>
+  <view class="row migration-tip" wx:if="{{job}}">
+    <button class="link" data-to="migrate" bindtap="navigate">{{job.title}} · {{job.done}} / {{job.total}} 笔 <view class="chevron"></view></button>
+    <button wx:if="{{job.state === 'done'}}" class="link" bindtap="dismiss">收起</button>
+  </view>
   <view class="cover">
     <view class="landscape">
       <image class="mural" src="/assets/autumn.jpg" mode="aspectFill" aria-hidden="true"/>
@@ -43,8 +47,8 @@
     <button wx:if="{{hasBills}}" class="link" bindtap="navigate" data-to="bills">全部账单 <view class="chevron"></view></button>
   </view>
   <view wx:if="{{recent.length}}" class="sheet list-sheet">
-    <button class="menu-row" wx:for="{{recent}}" wx:key="key" bindtap="navigate" data-to="day" data-id="{{item.editId}}" data-day="{{item.date}}">
-      <view class="info"><view class="label">{{item.label}}</view><view class="row-note">{{item.note}}</view></view>
+    <button class="menu-row" wx:for="{{recent}}" wx:key="key" bindtap="navigate" data-to="day" data-id="{{item.editId}}" data-bill="{{item.key}}" data-day="{{item.date}}">
+      <image class="cat-icon" src="{{item.icon}}" aria-hidden="true"/><view class="info"><view class="label">{{item.label}}</view><view class="row-note">{{item.note}}</view></view>
       <text class="amount {{item.credit ? 'credit' : ''}}">{{item.amount}}</text>
     </button>
   </view>

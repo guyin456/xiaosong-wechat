@@ -79,10 +79,10 @@
       <input wx:if="{{placeholder}}" class="entry" data-field="itemName" value="{{itemName}}" maxlength="32" placeholder="{{placeholder}}" bindinput="type" aria-label="名称" />
       <input class="entry" data-field="draft" type="digit" value="{{draft}}" maxlength="13" placeholder="金额（元）" bindinput="type" confirm-type="done" aria-label="金额"/>
       <view class="hint">{{fromBill ? (remote ? '仅共享名称、月份、金额、付款人和关联标识，私人备注保留在个人账本。' : '私人备注保留在个人账本。') : hint}}</view>
-      <picker wx:if="{{kind === 'expense' && openFixed.length}}" range="{{openFixed}}" range-key="name" bindchange="linkFixed">
+      <picker wx:if="{{!editing && kind === 'expense' && openFixed.length}}" range="{{openFixed}}" range-key="name" bindchange="linkFixed">
         <view class="month-button match-fixed">记为固定开销的实付 <view class="chevron"></view></view>
       </picker>
-      <view wx:if="{{kind === 'fixed' || (!paired && (kind === 'income' || kind === 'deposit'))}}" class="switcher">
+      <view wx:if="{{!editing && (kind === 'fixed' || (!paired && (kind === 'income' || kind === 'deposit')))}}" class="switcher">
         <button wx:if="{{kind === 'fixed'}}" class="{{owner === 'joint' ? 'selected' : ''}}" data-key="owner" data-side="joint" bindtap="select">共同</button>
         <button class="{{owner === self ? 'selected' : ''}}" data-key="owner" data-side="{{self}}" bindtap="select">我</button>
         <button wx:if="{{!paired}}" class="{{owner === partner ? 'selected' : ''}}" data-key="owner" data-side="{{partner}}" bindtap="select">另一半</button>

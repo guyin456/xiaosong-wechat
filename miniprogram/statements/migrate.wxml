@@ -1,5 +1,31 @@
 <view class="page migration">
-  <view wx:if="{{!ready}}">
+  <block wx:if="{{job}}">
+    <view class="hero intro">
+      <view class="row"><text class="hero-caption">{{job.title}}</text><text>{{job.percent}}%</text></view>
+      <view class="screen-heading">{{job.done}} / {{job.total}} 笔</view>
+      <view class="progress-line"><view style="width:{{job.percent}}%"></view></view>
+      <view class="hero-caption">{{job.range}}{{job.eta ? ' · 剩余' + job.eta : ''}}</view>
+    </view>
+    <view class="sheet steps" wx:if="{{job.state === 'done'}}">
+      <view class="row-note">已同步 {{job.total}} 笔 · 预览时跳过 {{job.skipped}} 行</view>
+      <button class="primary wide" bindtap="view">查看 {{job.month}} 流水</button>
+      <button class="secondary wide" wx:if="{{saved && month}}" bindtap="rest">继续迁移其他月份</button>
+      <button class="link wide" bindtap="choose">换一份文件</button>
+    </view>
+    <view wx:else class="sheet steps">
+      <view class="row-note">{{job.error || (job.state === 'paused' ? '进度已保存在本机。' : '可返回记账。微信暂停运行后，重新打开会自动续传。')}}</view>
+      <block wx:if="{{job.state === 'running'}}">
+        <button class="primary wide" bindtap="leave">后台迁移</button>
+        <button class="link wide" bindtap="pause">暂停</button>
+      </block>
+      <view wx:elif="{{job.settling}}" class="hint">正在保存这一批…</view>
+      <block wx:else>
+        <button class="primary wide" bindtap="resume">继续迁移</button>
+        <button class="link wide" bindtap="stop">结束迁移</button>
+      </block>
+    </view>
+  </block>
+  <view wx:elif="{{!ready}}">
     <view class="sheet steps">
       <view class="section-title">导入小青账明细</view>
       <view class="row-note">从小青账导出 Excel 或 CSV，发到微信文件传输助手。单份不超过 12 MB。</view>

@@ -6,9 +6,17 @@ const { dashboard } = require('../../lib/ledger-view');
 Page({
   data: { locked:true, lockError:'', busy:false, recent:[] },
   onShow() {
+    this.offJob?.();
+    this.offJob = store.migration.watch(job => {
+      this.setData({job});
+      if (job?.state === 'done' || job?.state === 'paused') this.render();
+    });
     this.render();
     if (this.data.locked) return this.reconnect();
   },
+  onHide() { this.offJob?.(); },
+  onUnload() { this.offJob?.(); },
+  dismiss() { if (store.migration.status()?.state === 'done') store.migration.discard(); },
   render() {
     const state = store.status();
     if (state.cloud && !state.connected) {
@@ -42,12 +50,13 @@ Page({
     this.render();
   },
   navigate(e) {
-    const { to, day, id } = e.currentTarget.dataset;
+    const { to, day, id, bill } = e.currentTarget.dataset;
     const path = { entry:'/pages/entry/index', account:'/pages/account/index', family:'/pages/family/index',
       assistant:'/pages/assistant/index', migrate:'/statements/migrate', bills:'/statements/index',
       check:'/statements/index?check=1&month=' + this.data.pendingMonth }[to];
     if (this.data.locked && to !== 'account') return;
     if (to === 'day' && id) return wx.navigateTo({ url:'/pages/entry/index?id=' + encodeURIComponent(id) });
+    if (to === 'day' && bill) return wx.navigateTo({url:'/pages/entry/index?bill=' + encodeURIComponent(bill)});
     if (to === 'day' && CashPlan.validDay(day))
       return wx.navigateTo({ url:'/statements/index?kind=day&key=' + day + '&month=' + day.slice(0,7) });
     if (path) wx.navigateTo({ url:path });

@@ -223,7 +223,7 @@ function preview(lines, existing, separate = new Set()) {
   const incoming = new Set(lines.map(row => row.entry?.key));
   const groups = new Map();
   for (const row of existing) {
-    if (isQing(row) && incoming.has(row.key)) continue;
+    if (row.deleted || (isQing(row) && incoming.has(row.key))) continue;
     const key = signature(row);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(row);

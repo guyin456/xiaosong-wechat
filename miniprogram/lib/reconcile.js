@@ -43,7 +43,7 @@ function manualEntry(row, pending) {
 
 // First collapse card/wallet copies. Then allocate each original transaction to at most one note.
 function reconcile(entries, journal) {
-  const rows = bills.joined(entries);
+  const rows = bills.joined(require('./journal').applyChanges(entries, journal));
   history.checkHistory(rows);
   const imported = rows.filter((e) => Object.prototype.hasOwnProperty.call(kinds, e.reportKind));
   const accepted = new Set(journal.accepted);
