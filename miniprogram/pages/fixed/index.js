@@ -57,15 +57,17 @@ Page({
       if (this.scope !== store.agentScope() || this.revision !== state.revision) throw new Error('账本已更新，请返回后重试。');
       const { name,amount,index,anchor,key } = this.data;
       const next = fixed.change(state,key,removing ? null : {name,amount,interval:this.periods[index],anchor},ui.id());
-      const increase = fixed.budgetIncrease(next.profile);
+      const s = next.profile?.settings || next.starter?.facts;
+      const increase = next.profile ? fixed.budgetIncrease(next.profile) :
+        s?.spend == null ? 0 : Math.max(0,fixed.list(next).reduce((n,r)=>n+r.monthly,0)/100-s.spend);
       if (increase) {
-        const s = next.profile.settings, updated = Math.round((s.spend+increase)*100)/100;
+        const updated = Math.round((s.spend+increase)*100)/100;
         if (!await ui.confirm('明细超出生活费预算','将每月生活费从 ' + cash(s.spend*100) + ' 调整至 ' +
           cash(updated*100) + '，再保存这项开销？','调整并保存')) return;
         s.spend = updated;
       }
       const agent = fixed.refreshAgent(store.agentState(), state, next);
-      if (increase) agent.draft.facts.spend = next.profile.settings.spend;
+      if (increase) agent.draft.facts.spend = s.spend;
       await store.saveAgent(next.profile,agent,this.revision,this.scope,undefined,store.chatVersion(),next.starter);
       this.render();
       ui.toast(removing ? '已移除' : '已保存');

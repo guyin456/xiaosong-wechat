@@ -1,10 +1,10 @@
 <view class="page">
   <view class="row top">
-    <picker mode="date" fields="month" value="{{month}}" disabled="{{!ready || busy || !!kind}}" bindchange="month">
+    <picker mode="date" fields="month" value="{{month + '-01'}}" disabled="{{!ready || busy || !!kind}}" bindchange="month">
       <view class="month-button">{{month}} <view class="chevron"></view></view>
     </picker>
     <button wx:if="{{archive}}" class="link" bindtap="refresh">返回当前账本</button>
-    <button wx:elif="{{ready && !kind}}" class="link" bindtap="toggle">{{manage ? '收起' : paired ? '管理' : remote ? '邀请另一半' : enabled ? '开启共享' : '管理'}} <view class="chevron"></view></button>
+    <button wx:elif="{{ready && !kind}}" class="link" bindtap="toggle">{{manage ? '收起' : paired || showJoinCard ? '管理' : remote ? '邀请另一半' : enabled ? '开启共享' : '管理'}} <view class="chevron"></view></button>
   </view>
   <view wx:if="{{error}}" class="warn">{{error}}
     <view class="row" wx:if="{{!ready}}">
@@ -18,7 +18,7 @@
     <view wx:if="{{archive}}" class="notice">历史家庭账本 · 只读
       <view class="row"><button class="link" bindtap="backup" disabled="{{busy}}">导出备份</button><button class="link" bindtap="forget" disabled="{{busy}}">删除我的归档</button></view>
     </view>
-    <view wx:elif="{{manage || pending || challenge}}" class="sheet sharing">
+    <view wx:elif="{{!kind && (manage || pending || challenge || showJoinCard)}}" class="sheet sharing">
       <view class="section-title">{{paired ? '两个人的账本' : remote ? '邀请另一半' : '一起记，一起存'}}</view>
       <view class="row-note">{{remote ? '双方可见家庭记录。个人备注和聊天仅自己可见。' : '本机记录仅保存在此设备。创建后可邀请另一半。'}}</view>
       <button wx:if="{{remote && personalCloud}}" class="menu-row" bindtap="preference" disabled="{{busy}}" role="switch" aria-checked="{{autoSync}}">
@@ -50,14 +50,14 @@
         <input class="entry" placeholder="输入对方的 16 位邀请码" maxlength="24" bindinput="enterCode" value="{{code}}"/>
         <button class="primary wide" bindtap="join" disabled="{{busy}}">申请加入</button>
       </view>
-      <view class="row">
+      <view wx:if="{{manage}}" class="row">
         <button class="link" bindtap="backup" disabled="{{busy}}">导出家庭备份</button>
         <button wx:if="{{!remote}}" class="link" bindtap="restoreFamily" disabled="{{busy}}">恢复至本机</button>
       </view>
-      <view wx:if="{{enabled}}" class="row">
+      <view wx:if="{{enabled && (manage || challenge || pending)}}" class="row">
         <button class="link" bindtap="refresh" disabled="{{busy}}">刷新</button>
-        <button class="link" bindtap="archive" disabled="{{busy}}">上次归档</button>
-        <button wx:if="{{remote}}" class="link" bindtap="leave" disabled="{{busy}}">停止共享</button>
+        <button wx:if="{{manage}}" class="link" bindtap="archive" disabled="{{busy}}">上次归档</button>
+        <button wx:if="{{remote && manage}}" class="link" bindtap="leave" disabled="{{busy}}">停止共享</button>
       </view>
     </view>
     <block wx:if="{{!kind}}">
@@ -75,15 +75,19 @@
         <view wx:for="{{members}}" wx:key="side">{{item.name}}本月存入 <text class="amount">{{item.saved}}</text></view>
       </view>
     </view>
-    <view wx:if="{{!archive}}" class="actions quick">
-      <button class="primary" data-kind="expense" bindtap="start" disabled="{{busy}}">记共同开销</button>
+    <view wx:if="{{!archive}}" class="actions quick {{canShare ? 'three' : ''}}">
+      <button wx:if="{{canShare}}" class="primary" bindtap="sharedEntry" disabled="{{busy}}">两本一起记</button>
+      <button class="{{canShare ? 'secondary' : 'primary'}}" data-kind="expense" bindtap="start" disabled="{{busy}}">{{canShare ? '仅记家庭' : '记共同开销'}}</button>
       <button class="secondary" data-kind="deposit" bindtap="start" disabled="{{busy}}">存一笔</button>
     </view>
     </block>
     <view class="sheet editor" id="entry" wx:if="{{kind}}">
       <view class="row"><view class="section-title">{{title}}</view><text class="hint">{{remote ? '双方可见' : '保存在本机'}}</text></view>
+      <input class="entry family-amount" data-field="draft" type="digit" value="{{draft}}" maxlength="13" placeholder="金额（元）" bindinput="type" confirm-type="done" focus="{{!fromBill && !editing && kind !== 'goal' && kind !== 'fixed'}}" aria-label="金额"/>
+      <view wx:if="{{kind === 'expense' && !fromBill && !editing}}" class="actions presets">
+        <button wx:for="{{shortcuts}}" wx:key="*this" data-name="{{item}}" class="{{itemName === item ? 'active' : ''}}" bindtap="chooseName">{{item}}</button>
+      </view>
       <input wx:if="{{placeholder}}" class="entry" data-field="itemName" value="{{itemName}}" maxlength="32" placeholder="{{placeholder}}" bindinput="type" aria-label="名称" />
-      <input class="entry" data-field="draft" type="digit" value="{{draft}}" maxlength="13" placeholder="金额（元）" bindinput="type" confirm-type="done" aria-label="金额"/>
       <view class="hint">{{fromBill ? (remote ? '仅共享名称、月份、金额、付款人和关联标识，私人备注保留在个人账本。' : '私人备注保留在个人账本。') : hint}}</view>
       <picker wx:if="{{!editing && kind === 'expense' && openFixed.length}}" range="{{openFixed}}" range-key="name" bindchange="linkFixed">
         <view class="month-button match-fixed">记为固定开销的实付 <view class="chevron"></view></view>
@@ -108,6 +112,9 @@
         </view>
       </view>
       <view class="row actual"><text>净付 {{paid}}</text><text>待付预留 {{held}}</text></view>
+      <view wx:if="{{rowCount}}" class="row hint">
+        <text wx:for="{{members}}" wx:key="side">{{item.name}}净付 {{item.paid}}</text>
+      </view>
       <view wx:if="{{members[0].received || members[1].received}}" class="row-note">实际到账　我 {{members[0].received || '¥0'}} · 另一半 {{members[1].received || '¥0'}}</view>
       <view wx:if="{{forecast}}" class="row-note">预计结余 {{forecast}}</view>
     </view>
@@ -129,9 +136,6 @@
       <button class="link" bindtap="flip" data-step="-50" disabled="{{!hasPrev}}">上一页</button>
       <text class="hint">第 {{first}} 笔起 · 共 {{tab === 'expenses' ? rowCount : recordCount}} 笔</text>
       <button class="link" bindtap="flip" data-step="50" disabled="{{tab === 'expenses' ? !hasExpenses : !hasRecords}}">下一页</button>
-    </view>
-    <view wx:if="{{tab === 'expenses' && rows.length}}" class="row-note row">
-      <text wx:for="{{members}}" wx:key="side">{{item.name}}已支付 {{item.paid}}</text>
     </view>
     <view class="hint foot" wx:if="{{!archive && !remote}}">只保存在本机</view>
     </block>

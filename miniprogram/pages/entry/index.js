@@ -44,9 +44,10 @@ Page({
     this.id = this.old?.id || 'm' + ui.id();
     this.family = store.familyLink();
     this.linked = !!this.family?.linked.includes(this.id);
+    this.override = !!this.family && !this.old && options.share === '1';
     const fields = { today, date, channel, cloud: store.status().cloud,
       canSync:!!this.family && (!this.old || this.linked), linked:this.linked,
-      sharing:this.linked || (!this.old && !!this.family?.enabled) };
+      sharing:this.linked || this.override || (!this.old && !!this.family?.enabled) };
     if (this.old) {
       const { note, cents, kind, channel, category, date } = this.old;
       Object.assign(fields, { editing: true, note, amount: String(cents / 100), kind, channel, category, date });
@@ -55,7 +56,8 @@ Page({
       wx.setNavigationBarTitle({ title: '修改记录' });
     }
     if (!this.old && options.fixed === '1') {
-      this.getOpenerEventChannel?.()?.on?.('charge', ({name,amount}) => {
+      this.getOpenerEventChannel?.()?.on?.('charge', ({name,amount,jar}) => {
+        this.jar=jar;
         const category = categories.fixedPath(name);
         this.setData({ note:name, amount, category, icon:art.picture(category,'expense',ledger.catalog) });
       });
@@ -176,6 +178,10 @@ Page({
       return;
     }
     try { wx.setStorageSync(preference(this.scope), channel); } catch {}
+    if (this.jar && kind !== 'income' && store.agentScope() === this.scope) {
+      try { store.chooseJar('manual:'+row.id,this.jar); }
+      catch { ui.toast('流水已保存，请在明细中重新选钱罐。'); }
+    }
     const event = this.getOpenerEventChannel?.();
     event?.emit?.('saved', date.slice(0,7));
     if (!this.family && sharing && kind === 'expense') {

@@ -93,6 +93,12 @@ test('2,501 records, page boundary deduplication, sparse deletion, delta read an
   let book = await disk.receive(send(a),'familyCreate',{initial});
   assert.equal(book.items.length,2501);
   assert.equal(book.blocks.length,14);
+  const calls=[];
+  const fetch=(action,args)=>{calls.push(action);return send(a)(action,args);};
+  const same=await disk.receive(fetch,'familyGet',{},book);
+  assert.equal(same.items,book.items);
+  assert.deepEqual(calls,['familyGet']);
+  assert.equal(await disk.receive(send(stranger),'familyGet',{},book),null);
   assert.equal(book.items.at(-1).cents,2600);
   assert.ok([...docs].filter(([k])=>/^h[fpmax]-/.test(k)).every(([,v])=>v.vault===1));
   assert.ok(!JSON.stringify([...docs]).includes('周末采购'));
@@ -109,7 +115,9 @@ test('2,501 records, page boundary deduplication, sparse deletion, delta read an
   await change({type:'remove',month:'2026-12',id:'entry_0'});
   assert.equal(book.items.length,2501);
   await change(entry(0));
-  const reread = await disk.receive(send(a),'familyGet');
+  const reread = await disk.receive(fetch,'familyGet',{},same);
+  assert.notEqual(reread.items,same.items);
+  assert.equal(calls.filter(s=>s==='familyPage').length,13);
   assert.deepEqual(reread.items,book.items);
   assert.equal(family.report(reread,'2026-12').total, initial.items.reduce((s,e)=>s+e.cents,0)+2602);
   await change({ ...entry(2900), source:'',kind:'fixed',name:'房租' });

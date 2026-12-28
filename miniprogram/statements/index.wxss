@@ -186,3 +186,17 @@
 .period-cell .amount {font-size:26rpx;letter-spacing:-0.7rpx;overflow-wrap:anywhere}
 .period-cell .credit {color:#26715e}
 .period-cell .cat-track {height:7rpx;background:#efe5de}
+
+.chart-sheet .cadence {width:212rpx;margin:0}
+.chart-body {display:flex;align-items:center;gap:36rpx;margin:24rpx 0 12rpx}
+.pie {width:278rpx;height:278rpx;flex:none}
+.chart-key {flex:1;min-width:0}
+.chart-total {font-size:33rpx;letter-spacing:-1rpx;margin-bottom:6rpx;overflow-wrap:anywhere}
+.page .key-row {display:flex;width:100%;align-items:center;text-align:left;min-height:54rpx;font-size:25rpx}
+.swatch {display:inline-block;flex:none;width:16rpx;height:16rpx;border-radius:50%;margin-right:12rpx}
+.key-name {min-width:0;flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;padding-right:8rpx}
+.rank-title {min-width:0;flex:1;text-align:left}
+.category-line + .category-line {border-top:1rpx solid var(--line)}
+.chart-empty {padding:26rpx 0 10rpx}
+.page .ask-report {border-top:1rpx solid var(--line);padding:20rpx 0 0;margin-top:20rpx;justify-content:center;min-height:65rpx}
+.ask-report image {width:42rpx;height:42rpx;border-radius:50%}

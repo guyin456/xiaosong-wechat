@@ -45,10 +45,18 @@ function checkedLedger() {
   checked = result;
   return result;
 }
-let writingNotes = false, currentFamily = null;
+let writingNotes = false, currentFamily = null, familySnapshot = null;
+function cachedFamily() { return connected && currentFamily?.id === familySnapshot?.id ? familySnapshot : null; }
+function cacheFamily(book,owner) {
+  if (connected && owner === active && !book.archived && book.blocks && book.id === currentFamily?.id)
+    familySnapshot = book;
+}
 function familyLink() { return connected ? currentFamily : null; }
 function rememberFamily(link, owner) {
-  if (connected && owner === active) currentFamily = link || null;
+  if (connected && owner === active) {
+    currentFamily = link || null;
+    if (!link || link.id !== familySnapshot?.id) familySnapshot = null;
+  }
 }
 async function updateJournal(change, expectedRevision, expectedScope, family) {
   if (writingNotes) throw new Error('正在保存，请稍候。');
@@ -325,6 +333,7 @@ async function connect(enroll = false, expected = '') {
     if (JSON.stringify(cached) !== JSON.stringify(snapshot)) write(scope + '-profile',snapshot);
     if (read(scope + '-uid','') !== actor) write(scope + '-uid',actor);
     if (read('last-account','') !== scope) write('last-account',scope);
+    familySnapshot = null;
     currentFamily = info?.family || null;
     chatVersion++;
   } catch (e) {
@@ -352,7 +361,7 @@ function purge(scope) {
   wx.removeStorageSync('squirrel-channel-' + scope);
 }
 function device() {
-  currentFamily = null;
+  currentFamily = familySnapshot = null;
   background = reconnecting = checked = openedRows = null;
   syncMessage = '';
   generation++;
@@ -597,7 +606,7 @@ module.exports = {
   notebook,
   checkedLedger,
   catalogLocalOnly: () => connected && !catalogSync,
-  updateJournal, familyLink, rememberFamily,
+  updateJournal, familyLink, rememberFamily, cachedFamily, cacheFamily,
   mergeJournal,
   jarChoices,
   chooseJar,

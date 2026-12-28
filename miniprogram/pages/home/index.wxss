@@ -15,11 +15,15 @@
 .page .actions .primary {flex:1.28}
 .page .actions .secondary {background:#f9eee5}
 .plus {font-size:39rpx;line-height:1;font-weight:400;margin-right:10rpx}
-.destinations {background:#f4eae0;border-radius:26rpx;margin:20rpx 0 0;gap:0}
-.page .destination {display:flex;justify-content:center;align-items:center;gap:14rpx;color:var(--berry);font-weight:560;font-size:28rpx;flex:1;height:100rpx}
-.divider {background:#dfcec2;width:2rpx;height:34rpx}
+.destinations {margin:16rpx 0 0;gap:0;background:#fff;border-radius:28rpx;padding:8rpx 0}
+.page .destination {display:flex;justify-content:center;flex-direction:column;align-items:center;gap:15rpx;color:var(--berry);font-weight:560;font-size:25rpx;flex:1;height:133rpx}
+.nav-pie {width:47rpx;height:47rpx;border-radius:50%;background:conic-gradient(#dc8654 0 24%,#fff 24% 27%,#743451 27% 72%,#fff 72% 75%,#36837e 75% 97%,#fff 97%);position:relative}
+.nav-pie::before {content:'';position:absolute;inset:12rpx;background:#fff;border-radius:50%}
+.nav-jar {position:relative;width:39rpx;height:39rpx;margin-top:9rpx;border:4rpx solid #804128;border-radius:9rpx 9rpx 13rpx 13rpx;background:linear-gradient(#fff7e7 36%,#efb463 36%)}
+.nav-jar::before {content:'';position:absolute;left:-2rpx;top:-13rpx;width:35rpx;height:7rpx;border-radius:7rpx;background:#804128}
+.nav-jar::after {content:'';position:absolute;left:5rpx;top:6rpx;width:5rpx;height:17rpx;border-radius:4rpx;background:#fff9}
 .avatar {width:52rpx;height:52rpx;border-radius:50%}
-.rings {display:flex;transform:rotate(-20deg)}
+.rings {display:flex;align-items:center;height:48rpx;transform:rotate(-20deg)}
 .rings view {border:4rpx solid var(--rust);border-radius:50%;width:32rpx;height:32rpx}
 .rings view+view {margin-left:-13rpx;border-color:var(--berry)}
 .info {min-width:0;flex:1}

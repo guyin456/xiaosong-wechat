@@ -4,7 +4,7 @@
   </view>
   <view class="sheet slip">
     <view class="row">
-      <text class="caption">{{cloud ? '微信私有账本' : '本机账本'}}</text>
+      <text class="caption">{{canSync && sharing ? '个人与家庭账本' : cloud ? '微信私有账本' : '本机账本'}}</text>
       <picker mode="date" value="{{date}}" end="{{today}}" data-key="date" bindchange="input">
         <view class="date">{{date === today ? '今天' : date}} <view class="chevron"></view></view>
       </picker>

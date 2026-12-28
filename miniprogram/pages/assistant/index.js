@@ -2,7 +2,7 @@ const store = require('../../lib/store'),
   agent = require('../../lib/agent-client'),
   dialog = require('../../lib/dialog-plan'),
   ui = require('../../lib/ui');
-const { CashBills: bills } = require('../../lib/engine');
+const { CashBills: bills, CashPlan } = require('../../lib/engine');
 const { assessment, money } = require('../../lib/plan');
 const personal = require('../../lib/personal');
 const budgetView = require('../../lib/personal-view');
@@ -17,11 +17,21 @@ const voiceLabels = {
   converting: ['正在转文字…', ''],
   pending: ['', ''],
 };
-function ledgerSummary(compare = false) {
-  const checked = store.checkedLedger();
-  const entries = checked.rows,
-    month = entries.reduce((m, r) => (r.date.slice(0, 7) > m ? r.date.slice(0, 7) : m), '');
-  if (!month) return null;
+function reviewPrompt(month) { return '请复盘'+month+'的账单，和前一个月相比，哪些支出最值得调整？'; }
+function billMonth(text,selected) {
+  const today = CashPlan.today();
+  const date = /(?:^|[^0-9])(20\d\d)[-年](1[0-2]|0?[1-9])(?:月|\b)/.exec(text);
+  if (date) return date[1]+'-'+date[2].padStart(2,'0');
+  const month = /(?:^|[^\d])(1[0-2]|0?[1-9])月/.exec(text);
+  if (month) return selected.slice(0,4)+'-'+month[1].padStart(2,'0');
+  if (/上个月|上月/.test(text) && !/本月|这个月|这月|当月/.test(text))
+    return new Date(Date.UTC(+today.slice(0,4),+today.slice(5,7)-2,1)).toISOString().slice(0,7);
+  if (/本月|这个月|当月|这月/.test(text)) return today.slice(0,7);
+  return selected;
+}
+function ledgerSummary(compare,month) {
+  const entries = store.checkedLedger().rows;
+  if (!entries.some(row=>row.date.startsWith(month))) return null;
   const report = bills.summarize(entries.filter((r) => r.date.startsWith(month)));
   const totals = (summary) => ({
     net: money((summary.spend - summary.refund) / 100),
@@ -70,7 +80,11 @@ Page({
     keyboardHeight: 0,
     landmark: '',
   },
-  onLoad() {
+  onLoad(options={}) {
+    const month = CashPlan.validDay(options.month+'-01') ? options.month : CashPlan.today().slice(0,7);
+    this.entryMonth = month;
+    this.setData({month, today:CashPlan.today(), reviewPrompt:reviewPrompt(month)});
+    this.from = options.from || '';
     this.visible = true;
     this.alive = true;
     this.hold = sharedHold();
@@ -79,6 +93,19 @@ Page({
       ready: (path) => this.clipReady(path),
     };
     this.restore();
+    if (!this.data.locked && this.from === 'stats') this.openComposer(this.data.reviewPrompt);
+    this.getOpenerEventChannel?.()?.on?.('compose',text=>this.openComposer(text));
+  },
+  chooseMonth(e) {
+    const month=e.detail.value;
+    if (this.sending || !CashPlan.validDay(month+'-01') || month > this.data.today.slice(0,7)) return;
+    const update = this.data.text === this.data.reviewPrompt;
+    this.setData({month, monthTitle:month.replace('-',' 年 ')+' 月',reviewPrompt:reviewPrompt(month)});
+    if (update) {
+      this.setData({text:this.data.reviewPrompt,inputValue:this.data.reviewPrompt});
+      this.draftDirty = true;
+      this.flushDraft();
+    }
   },
   onShow() {
     this.visible = true;
@@ -108,7 +135,7 @@ Page({
     this.visible = false;
     this.hold.cancel(this.voiceOwner);
     this.flushDraft();
-    this.setData({ inputValue: this.data.text, keyboardHeight: 0, focus: false, dictationHint: false });
+    this.setData({ inputValue: this.sending ? '' : this.data.text, keyboardHeight: 0, focus: false, dictationHint: false });
   },
   onUnload() {
     this.alive = false;
@@ -138,6 +165,7 @@ Page({
     const summary = dialog.summary(state.profile);
     this.setData({
       messages: s.messages,
+      monthTitle: this.data.month.replace('-',' 年 ') + ' 月',
       missing: s.missing || [],
       summary,
       voiceAvailable: agent.voiceAvailable(),
@@ -273,6 +301,7 @@ Page({
   openComposer(suggestion) {
     if (this.sending) return;
     const value = this.data.text || suggestion || '';
+    if (wx.showToast && suggestion && this.data.text && suggestion !== this.data.text) ui.toast('已保留未发送的草稿');
     this.setData({ text: value, inputValue: value, hasText: !!value.trim(), focus: true, error: '' });
     this.draftDirty = true;
     this.flushDraft();
@@ -280,13 +309,20 @@ Page({
   },
   navigate(e) {
     const target = e.currentTarget.dataset.to;
+    if (target === 'stats') {
+      const month = e.currentTarget.dataset.month || this.data.month;
+      if (this.from === 'stats' && month === this.entryMonth) return wx.navigateBack();
+      return wx.navigateTo({url:'/statements/index?stats=1&from=assistant&month='+month});
+    }
     if (target === 'summary') {
-      wx.navigateTo({ url:'/pages/overview/index', events:{ compose:text => this.openComposer(text) } });
+      if (this.from === 'jars' && this.data.month === this.entryMonth) return wx.navigateBack();
+      wx.navigateTo({ url:'/pages/overview/index?from=assistant&month='+this.data.month, events:{ compose:text => this.openComposer(text) } });
       return;
     }
     if (target === 'assistant') wx.navigateTo({ url:'/pages/account/index?assistant=1' });
     if (target === 'account') wx.navigateTo({ url:'/pages/account/index' });
   },
+  confirmSend(e) { return this.submit(e.detail.value); },
   send(e) {
     const nativeText = e?.detail?.value?.message;
     return this.submit(typeof nativeText === 'string' ? nativeText : this.data.text);
@@ -300,8 +336,8 @@ Page({
     try {
       this.setData({
         text,
-        inputValue: text,
-        hasText: true,
+        inputValue: '',
+        hasText: false,
         busy: true,
         dictationHint: false,
         voiceNote: '',
@@ -335,22 +371,47 @@ Page({
       }
       const epoch = prefs.memory ? prefs.epoch : '';
       const preview = (prefs.planning || !prefs.chat) && personal.planningQuestion(text) && personal.readOnly(text);
-      let reply = await agent.turn({
+      const asksBills = /账单|实际花费|消费|多花|少花|花了|月报|复盘/.test(text) ||
+        (!personal.planningQuestion(text) && /花费|开销|支出/.test(text));
+      const period = billMonth(text,this.data.month);
+      if (asksBills && (state.syncing || state.syncMessage)) {
+        this.setData({stage:'正在核对最新流水…'});
+        await store.waitForBills();
+        const now = store.aiPreferences();
+        if (prefs.chat !== now.chat || prefs.planning !== now.planning || prefs.epoch !== now.epoch)
+          throw new Error('助手授权有变，请重新发送。');
+        if (!this.alive || version !== store.chatVersion() || scope !== store.agentScope())
+          throw new Error('账本已切换，请重新发送。');
+      }
+      const billData = asksBills ? ledgerSummary(prefs.chat, period) : null;
+      const reviewOnly = asksBills && personal.readOnly(text);
+      if (reviewOnly && billData) {
+        const earlier = billData.previous;
+        this.setData({billPreview:{month:period,net:billData.net,previous:earlier?.net || ''},
+          stage:prefs.chat ? '正在分析分类变化…' : '正在整理消费明细…'},()=>this.bottom());
+      }
+      let reply = reviewOnly && !billData && !personal.planningQuestion(text)
+        ? {intent:'ask',changes:[],reply:period+' 还没有账单。可以先记一笔，或在首页导入对账。'}
+        : await agent.turn({
         history: epoch ? current.messages : [],
         message: text,
         draft: current.draft,
         summary: dialog.summary(state.profile),
         scenario,
-        bills: /账单|实际花费|消费|多花|少花|花了|月报|复盘/.test(text) ||
-          (!personal.planningQuestion(text) && /花费|开销|支出/.test(text)) ? ledgerSummary(prefs.chat) : null,
+        bills: billData,
       });
       if (version !== store.chatVersion() || scope !== store.agentScope()) throw new Error('账本或会话已变更，请重新发送。');
       const activePrefs = store.aiPreferences();
       if (prefs.planning !== activePrefs.planning || prefs.chat !== activePrefs.chat || prefs.epoch !== activePrefs.epoch)
         throw new Error('助手授权有变，请重新发送。');
-      if ((prefs.planning || preview) && personal.readOnly(text)) {
+      if (reviewOnly || ((prefs.planning || preview) && personal.readOnly(text))) {
         reply = { ...reply, intent: 'ask', changes: [] };
-        if (preview && !reply.model) reply.reply = budgetView.localReply(budgetView.describe(state, text));
+        if (preview && !reply.model && !billData) reply.reply = budgetView.localReply(budgetView.describe(state, text));
+        if (reviewOnly && billData && !reply.model) {
+          const top = billData.categories.filter(([,v])=>v>0).slice(0,3);
+          reply.reply = period+' 净支出 '+billData.net+'。'+(top.length ? '\n'+top.map(([label,n])=>label+' '+money(n)).join(' · ') : '') +
+            (billData.previous ? '\n前一个月净支出 '+billData.previous.net+'。' : '');
+        }
       }
       const parsed = dialog.applyTurn(current.draft, reply, { newId: ui.id });
       let profile = state.profile, starter = state.starter,
@@ -399,7 +460,7 @@ Page({
             role: 'assistant', epoch,
             text: reply.reply,
             source: reply.model === 'deepseek-flash' ? 'DeepSeek Flash' : reply.fallback ? '基础规划 · ' + reply.fallback : '',
-            lines: notes, card,
+            lines: notes, card, ...(billData && {billMonth:billData.month}),
             caption,
             missing: caption && missing.length ? missing.filter(label => !(starter && label === '当前存款')) : [],
           },
@@ -420,7 +481,8 @@ Page({
     } finally {
       this.sending = false;
       if (this.alive) {
-        this.setData({ busy: false, stage: '' });
+        const draft = this.data.text;
+        this.setData({ busy:false, stage:'', billPreview:null, inputValue:draft, hasText:!!draft.trim() });
         this.bottom();
       }
     }

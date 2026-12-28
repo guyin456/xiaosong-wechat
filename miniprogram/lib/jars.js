@@ -18,6 +18,43 @@ function monthOffset(month, offset) {
   return date.toISOString().slice(0, 7);
 }
 
+// The partial plan has no salary or balance requirement. Project only real fixed
+// costs and the explicitly supplied spending limit into the jar view.
+function settingsFor(state) {
+  if (state.profile) return state.profile.settings;
+  const rows = require('./fixed').list(state);
+  const spend = Math.max(state.starter?.facts.spend || 0, rows.reduce((n,r)=>n+r.monthly,0)/100);
+  if (!spend) return null;
+  const recurring = rows.map(r=>{
+    const averaged = !r.anchor && r.interval > 1;
+    return { id:r.kind === 'living_fixed' ? 'living-'+r.id : r.id,
+      type:r.kind === 'rent' ? 'rent' : 'expense', name:r.name,
+      amount:(averaged ? r.monthly : r.cents)/100, interval:averaged ? 1 : r.interval,
+      anchor:r.anchor, averaged };
+  });
+  return {spend, livingCategories:[], livingItems:{}, recurring, annualExpenses:[]};
+}
+
+function budgetChange(state,value) {
+  const spend = Number(value);
+  if (!/^\d{1,9}(?:\.\d{1,2})?$/.test(value) || !spend) throw new Error('请输入每月预算，最多两位小数。');
+  const fixed = require('./fixed');
+  if (state.profile) {
+    const settings = {...state.profile.settings, spend, spendEstimated:false};
+    if (settings.essential === state.profile.settings.spend) settings.essential = spend;
+    const profile = {...state.profile,settings};
+    const more = fixed.budgetIncrease(profile);
+    if (more) throw new Error('各项预算合计 '+money(spend+more)+'，请先调低分项。');
+    return {profile,starter:null};
+  }
+  const minimum = fixed.list(state).reduce((n,r)=>n+r.monthly,0);
+  if (cents(spend) < minimum) throw new Error('每月固定开销已有 '+asMoney(minimum)+'，请先调整固定开销。');
+  const starter = require('./personal').starterFrom({
+    facts:{...state.starter?.facts,spend}, items:state.starter?.items || [],
+  });
+  return {profile:null,starter};
+}
+
 function definitions(settings) {
   if (!settings) return [];
   const fixed = (settings.recurring || []).filter((rule) => schedule.types[rule.type].expense);
@@ -68,7 +105,7 @@ function assignments(defs, rows, overrides = {}) {
     const category = nameKey(row.reportCategory);
     const categoryMatches = named.filter((item) => item.name === category || item.aliases.includes(category));
     if (row.chosenCategory && categoryMatches.length === 1) return categoryMatches[0].key;
-    const text = nameKey([row.merchant, row.description].join(' '));
+    const text = nameKey([row.merchant, row.description, row.manualNote, row.overrideNote].join(' '));
     const mentions = named.filter((item) => item.cycle &&
       [item.name, ...item.aliases].some((name) => name.length >= 2 && text.includes(name)));
     if (mentions.length === 1) return mentions[0].key;
@@ -78,7 +115,7 @@ function assignments(defs, rows, overrides = {}) {
   }
   for (const row of rows) {
     if (row.reportKind !== 'expense') continue;
-    const override = overrides[row.key];
+    const override = overrides[row.key] || (row.manualId && overrides['manual:'+row.manualId]);
     const key = available.has(override) ? override : automatic(row);
     result.set(row.key, key);
     if (row.order) {
@@ -89,7 +126,7 @@ function assignments(defs, rows, overrides = {}) {
   }
   for (const row of rows) {
     if (row.reportKind !== 'refund') continue;
-    const override = overrides[row.key];
+    const override = overrides[row.key] || (row.manualId && overrides['manual:'+row.manualId]);
     const original = !row.chosenCategory && row.order && originals.get(order(row));
     result.set(row.key, available.has(override) ? override : original || automatic(row));
   }
@@ -127,7 +164,7 @@ function period(item, month) {
       cycleStart: next ? monthOffset(next.slice(0, 7), 1 - rule.interval) : month,
       due: next,
       target: cents(rule.amount),
-      cadence: schedule.intervalLabel(rule.interval),
+      cadence: rule.averaged ? '月均' : schedule.intervalLabel(rule.interval),
     };
   }
   return { allocation: item.allocation, opening: 0, cycleStart: month, target: item.allocation };
@@ -184,4 +221,4 @@ function display(settings, month, rows, overrides) {
   return result;
 }
 
-module.exports = { definitions, assignments, snapshot, display };
+module.exports = { settingsFor, budgetChange, definitions, assignments, snapshot, display };

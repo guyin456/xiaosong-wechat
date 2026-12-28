@@ -26,7 +26,7 @@ Page({
   data: {
     enabled: !!cloudEnv, busy: false, ready: false, error: '', month: '', draft: '', kind: '',
     invite: '', code: '', challenge: '', joining: false, manage: false, tab: 'expenses',
-    itemName:'',
+    itemName:'', shortcuts:['餐饮','日用','出行','居家'],
   },
   onLoad(options={}) {
     this.scope = store.agentScope();
@@ -37,7 +37,10 @@ Page({
       if (this.data.ready) this.prepareImport();
     });
   },
-  onShow() { return this.refresh(); },
+  onShow() {
+    if (this.scope !== store.agentScope() || this.book?.id) this.setData({ready:false});
+    return this.refresh();
+  },
   async onPullDownRefresh() {
     try { await this.refresh(); } finally { wx.stopPullDownRefresh(); }
   },
@@ -55,21 +58,31 @@ Page({
   },
   refresh() { return this.run(() => this.read()); },
   async read() {
-    this.scope = store.agentScope();
+    const owner = store.agentScope();
+    if (owner !== this.scope) {
+      this.setData({ready:false,invite:'',code:'',challenge:'',joining:false,manage:false});
+      this.clearDraft();
+      this.book = this.imported = null;
+    }
+    this.scope = owner;
     let remote = null;
     if (this.data.enabled) {
       try {
         await store.ensureOnline();
-        remote = await disk.receive(store.request, 'familyGet');
-        store.rememberFamily(remote?.sync,this.scope);
+        remote = await disk.receive(store.request, 'familyGet', {},store.cachedFamily());
+        if (owner !== store.agentScope()) throw new Error('账本已切换，请重新打开。');
+        store.rememberFamily(remote?.sync,owner);
       }
-      catch (e) { if (!['CLOSED','CLOSING'].includes(e.code)) throw e; }
+      catch (e) {
+        if (['MEMBERSHIP','CLOSED','CLOSING'].includes(e.code)) store.rememberFamily(null,owner);
+        if (!['CLOSED','CLOSING'].includes(e.code)) throw e;
+      }
     }
     if (this.book?.id !== remote?.id) {
       this.clearDraft();
       this.setData({ invite: '', code: '', challenge: '', joining: false });
     }
-    if (remote?.paired) this.setData({ invite: '', challenge: '', joining: false });
+    if (remote?.paired) this.setData({ invite: '', challenge: '', joining: false,manage:!!this.book?.paired && !!this.data.manage });
     this.paint(remote || local());
     if (this.imported) this.prepareImport();
   },
@@ -101,10 +114,14 @@ Page({
       draft:this.data.draft || entry.amount, itemName:'', placeholder:'' });
   },
   paint(book) {
-    if (this.book !== book || this.listMonth !== this.data.month) this.offset = 0;
+    if (this.scope !== store.agentScope()) throw new Error('账本已切换，请重新打开。');
+    if (this.book?.items !== book.items || this.listMonth !== this.data.month) this.offset = 0;
     this.listMonth = this.data.month;
     this.book = book;
-    if (book.sync) store.rememberFamily(book.sync,this.scope);
+    if (book.sync && !book.archived) {
+      store.rememberFamily(book.sync,this.scope);
+      store.cacheFamily(book,this.scope);
+    }
     const self = book.self, partner = family.other(self);
     const labels = { joint: '共同', [self]: '我', [partner]: '另一半' };
     const stats = family.report(book, this.data.month);
@@ -119,6 +136,8 @@ Page({
       first: start + 1, hasPrev: start > 0, hasExpenses: rows.length > start + 50,
       hasRecords: stats.records.length > start + 50, rowCount: rows.length, recordCount: stats.records.length,
       personalCloud:store.status().connected, autoSync:!!book.sync?.enabled,
+      showJoinCard:this.data.enabled && !book.id && !book.items.length && !book.goal,
+      canShare:!!book.id && !book.archived && book.id === store.familyLink()?.id && this.data.month <= CashPlan.today().slice(0,7),
       ready: true, remote: !!book.id, paired: !!book.paired, pending: book.pending || '',
       archive: !!book.archived, self, partner, members: [self, partner].map((side) => ({
         side, name: labels[side], saved: currency(stats.deposits[side]), paid: currency(stats.paidBy[side]),
@@ -158,6 +177,16 @@ Page({
       this.setData({autoSync:next.enabled});
     });
   },
+  sharedEntry() {
+    if (!this.data.canShare || this.data.busy || this.data.kind || this.scope !== store.agentScope() ||
+        this.book.id !== store.familyLink()?.id) return;
+    const today = CashPlan.today();
+    const date = today.startsWith(this.data.month) ? today : this.data.month+'-01';
+    wx.navigateTo({url:'/pages/entry/index?share=1&date='+date,events:{
+      saved:month=>this.setData({month,tab:'expenses'}),
+    }});
+  },
+  chooseName(e) { this.setData({itemName:e.currentTarget.dataset.name}); },
   connectPersonal() { wx.navigateTo({url:'/pages/account/index'}); },
   month(event) {
     if (!this.data.ready || this.data.busy || this.data.kind) return;
@@ -281,7 +310,7 @@ Page({
       if (!(await ui.confirm('创建双人账本', '将本机家庭目标和 ' + initial.items.length +
         ' 条家庭记录同步到云端，使用微信身份记录操作时间。微信个人账本的新手记默认同步，可逐笔取消。备注、历史和批量导入不共享。', '创建'))) return;
       await this.remote('familyCreate', { initial });
-      this.setData({ joining: false, challenge: '' });
+      this.setData({ joining: false, challenge: '', manage:true });
     });
   },
   invite() {
@@ -292,7 +321,7 @@ Page({
   },
   copy() { wx.setClipboardData({ data: this.data.invite }); },
   enterCode(event) { this.setData({ code: event.detail.value }); },
-  showJoin() { this.setData({ joining: !this.data.joining }); },
+  showJoin() { this.setData({ joining: !this.data.joining,manage:true }); },
   join() {
     return this.run(async () => {
       if (!await ui.confirm('申请加入双人账本', '双方核对安全码后共享家庭记录。微信个人账本的新手记默认同步，可逐笔取消。备注、历史和批量导入不共享。', '申请')) return;
@@ -304,7 +333,7 @@ Page({
     return this.run(async () => {
       if (!(await ui.confirm('核对安全码 ' + this.data.pending, '请向另一半核对安全码。确认后，对方可以查看所有家庭记录，并添加新记录。', '确认加入'))) return;
       await this.remote('familyApprove', { check: this.data.pending });
-      this.setData({ invite: '' });
+      this.setData({ invite: '', manage:false });
     });
   },
   cancel() {

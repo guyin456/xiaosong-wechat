@@ -1,10 +1,17 @@
 const store = require('../../lib/store');
 const { overview, money, expenseRows } = require('../../lib/plan');
-const { CashBills: bills, CashPlan: finance } = require('../../lib/engine');
+const { CashPlan: finance } = require('../../lib/engine');
+const { totals } = require('../../lib/ledger-view');
 const jars = require('../../lib/jars');
 const ui = require('../../lib/ui');
 Page({
   data: { plan: null, tab: 'jars', detail: false, error: '', showAll: false },
+  onLoad(options={}) {
+    this.from = options.from;
+    if (finance.validDay(options.month+'-01')) this.month = this.forecastMonth = options.month;
+  },
+  onHide() { this.offSync?.(); },
+  onUnload() { this.offSync?.(); },
   switchTab(event) {
     this.setData({ tab: event.currentTarget.dataset.tab });
   },
@@ -13,6 +20,8 @@ Page({
   },
   onShow() {
     this.leaving = false;
+    this.offSync?.();
+    this.offSync = store.watchSync(()=>this.render());
     this.render();
     const status = store.status();
     if (status.cloud && !status.connected && !this.checking) {
@@ -29,31 +38,41 @@ Page({
   render() {
     try {
       const state = store.status();
-      if (!state.profile) {
-        this.setData({ plan:null, tab:'jars', error:'' });
-        return;
-      }
+      if (state.cloud && !state.connected) return this.setData({ready:false,plan:null,editing:false});
+      if (this.scope !== store.agentScope()) this.setData({editing:false});
+      this.scope = store.agentScope();
+      const settings = jars.settingsFor(state);
       const plan = overview(state.profile, this.forecastMonth);
-      const items = expenseRows(state.profile.settings);
+      const items = plan ? expenseRows(state.profile.settings) : [];
       const all = store.checkedLedger().rows;
-      const billMonths = [...new Set(all.map((row) => finance.asMonth(row.date)))].sort();
       const today = finance.asMonth(finance.today());
-      const months = [...new Set([...billMonths, ...plan.months, today])].sort();
-      const month = months.includes(this.month) ? this.month : today;
-      const report = bills.summarize(all.filter((row) => finance.asMonth(row.date) === month));
-      const amounts = jars.display(state.profile.settings, month, all, store.jarChoices());
+      const month = this.month || today;
+      const months = [...new Set([...all.map(r=>finance.asMonth(r.date)), ...(plan?.months || []), today, month])].sort();
+      const rows = all.filter(r=>r.date.startsWith(month));
+      const {report,income,net} = totals(rows);
+      const amounts = jars.display(settings, month, all, store.jarChoices());
+      const groups = new Map();
+      if (!settings) for (const row of rows) {
+        if (!['expense','refund'].includes(row.reportKind)) continue;
+        const key = row.categoryGroup || row.reportCategory;
+        groups.set(key,(groups.get(key)||0)+(row.reportKind==='expense'?1:-1)*row.cents);
+      }
+      const catalog = groups.size ? store.notebook().catalog : null;
       const allJars = [...amounts.monthly, ...amounts.cycles];
       this.setData({
-        plan,
+        plan, ready:true, hasBudget:!!(state.profile || state.starter?.facts.spend),
+        groups:[...groups].sort((a,b)=>b[1]-a[1]).slice(0,5).map(([key,n])=>({
+          key,amount:money(n/100),icon:require('../../lib/icons').picture(key,'expense',catalog),
+        })),
         jars: {
           ...amounts,
           over: allJars.filter((item) => item.over).length,
-          hasBills: billMonths.includes(month),
-          spent: money((report.spend - report.refund) / 100),
+          hasBills: !!rows.length, hasSettings:!!settings, income,
+          spent: net,
           review: report.review,
           future: month > today,
         },
-        savings: plan.flow.slice(1, 4),
+        savings: plan ? plan.flow.slice(1, 4) : [],
         monthLabel: month.slice(0, 4) + ' 年 ' + Number(month.slice(5)) + ' 月',
         month,
         months,
@@ -66,8 +85,36 @@ Page({
     }
   },
   monthChange(e) {
-    this.month = this.data.months[Number(e.detail.value)];
+    const value = e.detail.value;
+    this.month = this.forecastMonth = finance.validDay(value+'-01') ? value : this.data.months[Number(value)];
     this.render();
+  },
+  editBudget() {
+    if (this.data.saving) return;
+    const state = store.status();
+    this.revision = state.revision;
+    this.setData({editing:!this.data.editing, error:'', amount:String(state.profile?.settings.spend || state.starter?.facts.spend || '')});
+  },
+  input(e) { this.setData({amount:e.detail.value,error:''}); },
+  async saveBudget() {
+    if (this.data.saving || !this.data.editing) return;
+    this.setData({saving:true,error:''});
+    try {
+      const state=store.status();
+      if (this.scope !== store.agentScope() || this.revision !== state.revision)
+        throw new Error('规划已更新，请取消后重新调整。');
+      const next=jars.budgetChange(state,this.data.amount);
+      const agent=require('../../lib/fixed').refreshAgent(store.agentState(),state,next);
+      agent.draft.facts.spend=Number(this.data.amount);
+      await store.saveAgent(next.profile,agent,this.revision,this.scope,undefined,store.chatVersion(),next.starter);
+      this.setData({editing:false});
+      this.render();
+      ui.toast('每月预算已更新');
+    } catch (error) { this.setData({error:error.message}); }
+    finally { this.setData({saving:false}); }
+  },
+  group(e) {
+    wx.navigateTo({url:'/statements/index?kind=category&month='+this.data.month+'&key='+encodeURIComponent(e.currentTarget.dataset.key)});
   },
   forecastChange(event) {
     this.forecastMonth = this.data.plan.months[Number(event.detail.value)];
@@ -76,11 +123,18 @@ Page({
   openJar(e) {
     const { key, count } = e.currentTarget.dataset;
     if (this.leaving) return;
-    if (!count) {
-      ui.toast('这个钱罐本月还没有流水。');
-      return;
-    }
     const month = this.data.month;
+    if (!count) {
+      if (this.data.jars.future) return ui.toast('未来月份仅展示预计分配。');
+      const jar = [...this.data.jars.monthly,...this.data.jars.cycles].find(r=>r.key===key);
+      if (!jar) return;
+      const today = finance.today();
+      const date = today.startsWith(month) ? today : month+'-01';
+      this.leaving = true;
+      return wx.navigateTo({url:'/pages/entry/index?fixed=1&date='+date,
+        success:r=>r.eventChannel.emit('charge',{name:jar.name,amount:'',jar:key}),
+        fail:()=>{this.leaving=false;}});
+    }
     this.leaving = true;
     wx.navigateTo({
       url: '/statements/index?kind=jar&month=' + month + '&key=' + encodeURIComponent(key),
@@ -95,10 +149,9 @@ Page({
   go(e) {
     const target = e.currentTarget.dataset.to;
     const prompts = {
-      setup: '',
+      setup: this.data.plan ? '我想调整存钱计划' : '帮我制定一份存钱计划，还需要补充哪些信息？',
       target: '我想调整存钱目标',
-      living: '我想调整生活费',
-      rules: '我想调整固定收支',
+      living: '请结合我每月的生活费预算和固定开支，建议怎么分配日常开销？',
       expense: '我想添加一笔用钱计划',
     };
     if (Object.prototype.hasOwnProperty.call(prompts, target)) {
@@ -108,13 +161,15 @@ Page({
         const item = expenseRows(store.status().profile.settings).find((x) => x.ref === ref);
         if (item) text = '我想调整「' + item.name + '」';
       }
-      const ch = this.getOpenerEventChannel();
-      if (ch && ch.emit) ch.emit('compose', text);
-      wx.navigateBack({ fail: () => wx.reLaunch({ url: '/pages/home/index' }) });
-      return;
+      if (this.from === 'assistant') {
+        this.getOpenerEventChannel?.()?.emit?.('compose',text);
+        return wx.navigateBack();
+      }
+      return wx.navigateTo({url:'/pages/assistant/index?from=jars&month='+this.data.month,
+        success:r=>r.eventChannel.emit('compose',text)});
     }
     const ledger = '/statements/index?month=' + this.data.month;
-    const urls = { bills: ledger, review: ledger + '&check=1' };
+    const urls = { rules:'/pages/fixed/index', bills: ledger, review: ledger + '&check=1' };
     if (!urls[target] || this.leaving) return;
     this.leaving = true;
     wx.navigateTo({

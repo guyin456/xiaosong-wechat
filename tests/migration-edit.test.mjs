@@ -507,3 +507,65 @@ test('export page shares selected CSV and full backup separately, removes tempor
   assert.equal(restore.data.error,'');
   assert.equal(store.checkedLedger().rows.length,3);
 });
+
+
+test('family shortcut shares just this entry without changing an opt-out, and refreshes the same month',async t=>{
+  const {load,page,api}=fixture(t);
+  const home=await api().familyCreate({});
+  await api().familyPreference({id:home.id,enabled:false});
+  const store=load();
+  await store.connect();
+  const familyPage=page('pages/family/index',{month:'2025-02'});
+  await tick();
+  assert.equal(familyPage.data.canShare,true);
+  assert.equal(store.cachedFamily().id,home.id);
+  let target;
+  wx.navigateTo=opts=>{target=opts;};
+  familyPage.sharedEntry();
+  const options=Object.fromEntries(new URLSearchParams(target.url.split('?')[1]));
+  const form=page('pages/entry/index',options);
+  assert.equal(form.data.sharing,true);
+  assert.equal(form.data.date,'2025-02-01');
+  form.setData({amount:'22',note:'不公开'});
+  await form.save();
+  assert.equal(form.data.error,'');
+  await familyPage.onShow();
+  assert.equal(familyPage.data.paid,'¥22');
+  assert.doesNotMatch(JSON.stringify(familyPage.data.rows),/不公开/);
+  assert.equal(store.notebook().rows.length,1);
+  assert.equal(page('pages/entry/index').data.sharing,false);
+  familyPage.start(tap({kind:'expense'}));
+  familyPage.chooseName(tap({name:'日用'}));
+  familyPage.setData({draft:'10'});
+  await familyPage.save();
+  assert.equal(familyPage.data.paid,'¥32');
+  assert.equal(store.notebook().rows.length,1);
+  store.device();
+  assert.equal(store.cachedFamily(),null);
+});
+
+
+test('quick budget survives cloud reconnect and respects a later increase in fixed costs',async t=>{
+  const {load,page,api}=fixture(t);
+  const store=load();
+  await store.connect();
+  const jars=page('pages/overview/index',{month:'2025-08'});
+  jars.editBudget();
+  jars.input({detail:{value:'1500'}});
+  await jars.saveBudget();
+  assert.equal(jars.data.error,'');
+  assert.equal(jars.data.jars.allocation,'¥1,500');
+  const fixed=page('pages/fixed/index');
+  fixed.edit(tap({}));
+  fixed.setData({name:'房租',amount:'1800'});
+  await fixed.save();
+  assert.equal(fixed.data.error,'');
+  assert.equal(store.agentState().draft.facts.spend,1800);
+  jars.onUnload();
+  const again=load();
+  await again.ensureOnline();
+  assert.equal(again.status().starter.facts.spend,1800);
+  assert.equal(again.status().profile,null);
+  assert.equal(again.status().starter.items.length,1);
+  assert.equal((await api().getJournal()).rows.length,0);
+});

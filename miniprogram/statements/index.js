@@ -2,6 +2,7 @@ const store = require('../lib/store'),
   { CashBills: bills } = require('../lib/engine'),
   ui = require('../lib/ui'),
   reader = require('./reader');
+const pie = require('./pie');
 const classification = require('../lib/classification');
 const { calendar, breakdown, selectRows, periodSummary } = require('./report');
 const jars = require('../lib/jars');
@@ -34,6 +35,7 @@ Page({
     password: '',
   },
   onLoad(options = {}) {
+    this.fromAssistant = options.from === 'assistant' ? options.month : '';
     if (options.check === '1') this.setData({ mode: '对账' });
     if (options.stats === '1') this.setData({mode:'统计',annual:options.annual === '1'});
     if (/^\d{4}-(0[1-9]|1[0-2])$/.test(options.month)) this.setData({ month: options.month });
@@ -78,7 +80,7 @@ Page({
     } catch (err) { this.setData({ error: err.message }); }
     finally { wx.stopPullDownRefresh(); }
   },
-  onHide() { this.stopWatching?.(); this.offSync?.(); },
+  onHide() { this.chartVersion = (this.chartVersion || 0)+1; this.stopWatching?.(); this.offSync?.(); },
   onUnload() {
     this.stopWatching?.(); this.offSync?.();
     if (this.resolvePass) this.resolvePass(null);
@@ -103,11 +105,20 @@ Page({
       { report, income, net, spent, refunded } = totals(rows);
     this.monthRows = rows;
     if (scope?.kind === 'jar') {
-      const defs = jars.definitions(store.status().profile?.settings);
+      const defs = jars.definitions(jars.settingsFor(store.status()));
       const assigned = jars.assignments(defs, all, store.jarChoices());
       this.monthRows = rows.filter((row) => assigned.get(row.key) === scope.key);
       this.setData({ scopeTitle: defs.find((item) => item.key === scope.key)?.name || '钱罐流水' });
     }
+    const chart = stats ? pie.distribution(rows,this.data.incomeStats) : null;
+    const slices = chart?.slices || [];
+    const byCategory = new Map(slices.map(s=>[s.key,s]));
+    const categories = stats ? breakdown(rows,null,this.data.incomeStats).map(item=>({...item,
+      color:byCategory.get(item.key)?.color || '#d6cac9',
+      share:byCategory.get(item.key)?.share || '仅退款',
+      icon:require('../lib/icons').picture(item.key,this.data.incomeStats ? 'income':'expense',book.catalog)})) : [];
+    const chartVersion = this.chartVersion = (this.chartVersion || 0)+1;
+    this.slices = slices;
     this.setData({
       months,
       month,
@@ -118,12 +129,38 @@ Page({
       review:report.review,
       duplicates: report.duplicates,
       calendar:stats && !annual ? calendar(month, report.days, rows) : [],
-      categories:stats ? breakdown(rows,null,this.data.incomeStats).map(item=>({...item,
-        icon:require('../lib/icons').picture(item.key,this.data.incomeStats ? 'income':'expense',book.catalog)})) : [],
+      categories, chartTotal:chart ? asMoney(chart.total) : '',
+      legend:slices.slice(0,4).map(({key,color,share})=>({key,color,share})),
       subgroups:['category','income'].includes(scope?.kind) ? breakdown(rows,scope,scope.kind === 'income') : [],
-    });
+    },()=>{ if (slices.length) this.paintPie(chartVersion); });
     if (!stats) this.refreshDetails();
     if (this.data.mode === '对账') this.showCheck();
+  },
+  paintPie(version) {
+    if (!wx.createSelectorQuery || version !== this.chartVersion) return;
+    wx.createSelectorQuery().in(this).select('#categoryPie').fields({node:true,size:true},box=>{
+      if (!box?.node || !box.width || version !== this.chartVersion) return;
+      pie.draw(box.node,box.width,wx.getWindowInfo?.().pixelRatio || 2,this.slices,this.data.incomeStats ? '收入':'支出');
+    }).exec();
+  },
+  slice(e) {
+    const point = e.changedTouches?.[0];
+    const version = this.chartVersion;
+    wx.createSelectorQuery().in(this).select('#categoryPie').boundingClientRect(rect=>{
+      if (!rect?.width || version !== this.chartVersion) return;
+      // CanvasTouch uses local x/y. A regular Touch uses viewport coordinates.
+      const left = point?.clientX != null ? point.clientX-rect.left : point?.x ?? (e.detail.x-rect.left);
+      const top = point?.clientY != null ? point.clientY-rect.top : point?.y ?? (e.detail.y-rect.top);
+      const x = left*2/rect.width-1;
+      const y = top*2/rect.height-1;
+      const item = pie.hit(this.slices,x,y);
+      if (item) this.drill({currentTarget:{dataset:{key:item.key,kind:this.data.incomeStats?'income':'category'}}});
+    }).exec();
+  },
+  askReport() {
+    if (this.data.busy || this.data.annual) return;
+    if (this.fromAssistant === this.data.month) return wx.navigateBack();
+    wx.navigateTo({url:'/pages/assistant/index?from=stats&month='+this.data.month});
   },
   refreshDetails() {
     const selected = selectRows(this.monthRows || [], this.data.scope, this.data.keyword);
@@ -380,8 +417,8 @@ Page({
       } });
     }
     if (!row) return;
-    const defs = store.status().profile && ['expense', 'refund'].includes(row?.reportKind)
-      ? jars.definitions(store.status().profile?.settings)
+    const defs = ['expense', 'refund'].includes(row?.reportKind)
+      ? jars.definitions(jars.settingsFor(store.status()))
       : [];
     const itemList = ['修改收支用途', '修改分类'];
     if (defs.length) itemList.push('调整钱罐');

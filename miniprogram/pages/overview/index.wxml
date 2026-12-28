@@ -3,7 +3,7 @@
     <button wx:for="{{items}}" wx:key="key" class="money-jar {{item.tone}} {{item.over ? 'over' : ''}}"
       data-key="{{item.key}}" data-count="{{item.count}}" bindtap="openJar">
       <view class="row jar-name">
-        <text>{{item.name}}</text><view wx:if="{{item.count}}" class="chevron"></view>
+        <text>{{item.name}}</text><view wx:if="{{item.count}}" class="chevron"></view><text wx:elif="{{!future}}" class="add-jar">＋ 记账</text>
       </view>
       <view class="jar-mid">
         <view class="bottle" aria-hidden="true">
@@ -34,21 +34,30 @@
 </template>
 <view class="page">
   <view wx:if="{{error}}" class="warn">{{error}}</view>
-  <view wx:if="{{!plan && !error}}" class="sheet hint">还没有规划，请在「问小松」里填写收入和预算。</view>
-  <block wx:if="{{plan}}">
+  <block wx:if="{{ready}}">
     <view class="switcher">
       <button class="{{tab === 'jars' ? 'selected' : ''}}" data-tab="jars" bindtap="switchTab">开支钱罐</button>
       <button class="{{tab === 'saving' ? 'selected' : ''}}" data-tab="saving" bindtap="switchTab">存钱计划</button>
     </view>
     <block wx:if="{{tab === 'jars'}}">
       <view class="title-row">
-        <picker range="{{months}}" value="{{monthIndex}}" bindchange="monthChange">
+        <picker mode="date" fields="month" value="{{month + '-01'}}" bindchange="monthChange">
           <view class="month-button">{{monthLabel}}<view class="chevron"></view></view>
         </picker>
+        <button wx:if="{{jars.hasSettings || editing}}" class="link" bindtap="editBudget" disabled="{{saving}}">{{editing ? '取消' : hasBudget ? '调整预算' : '设每月预算'}}</button>
+      </view>
+      <view wx:if="{{editing}}" class="sheet budget-edit">
+        <view class="section-title">每月生活费预算</view>
+        <view class="hint">含房租和固定开销，适用于所有月份。年度预留另计。</view>
+        <view class="row">
+          <text class="amount">¥</text>
+          <input type="digit" value="{{amount}}" maxlength="12" placeholder="输入金额" focus="{{editing}}" disabled="{{saving}}" bindinput="input" confirm-type="done" bindconfirm="saveBudget"/>
+          <button class="primary small" bindtap="saveBudget" loading="{{saving}}" disabled="{{saving}}">保存</button>
+        </view>
       </view>
       <view class="hero">
         <view class="pair">
-          <view><view class="hero-caption">开支预算与预留</view><view class="amount">{{jars.allocation}}</view></view>
+          <view><view class="hero-caption">{{jars.hasSettings ? '本月分配与预留' : '账单收入'}}</view><view class="amount">{{jars.hasSettings ? jars.allocation : jars.hasBills ? jars.income : '—'}}</view></view>
           <view><view class="hero-caption">账单净支出</view><view class="amount">{{jars.hasBills ? jars.spent : '—'}}</view></view>
         </view>
         <view class="row hero-footer" wx:if="{{jars.hasBills || jars.future}}">
@@ -59,23 +68,39 @@
       <button wx:if="{{jars.review}}" class="row review-row" data-to="review" bindtap="go">
         <text>{{jars.review}} 笔流水待核对</text><view class="chevron"></view>
       </button>
+      <block wx:if="{{!jars.hasSettings}}">
+        <view class="section"><text class="section-title">{{groups.length ? '钱花在哪儿' : '日常开支'}}</text></view>
+        <view wx:if="{{groups.length}}" class="sheet list-sheet">
+          <button wx:for="{{groups}}" wx:key="key" class="menu-row" data-key="{{item.key}}" bindtap="group">
+            <image class="cat-icon" src="{{item.icon}}"/><text class="group-name">{{item.key}}</text><text class="amount">{{item.amount}}</text><view class="chevron"/>
+          </button>
+        </view>
+        <view wx:else class="hint">定一个每月预算，记账后就能看到还剩多少。</view>
+        <button wx:if="{{!editing}}" class="primary wide new-budget" bindtap="editBudget">设每月预算</button>
+      </block>
+      <block wx:elif="{{jars.monthly.length}}">
+        <view class="section">
+          <text class="section-title">日常开支</text>
+          <button class="link" data-to="living" bindtap="go">让小松帮我分配 <view class="chevron"></view></button>
+        </view>
+        <template is="collection" data="{{items: jars.monthly, hasBills: jars.hasBills, future:jars.future}}"/>
+      </block>
       <view class="section">
-        <text class="section-title">日常开支</text>
-        <button class="link" data-to="living" bindtap="go">调整预算 <view class="chevron"></view></button>
-      </view>
-      <template wx:if="{{jars.monthly.length}}" is="collection" data="{{items: jars.monthly, hasBills: jars.hasBills}}"/>
-      <view wx:else class="hint">告诉小松每月的餐饮、交通预算，就能分罐查看。</view>
-      <view class="section">
-        <text class="section-title">周期预留</text>
-        <button class="link" data-to="rules" bindtap="go">固定收支 <view class="chevron"></view></button>
+        <text class="section-title">固定开销与预留</text>
+        <button class="link" data-to="rules" bindtap="go">管理固定开销 <view class="chevron"></view></button>
       </view>
       <block wx:if="{{jars.cycles.length}}">
-        <template is="collection" data="{{items: jars.cycles, hasBills: jars.hasBills}}"/>
-        <view class="hint note">本期可用 = 本周期累计计划预留 − 本周期已导入净支出</view>
+        <template is="collection" data="{{items: jars.cycles, hasBills: jars.hasBills, future:jars.future}}"/>
+        <view class="hint note">本期可用 = 本周期累计计划预留 − 本周期净支出</view>
       </block>
       <view wx:else class="hint">按季付的房租、每年的旅行费，都可以按月预留。</view>
 
     </block>
+    <view wx:elif="{{!plan}}" class="sheet">
+      <view class="section-title">想每月攒下多少钱？</view>
+      <view class="row-note">和小松补充收入、存款和目标，算算每月能存多少。</view>
+      <button class="primary wide new-budget" data-to="setup" bindtap="go">和小松做计划</button>
+    </view>
     <block wx:else>
       <view class="hero">
         <view class="row">

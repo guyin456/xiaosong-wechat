@@ -64,6 +64,30 @@
     </view>
     <block wx:if="{{mode === '对账'}}"><include src="./check.wxml"/></block>
     <block wx:elif="{{mode === '统计'}}">
+      <view class="sheet chart-sheet">
+        <view class="row">
+          <view class="section-title">{{incomeStats ? '收入' : '支出'}}构成</view>
+          <view class="switcher cadence">
+            <button class="{{incomeStats ? '' : 'selected'}}" bindtap="statsKind" data-kind="expense">支出</button>
+            <button class="{{incomeStats ? 'selected' : ''}}" bindtap="statsKind" data-kind="income">收入</button>
+          </view>
+        </view>
+        <view wx:if="{{legend.length}}" class="chart-body">
+          <canvas type="2d" id="categoryPie" class="pie" bindtap="slice" aria-label="{{incomeStats ? '收入' : '支出'}}分类占比，点击扇区查看明细"/>
+          <view class="chart-key">
+            <view class="amount chart-total">{{chartTotal}}</view>
+            <button class="key-row" wx:for="{{legend}}" wx:key="key" data-key="{{item.key}}" data-kind="{{incomeStats ? 'income':'category'}}" bindtap="drill">
+              <view class="swatch" style="background:{{item.color}}"></view>
+              <text class="key-name">{{item.key}}</text><text>{{item.share}}</text>
+            </button>
+          </view>
+        </view>
+        <view wx:else class="hint chart-empty">这段时间还没有{{incomeStats ? '收入' : '支出'}}记录</view>
+        <view wx:if="{{!incomeStats && hasRefund}}" class="row-note">占比按退款前的支出计算，明细已扣除退款。</view>
+        <button wx:if="{{!annual && !incomeStats && legend.length}}" class="link wide ask-report" bindtap="askReport">
+          <image src="/assets/squirrel.png"/>让小松分析这个月 <view class="chevron"></view>
+        </button>
+      </view>
       <block wx:if="{{annual}}">
         <view class="section"><text class="section-title">各月净支出</text><text class="hint">点月份看月报</text></view>
         <view class="sheet month-grid">
@@ -74,20 +98,15 @@
           </button>
         </view>
       </block>
-      <view class="row stats-kind">
-        <text class="section-title">{{incomeStats ? '收入分类' : '支出分类'}}</text>
-        <button class="link" bindtap="statsKind" data-kind="{{incomeStats ? 'expense' : 'income'}}">{{incomeStats ? '看支出' : '看收入'}}</button>
-      </view>
+      <view wx:if="{{categories.length}}" class="section"><text class="section-title">{{incomeStats ? '分类收入' : '分类净支出'}}</text></view>
       <view wx:if="{{categories.length}}" class="sheet list-sheet">
         <button class="category-line" wx:for="{{categories}}" wx:key="key" bindtap="drill" data-kind="{{incomeStats ? 'income' : 'category'}}" data-key="{{item.key}}">
           <view class="row">
-            <view class="row"><image class="cat-icon" src="{{item.icon}}"/><text>{{item.key}}</text></view>
+            <view class="row rank-title"><image class="cat-icon" src="{{item.icon}}"/><view class="key-name">{{item.key}}<view class="row-note"><text class="swatch" style="background:{{item.color}}"></text>{{item.share}}</view></view></view>
             <view class="amount">{{item.value}} <view class="chevron"></view></view>
           </view>
-          <view class="cat-track"><view class="cat-fill {{item.refund ? 'refund-bar' : ''}}" style="width:{{item.width}}%"></view></view>
         </button>
       </view>
-      <view wx:else class="sheet hint">{{annual ? '这一年' : '这个月'}}还没有已确认的{{incomeStats ? '收入' : '消费或退款'}}。</view>
       <block wx:if="{{!annual}}">
       <view class="section"><text class="section-title">每日净支出</text></view>
       <view class="sheet calendar">
