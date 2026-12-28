@@ -21,7 +21,7 @@
   <view class="hint" wx:if="{{syncing}}">正在更新流水…</view>
   <view class="warn" wx:if="{{syncMessage}}">{{syncMessage}}</view>
   <view class="row migration-tip" wx:if="{{job}}">
-    <button class="link" data-to="migrate" bindtap="navigate">{{job.title}} · {{job.done}} / {{job.total}} 笔 <view class="chevron"></view></button>
+    <button class="link" data-to="{{job.state === 'done' ? 'imported' : 'account'}}" bindtap="navigate">{{job.title}} · {{job.done}} / {{job.total}} 笔 <view class="chevron"></view></button>
     <button wx:if="{{job.state === 'done'}}" class="link" bindtap="dismiss">收起</button>
   </view>
   <view class="cover">
@@ -35,7 +35,7 @@
     </view>
     <view class="actions">
       <button class="primary" data-to="entry" bindtap="navigate"><text class="plus" aria-hidden="true">＋</text>记一笔</button>
-      <button class="secondary" bindtap="navigate" data-to="migrate">账单导入</button>
+      <button class="secondary" bindtap="importBills" loading="{{busy}}" disabled="{{busy}}">导入对账</button>
     </view>
   </view>
   <button wx:if="{{pending}}" class="row review-row" bindtap="navigate" data-to="check">

@@ -21,7 +21,6 @@ Page({
       }
     });
     this.setData({ target:store.status().cloud ? '微信私有账本' : '本机个人账本' });
-    this.getOpenerEventChannel()?.on('qing', file => this.open(file));
   },
   onUnload() {
     this.alive = false;
@@ -40,18 +39,6 @@ Page({
     this.tab = this.tabs = this.lines = this.selected = this.preview = this.existing = this.token = null;
     this.setData({ ready:false, saved:null, filename:'', detail:[], summary:null, error:message || '',
       target:store.status().cloud ? '微信私有账本' : '本机个人账本' });
-  },
-  async payments() {
-    if (this.data.busy || this.data.job) return;
-    this.setData({busy:true,error:''});
-    try {
-      const files = await ui.statementFiles();
-      if (!files.length || !this.alive || this.scope !== store.agentScope()) return;
-      wx.navigateTo({url:'/statements/index',
-        success:r=>r.eventChannel.emit('statements',files),
-        fail:()=>this.setData({error:'无法打开对账，请重试。'})});
-    } catch (e) { this.setData({error:e.message}); }
-    finally { this.setData({busy:false}); }
   },
   async restore() {
     if (this.data.busy || this.data.job) return;

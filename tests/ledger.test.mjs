@@ -253,3 +253,65 @@ test('CSV follows the net ledger, escapes spreadsheet formulas and preserves cen
   assert.deepEqual(lines.map(r=>r.entry?.cents),[1001,1002,1003]);
   assert.equal(lines[0].date,'2025-06-20');
 });
+
+test('home opens the payment picker directly, relays files once, and reconciles the selected month',async t=>{
+  store.clearLocal();
+  const old=globalThis.wx;
+  t.after(()=>{globalThis.wx=old;});
+  let route,delivered,selection,receiver;
+  globalThis.wx={...old,
+    chooseMessageFile(options){
+      assert.equal(options.extension.includes('json'),false);
+      assert.equal(options.count,6);
+      if (!selection) return options.fail({errMsg:'cancel'});
+      options.success({tempFiles:selection});
+    },
+    navigateTo({url,success}){
+      route=url;
+      success({eventChannel:{emit(name,files){assert.equal(name,'statements');delivered=files;}}});
+    },
+    getFileSystemManager:()=>({readFile({success}){success({data:Buffer.from(
+      '交易时间,交易类型,收/支,金额,交易对方,当前状态\n2025-03-12,餐饮,支出,20,午餐店,支付成功\n2025-04-15,餐饮,支出,8,早餐店,支付成功')});}}),
+  };
+  await store.updateJournal(book=>{book.rows.push({id:'mhome88',date:'2025-03-12',kind:'expense',channel:'wechat',category:'餐饮',cents:2000,note:'午餐'});});
+  const dashboard=openPage(home);
+  dashboard.pickMonth({detail:{value:'2025-03'}});
+  await dashboard.importBills();
+  assert.equal(route,undefined);
+  assert.equal(dashboard.data.busy,false);
+  selection=[{name:'微信支付.csv',size:200,path:'temp'}];
+  await dashboard.importBills();
+  assert.equal(route,'/statements/index?check=1&month=2025-03');
+  assert.deepEqual(delivered,selection);
+  const page=openPage({...statements,onLoad(opts){
+    this.getOpenerEventChannel=()=>({on(name,fn){assert.equal(name,'statements');receiver=fn;}});
+    statements.onLoad.call(this,opts);
+  }},{check:'1',month:'2025-03'});
+  await receiver(delivered);
+  assert.equal(page.data.mode,'对账');
+  assert.equal(page.data.month,'2025-03');
+  assert.equal(page.data.check.matched,1);
+  assert.equal(page.data.net,'¥20');
+  assert.equal(store.ledger().length,2);
+  page.onUnload();
+  dashboard.onUnload();
+});
+
+test('history sheets and JSON backups cannot enter through the reconciliation picker',async t=>{
+  store.clearLocal();
+  const old=globalThis.wx;
+  t.after(()=>{globalThis.wx=old;});
+  let navigation;
+  globalThis.wx={...old,navigateTo:o=>{navigation=o.url;},
+    getFileSystemManager:()=>({readFile({success}){success({data:Buffer.from(
+      '日期,收支类型,金额,一级分类,二级分类,备注\n2025-03-12,支出,20,餐饮,午餐,测试')});}}),
+  };
+  const ledger=openPage(statements);
+  await ledger.pick([{name:'明细.csv',path:'test',size:60},{name:'备份.json',path:'backup',size:100}]);
+  assert.equal(navigation,undefined);
+  assert.match(ledger.data.status,/账本设置 → 账单导入/);
+  assert.match(ledger.data.status,/恢复备份/);
+  assert.equal(store.ledger().length,0);
+  assert.equal(store.notebook().rows.length,0);
+  ledger.onUnload();
+});

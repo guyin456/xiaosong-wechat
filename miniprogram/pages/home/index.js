@@ -65,11 +65,30 @@ Page({
     store.device();
     this.render();
   },
+  async importBills() {
+    if (this.data.locked || this.data.busy) return;
+    const job = store.migration.status();
+    if (job && job.state !== 'done') return ui.toast('请先在账本设置完成历史账单导入');
+    const owner = store.agentScope();
+    const month = this.data.month;
+    this.setData({busy:true});
+    try {
+      const files = await ui.statementFiles();
+      if (!files.length) return;
+      if (owner !== store.agentScope()) throw new Error('账本已切换，请重新选文件');
+      wx.navigateTo({
+        url:'/statements/index?check=1&month=' + month,
+        success:res=>res.eventChannel.emit('statements',files),
+        fail:()=>ui.toast('无法打开对账，请重试'),
+      });
+    } catch (e) { ui.toast(e.message); }
+    finally { this.setData({busy:false}); }
+  },
   navigate(e) {
     const { to, day, id, bill } = e.currentTarget.dataset;
     const month = this.data.month;
     const path = { entry:'/pages/entry/index' + (this.chosen && !this.data.isCurrent ? '?date=' + month + '-01' : ''), account:'/pages/account/index', family:'/pages/family/index?month=' + month,
-      assistant:'/pages/assistant/index', migrate:'/statements/migrate', bills:'/statements/index?month=' + month,
+      assistant:'/pages/assistant/index', imported:'/statements/index?month=' + (this.data.job?.month || month), bills:'/statements/index?month=' + month,
       summary:'/statements/index?stats=1&month=' + month,
       check:'/statements/index?check=1&month=' + this.data.pendingMonth }[to];
     if (this.data.locked && to !== 'account') return;

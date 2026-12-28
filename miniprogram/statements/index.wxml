@@ -34,7 +34,7 @@
         <picker range="{{months}}" value="{{monthIndex}}" bindchange="month" disabled="{{busy}}">
           <view class="month-button">{{monthLabel}}<view class="chevron"></view></view>
         </picker>
-        <button class="link" bindtap="migrate" disabled="{{busy}}" loading="{{busy}}">账单导入</button>
+        <button class="link" bindtap="pick" disabled="{{busy}}" loading="{{busy}}">导入对账</button>
       </view>
       <view class="hero compact-summary">
         <view bindtap="mode" data-mode="统计" role="button"><view class="hero-caption">净支出 <view class="chevron"></view></view><view class="amount">{{net}}</view></view>
@@ -52,7 +52,7 @@
       <view class="hint">从微信聊天选择微信、支付宝或银行账单。</view>
       <view class="actions">
         <button class="primary" bindtap="openEntry" disabled="{{busy}}">记一笔</button>
-        <button class="secondary" bindtap="migrate" disabled="{{busy}}">账单导入</button>
+        <button class="secondary" bindtap="pick" disabled="{{busy}}">导入对账</button>
       </view>
     </view>
     <view wx:if="{{status}}" class="notice">{{status}}</view>
@@ -60,7 +60,7 @@
   <view wx:if="{{error}}" class="warn">{{error}}</view>
   <block wx:if="{{months.length || scope}}">
     <view wx:if="{{!scope}}" class="switcher ledger-switcher">
-      <button wx:for="{{modes}}" wx:key="*this" class="{{mode === item ? 'selected' : ''}}" bindtap="mode" data-mode="{{item}}">{{item}}</button>
+      <button wx:for="{{modes}}" wx:key="*this" class="{{mode === item ? 'selected' : ''}}" bindtap="mode" data-mode="{{item}}" disabled="{{busy}}">{{item}}</button>
     </view>
     <block wx:if="{{mode === '对账'}}"><include src="./check.wxml"/></block>
     <block wx:elif="{{mode === '统计'}}">

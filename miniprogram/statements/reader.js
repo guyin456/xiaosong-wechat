@@ -1,7 +1,7 @@
 const { CashBills: bills } = require('../lib/engine');
 const qing = require('./qing');
 function redirectQing() {
-  throw Object.assign(new Error('请在「账单导入」中单独选择这份表格并预览。'), { code:'QING' });
+  throw Object.assign(new Error('这是记账明细，请到「账本设置 → 账单导入」预览后导入。'), { code:'QING' });
 }
 function workbook(bytes, name) {
   const XLSX = require('./vendor/xlsx-0.20.3.min');
@@ -46,7 +46,7 @@ async function parseBytes(name, bytes) {
     return bills.parseText(raw, { name, source: 'auto' });
   }
   if (/\.xlsx?$/i.test(name)) return workbook(bytes, name);
-  throw new Error('请选择 CSV、Excel、招行文字 PDF、ZIP 或小松管钱账单备份。');
+  throw new Error('请选择微信、支付宝或银行卡的 CSV、Excel、招行文字 PDF 或 ZIP 账单。');
 }
 async function parse(file, read) {
   if (/\.json$/i.test(file.name)) {
@@ -56,7 +56,7 @@ async function parse(file, read) {
     } catch {
       throw new Error('请选择小松管钱导出的 JSON 备份。');
     }
-    if (!restored.entries.length && !restored.journal?.rows.length) throw new Error('这份备份没有流水。恢复资金规划请到「账单导入」。');
+    if (!restored.entries.length && !restored.journal?.rows.length) throw new Error('这份备份没有流水。恢复资金规划请到「账本设置 → 账单导入」。');
     return { entries: restored.entries, journal: restored.journal, skipped: 0 };
   }
   const bytes = new Uint8Array(await read(file.path));

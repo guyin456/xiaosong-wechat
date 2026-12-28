@@ -199,6 +199,7 @@ Page({
     this.render();
   },
   mode(e) {
+    if (this.data.busy) return;
     this.setData({ mode:e.currentTarget.dataset.mode, annual:false, status:'', keyword:'',limit:60 });
     this.tab = '';
     this.render();
@@ -207,37 +208,37 @@ Page({
     this.setData({ limit: this.data.limit + 60 });
     this.refreshDetails();
   },
-  migrate(file) {
-    const selected = file?.path && file?.name ? file : null;
-    wx.navigateTo({ url:'/statements/migrate', success:result => {
-      if (selected) result.eventChannel.emit('qing', selected);
-    } });
-  },
   classificationProgress(current, total) {
     this.setData({ status: '流水已保存，正在分类 ' + current + ' / ' + total });
   },
   async pick(selected) {
     if (this.data.busy) return;
-    try { await store.waitForBills(); } catch (e) { return this.setData({error:e.message}); }
-    const job = store.migration.status();
-    if (job && job.state !== 'done') return this.setData({error:'请等当前账单导入完成后再对账。'});
+    const owner = store.agentScope();
+    const ready = () => {
+      if (owner !== store.agentScope()) throw new Error('账本已切换，请重新选择文件。');
+      const job = store.migration.status();
+      if (job && job.state !== 'done') throw new Error('请先在「账本设置 → 账单导入」完成历史账单导入。');
+    };
     this.setData({ busy: true, status: '', error: '' });
     const messages = [];
     const months = new Set();
     let completed = false;
     try {
+      ready();
       const files = Array.isArray(selected) ? selected : await ui.statementFiles();
+      if (!files.length) return;
+      this.setData({status:store.status().syncing ? '正在同步已有流水…' : '正在读取支付账单…'});
+      await store.waitForBills();
       for (const f of files) {
+        ready();
         try {
           if (f.size > 12 * 1024 * 1024) throw new Error('单份文件请控制在 12 MB 以内。');
+          if (/\.json$/i.test(f.name)) throw new Error('请到「账本设置 → 账单导入」恢复备份。');
           let parsed, r;
           try {
             parsed = await reader.parse(f, ui.read);
           } catch (parseError) {
-            if (parseError.code === 'QING') {
-              if (files.length === 1 && /\.(csv|tsv|xlsx?)$/i.test(f.name)) return this.migrate(f);
-              throw parseError;
-            }
+            if (parseError.code === 'QING') throw parseError;
             if (!/\.(pdf|zip)$/i.test(f.name) || !store.status().connected) throw parseError;
             if (
               !(await ui.confirm(
@@ -247,25 +248,27 @@ Page({
               ))
             )
               continue;
+            ready();
             const before = new Set(store.ledger().map((item) => item.key));
             r = await this.cloudFile(f);
             await store.connect();
             for (const item of store.ledger()) if (!before.has(item.key)) months.add(item.date.slice(0,7));
           }
           if (parsed) {
-            if (!parsed.entries.length && !parsed.journal?.rows.length)
+            if (!parsed.entries.length)
               throw new Error('未找到可导入的交易，请检查账单日期、金额和文件格式。');
+            if (parsed.entries.some(row=>row.source === 'other') &&
+                !await ui.confirm('请确认账单来源',f.name + ' 中有来源不明的记录。仅用支付账单对账，历史明细请到「账本设置 → 账单导入」。','用于对账')) continue;
+            ready();
             r = await store.importEntries(parsed.entries, this.classificationProgress.bind(this));
-            await store.mergeJournal(parsed.journal);
-            for (const item of [...parsed.entries, ...(parsed.journal?.rows || [])]) months.add(item.date.slice(0,7));
+            for (const item of parsed.entries) months.add(item.date.slice(0,7));
             r.skipped = parsed.skipped;
           }
           completed = true;
           messages.push((files.length > 1 ? f.name + ' · ' : '') + '新增 ' + r.added + ' 笔，重复 ' + r.duplicates + ' 笔' +
             (r.skipped ? '，跳过 ' + r.skipped + ' 行' : '') +
             (r.modelCount ? '，DeepSeek 已分类 ' + r.modelCount + ' 笔' : '') +
-            (r.modelUnavailable || r.cloudFallback ? '，部分流水请手动分类' : '') +
-            (parsed?.journal?.rows.length ? '，已合并备份手记' : ''));
+            (r.modelUnavailable || r.cloudFallback ? '，部分流水请手动分类' : ''));
         } catch (e) {
           messages.push(f.name + '：' + e.message);
         }
@@ -278,8 +281,8 @@ Page({
         this.checkLimit = 24;
         const dates = [...months].sort().reverse();
         const manual = new Set(store.notebook().rows.map((item) => item.date.slice(0,7)));
-        const month = dates.find((key) => manual.has(key)) || dates[0] || this.data.month;
-        this.setData({ mode: '对账', month, keyword: '', limit: 60 });
+        const month = months.has(this.data.month) ? this.data.month : dates.find((key) => manual.has(key)) || dates[0] || this.data.month;
+        this.setData({ mode: '对账', month, annual:false, keyword: '', limit: 60 });
         if (months.size > 1) messages.push('共 ' + months.size + ' 个月，点顶部月份切换。');
       }
       this.setData({ busy: false, status: messages.join('\n') });

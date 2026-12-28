@@ -11,8 +11,15 @@ Page({
   },
   onShow() {
     this.refresh();
+    this.offJob?.();
+    if (!this.data.assistant) this.offJob = store.migration.watch(job => {
+      const label = job && job.state !== 'done' ? job.title + ' · ' + job.percent + '%' : '';
+      if (label !== this.data.importStatus) this.setData({importStatus:label});
+    });
     if (cloudEnv && this.data.assistant) return this.checkAI();
   },
+  onHide() { this.offJob?.(); },
+  onUnload() { this.offJob?.(); },
   assistantSettings() { wx.navigateTo({ url:'/pages/account/index?assistant=1' }); },
   trash() { this.setData({showTrash:!this.data.showTrash}); },
   async bringBack(e) {

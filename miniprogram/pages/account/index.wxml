@@ -15,7 +15,7 @@
       <button class="menu-row" bindtap="preferences" data-page="categories" disabled="{{busy || locked}}">收支分类<view class="chevron"></view></button>
     </view>
     <view class="sheet list-sheet group">
-      <button class="menu-row" bindtap="migrate" disabled="{{busy || locked}}">账单导入<view class="chevron"></view></button>
+      <button class="menu-row" bindtap="migrate" disabled="{{busy || locked}}">账单导入<view class="hint">{{importStatus || '历史明细与备份'}} <view class="chevron"></view></view></button>
       <button class="menu-row" bindtap="exportBills" disabled="{{busy || locked}}">账单导出<view class="chevron"></view></button>
       <button wx:if="{{removed.length}}" class="menu-row" bindtap="trash">流水回收站 · {{removed.length}}<view class="chevron"></view></button>
       <block wx:if="{{showTrash && removed.length}}">

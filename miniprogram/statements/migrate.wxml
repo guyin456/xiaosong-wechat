@@ -27,14 +27,9 @@
   </block>
   <view wx:elif="{{!ready}}">
     <view class="sheet steps">
-      <view class="section-title">支付账单</view>
-      <view class="row-note">微信、支付宝或银行卡，导入后和手记对账。</view>
-      <button class="primary wide" bindtap="payments" disabled="{{busy}}">从微信选择账单</button>
-    </view>
-    <view class="sheet steps">
-      <view class="section-title">记账明细</view>
+      <view class="section-title">导入历史明细</view>
       <view class="row-note">从记账软件导出的 Excel 或 CSV，可选月份、调整日期列。</view>
-      <button class="secondary wide" bindtap="choose" disabled="{{busy}}">选择表格并预览</button>
+      <button class="primary wide" bindtap="choose" disabled="{{busy}}" loading="{{busy}}">选择表格并预览</button>
     </view>
     <view class="sheet list-sheet steps">
       <button class="menu-row" bindtap="restore" disabled="{{busy}}">恢复小松备份 <text class="hint">JSON <view class="chevron"></view></text></button>
