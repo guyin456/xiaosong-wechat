@@ -140,7 +140,8 @@ function assignments(defs, rows, overrides = {}) {
   for (const row of rows) {
     if (row.reportKind !== 'refund') continue;
     const override = overrides[row.key] || (row.manualId && overrides['manual:'+row.manualId]);
-    const original = !row.chosenCategory && row.order && originals.get(order(row));
+    const original = row.refundOf != null ? result.get(row.refundOf) :
+      !row.chosenCategory && row.order && originals.get(order(row));
     result.set(row.key, available.has(override) ? override : original || automatic(row));
   }
   return result;
@@ -251,7 +252,7 @@ function household(book,month) {
   const rest={key:'other',name:'未分罐',spent:0,entries:[]};
   const fixed={key:'scheduled',name:'固定开销',spent:0,entries:[]};
   for (const row of stats.expenses) {
-    const scheduled = row.kind === 'fixed';
+    const scheduled = row.kind === 'fixed' || row.fixedRefund;
     const category = family.categoryOf(row);
     const bucket = scheduled ? fixed : byCategory.get(category) || rest;
     if (row.payment) bucket.spent += row.amount;

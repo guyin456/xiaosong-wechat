@@ -74,6 +74,21 @@ function applyChanges(entries, book) {
   }
   return result;
 }
+// Refund and purchase keys are private to this book, unrelated to payment matching.
+function refundLinks(raw,rows) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('退款关联格式有误。');
+  const manual = new Map(rows.map(row=>['manual:'+row.id,row]));
+  const result = {};
+  const keyOK = key => billKey(key) || /^manual:m[a-z0-9]{6,40}$/.test(key);
+  for (const [credit,paid] of Object.entries(raw)) {
+    if (!keyOK(credit) || typeof paid !== 'string' || (paid && !keyOK(paid)) || credit === paid)
+      throw new Error('退款与原订单标识无效。');
+    if ((credit.startsWith('manual:') && manual.get(credit)?.kind !== 'refund') ||
+        (paid.startsWith('manual:') && manual.get(paid)?.kind !== 'expense')) continue;
+    result[credit] = paid;
+  }
+  return result;
+}
 function validate(data) {
   if (!data || !Array.isArray(data.rows) || !Array.isArray(data.accepted) ||
       !Number.isSafeInteger(data.revision) || data.revision < 0) throw new Error('手记格式有误。');
@@ -100,6 +115,7 @@ function validate(data) {
     return record;
   });
   const normalized = { rows, accepted: [...data.accepted], revision: data.revision };
+  if (data.refunds != null) normalized.refunds = refundLinks(data.refunds, rows);
   if (data.changes != null) normalized.changes = changesFrom(data.changes);
   if (data.catalog) normalized.catalog = validateCatalog(data.catalog, ids);
   if (JSON.stringify(normalized).length > 240000) throw new Error('手记存储空间不足，请先导出备份。');
@@ -118,6 +134,7 @@ function merge(current, incoming) {
     next.rows.push(row);
   }
   for (const key of normalized.accepted) if (!used.has(key)) next.accepted.push(key);
+  if (current.refunds || normalized.refunds) next.refunds = {...normalized.refunds,...current.refunds};
   if (current.changes || normalized.changes) next.changes = {...normalized.changes,...current.changes};
   if (current.catalog || normalized.catalog) next.catalog = mergeCatalog(current.catalog, normalized.catalog);
   return validate(next);

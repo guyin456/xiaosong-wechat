@@ -21,6 +21,8 @@ function line(row) {
     (category !== '待分类' && category) || labels[kind];
   return {
     key:row.key, date:row.date, label, icon:row.icon || require('./icons').picture(category,kind),
+    refundLabel:row.refundOf ? '已关联原订单' : row.refundIssue ? '请核对退款' :
+      row.returnedCents ? (row.returnedCents === row.cents ? '已全退' : '已退 ' + cash(row.returnedCents)) : '',
     source:sourceName(row) + (row.manualId && row.source !== 'manual' ? ' · 已配对' : ''),
     kind:labels[kind], category, credit,
     amount:(credit ? '+' : kind === 'expense' ? '−' : '') + cash(row.cents),

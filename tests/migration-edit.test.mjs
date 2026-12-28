@@ -635,3 +635,188 @@ test('jar editor persists separate private and family budgets, with private subc
   assert.equal(store.notebook().catalog.jars.length,1);
   screen.onUnload();
 });
+
+test('refund editor links across months, caps multiple credits, follows the original jar and survives restart',async t=>{
+  const {load,page,api}=fixture(t);
+  const store=load();
+  await store.connect();
+  const purchase=page('pages/entry/index');
+  purchase.setData({amount:'55.50',channel:'cash',category:'餐饮 / 早餐',note:'小面馆',date:'2025-04-29'});
+  await purchase.save();
+  const key='manual:'+purchase.id;
+  const first=page('pages/entry/index',{refundOf:encodeURIComponent(key)});
+  assert.equal(first.data.kind,'refund');
+  assert.equal(first.data.amount,'55.5');
+  first.setData({date:'2025-04-28',amount:'20.12'});
+  await first.save();
+  assert.match(first.data.error,/早于/);
+  first.setData({date:'2025-05-02'});
+  await first.save();
+  assert.equal(first.data.error,'');
+  const second=page('pages/entry/index');
+  second.select(tap({key:'kind',value:'refund'}));
+  second.chooseOrder();
+  second.searchOrders({detail:{value:'面馆'}});
+  assert.equal(second.data.orders[0].balance,'¥35.38');
+  second.pickOrder(tap({key}));
+  second.setData({date:'2025-05-10',amount:'35.39'});
+  await second.save();
+  assert.match(second.data.error,/可退/);
+  second.setData({amount:'35.38'});
+  await second.save();
+  assert.equal(second.data.error,'');
+  const reloaded=load();
+  await reloaded.connect();
+  const paid=page('pages/entry/index',{id:purchase.id});
+  assert.equal(paid.data.purchase.full,true);
+  assert.equal(paid.data.purchase.returns.length,2);
+  paid.setData({amount:'50'});
+  await paid.save();
+  assert.match(paid.data.error,/已退/);
+  await paid.remove();
+  assert.match(paid.data.error,/解除关联/);
+  const all=reloaded.checkedLedger().rows;
+  assert.deepEqual(all.map(r=>r.categoryPath),Array(3).fill('餐饮 / 早餐'));
+  const assignments=require('../miniprogram/lib/jars').assignments([{key:'test',name:'随心'}],all,{[key]:'test'});
+  assert.deepEqual([...assignments.values()],['test','test','test']);
+  const report=require('../miniprogram/lib/ledger-view');
+  assert.equal(report.totals(all).net,'¥0');
+  assert.equal(report.totals(all.filter(r=>r.date.startsWith('2025-05'))).net,'¥-55.50');
+  const edit=page('pages/entry/index',{id:first.id});
+  assert.equal(edit.data.original.balance,'¥20.12');
+  edit.setData({amount:'10.01'});
+  await edit.save();
+  assert.equal(reloaded.checkedLedger().rows[0].returnedCents,4539);
+  const detach=page('pages/entry/index',{id:second.id});
+  detach.clearOrder();
+  await detach.save();
+  assert.equal(reloaded.checkedLedger().rows[0].returnedCents,1001);
+  const last=page('pages/entry/index',{id:first.id});
+  await last.remove();
+  assert.equal(reloaded.checkedLedger().rows[0].returnedCents,undefined);
+  assert.equal((await api().getJournal()).refunds['manual:'+first.id],undefined);
+});
+
+test('statement auto-links can be detached and retargeted, including an imported refund on an unrelated order',async t=>{
+  const {load,page}=fixture(t);
+  const store=load();
+  await store.connect();
+  const purchase={...rows(1)[0],key:'wechat:pay100',source:'wechat',order:'transaction100',cents:8000};
+  const other={...purchase,key:'wechat:pay200',order:'transaction200',category:'日用购物'};
+  const credit={...purchase,key:'wechat:credit100',kind:'refund',cents:3200,date:'2026-02-04'};
+  await store.importEntries([credit,purchase,other]);
+  const open=key=>page('pages/entry/index',{bill:encodeURIComponent(key)});
+  const edit=open(credit.key);
+  assert.equal(edit.data.original.key,purchase.key);
+  edit.clearOrder();
+  await edit.save();
+  assert.equal(open(credit.key).data.original,undefined);
+  const attach=open(credit.key);
+  attach.chooseOrder();
+  attach.pickOrder(tap({key:other.key}));
+  await attach.save();
+  assert.equal(attach.data.error,'');
+  assert.equal(open(credit.key).data.original.key,other.key);
+  assert.equal(open(purchase.key).data.purchase.returns.length,0);
+  assert.equal(open(other.key).data.purchase.balance,'¥48');
+  const old=store.notebook();
+  assert.deepEqual(journal.merge(journal.empty(),old).refunds,old.refunds);
+  assert.throws(()=>journal.validate({...old,refunds:{[credit.key]:credit.key}}),/原订单/);
+  const next=load();
+  await next.connect();
+  assert.equal(next.checkedLedger().rows.find(r=>r.key===credit.key).categoryPath,'日用购物');
+});
+
+test('shared refunds keep private details private and return to the original fixed payment across months',async t=>{
+  const {load,page,api}=fixture(t);
+  await api().familyCreate({initial:{items:[
+    {kind:'fixed',id:'myrent1',month:'2025-01',name:'房租',cents:50000,owner:'a',payer:'a'}]}});
+  const store=load();
+  await store.connect();
+  const purchase=page('pages/entry/index');
+  purchase.setData({amount:'500',channel:'cash',category:'住房水电 / 房租',note:'私人房东',date:'2025-04-29'});
+  await purchase.save();
+  const credit=page('pages/entry/index',{refundOf:'manual:'+purchase.id});
+  assert.equal(credit.data.sharing,true);
+  credit.setData({date:'2025-05-08',amount:'150',note:'私人备注'});
+  await credit.save();
+  assert.equal(credit.data.error,'');
+  const book=await api().familyGet({});
+  const refund=book.items.find(r=>r.kind==='refund');
+  assert.equal(refund.refundOf,'auto_'+purchase.id);
+  assert.doesNotMatch(JSON.stringify(book),/私人/);
+  assert.deepEqual(family.report(book,'2025-05').groups,{joint:0,a:35000,b:0});
+  assert.equal(require('../miniprogram/lib/jars').household(book,'2025-05').summary.fixed,'¥-150');
+  const adjust=page('pages/entry/index',{id:purchase.id});
+  adjust.setData({amount:'550'});
+  await adjust.save();
+  assert.equal(adjust.data.error,'');
+  assert.equal(family.report(await api().familyGet({}),'2025-04').paid,55000);
+  const hidden=page('pages/entry/index');
+  hidden.setData({amount:'10',sharing:false,channel:'cash',date:'2025-04-30'});
+  await hidden.save();
+  const back=page('pages/entry/index',{refundOf:'manual:'+hidden.id});
+  assert.equal(back.data.sharing,false);
+  await back.save();
+  assert.equal((await api().familyGet({})).items.length,3);
+});
+
+test('family refund links validate across separate pages on add, edit and removal',async t=>{
+  const {api}=fixture(t);
+  const seed=Array.from({length:193},(_,i)=>({kind:'expense',id:'order'+i,month:'2025-01',cents:7000,
+    owner:'joint',payer:'a',name:'买菜',category:'餐饮'}));
+  let book=await api().familyCreate({initial:{items:seed}});
+  const change=async action=>book=await api().familyChange({id:book.id,revision:book.revision,change:action});
+  const refund={type:'add',kind:'refund',month:'2025-03',id:'return1',name:'退款',cents:3200,owner:'joint',payer:'b',refundOf:'order0'};
+  await change(refund);
+  await assert.rejects(change({...refund,id:'return2',cents:3801}),/可退/);
+  await change({type:'edit',month:'2025-03',id:'return1',cents:4000});
+  await assert.rejects(change({...refund,id:'return2',cents:3001}),/可退/);
+  await change({...refund,id:'return2',cents:3000});
+  const stats=family.report(book,'2025-03');
+  assert.equal(stats.paidBy.a,-7000);
+  assert.equal(stats.paidBy.b,0);
+  await assert.rejects(change({type:'remove',month:'2025-01',id:'order0'}),/关联退款/);
+  for (const id of ['return1','return2']) await change({type:'remove',month:'2025-03',id});
+  await change({type:'remove',month:'2025-01',id:'order0'});
+  assert.equal(book.items.length,192);
+});
+
+test('ambiguous or placeholder orders never link, and matching an imported pair preserves the manual refund',()=>{
+  const {reconcile}=require('../miniprogram/lib/reconcile');
+  const {CashBills}=require('../miniprogram/lib/engine');
+  const placeholder=CashBills.parseRows([['交易时间','交易类型','交易对方','收/支','金额(元)','商户单号'],
+    ['2026-01-01','扫码付款','商家','支出','55','/'],['2026-01-02','退款','商家','收入','10','/']],{source:'wechat'});
+  assert.equal(reconcile(placeholder.entries,journal.empty()).rows[1].refundOf,'');
+  const purchase={...placeholder.entries[0],order:'order1'};
+  const refund={...placeholder.entries[1],order:'order1'};
+  const other={...purchase,key:'wechat:second'};
+  assert.equal(reconcile([purchase,other,refund],journal.empty()).rows[2].refundOf,'');
+  assert.equal(reconcile([purchase,{...refund,cents:5600}],journal.empty()).rows[1].refundIssue,true);
+  const notes=journal.validate({...journal.empty(),rows:[purchase,refund].map((r,i)=>({
+    id:'morder0'+i,kind:r.kind,channel:'wechat',cents:r.cents,date:r.date,note:'',category:'餐饮'})),
+    refunds:{'manual:morder01':'manual:morder00'}});
+  const result=reconcile([refund,purchase],notes);
+  assert.equal(result.rows.length,2);
+  assert.equal(result.rows[0].refundOf,purchase.key);
+  assert.equal(result.rows[1].returnedCents,1000);
+  assert.equal(CashBills.summarize(result.rows).refund,1000);
+});
+
+test('household-only purchases accept partial refunds from their detail actions',async t=>{
+  const {load,page}=fixture(t);
+  load();
+  const instance=page('pages/family/index',{month:'2025-03'});
+  await tick();
+  const order={id:'expense1',kind:'expense',month:'2025-03',name:'家具',cents:40000,owner:'joint',payer:'a',author:'a'};
+  instance.paint({self:'a',items:[order]});
+  wx.showActionSheet=({itemList,success})=>success({tapIndex:itemList.indexOf('记退款')});
+  instance.inspect(tap({id:order.id}));
+  assert.equal(instance.data.draft,'400');
+  instance.setData({refundMonth:'2025-04',draft:'120'});
+  await instance.save();
+  assert.equal(instance.data.error,'');
+  assert.equal(instance.book.items[1].refundOf,order.id);
+  assert.equal(instance.data.month,'2025-04');
+  assert.equal(instance.data.paid,'¥-120');
+});

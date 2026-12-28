@@ -88,7 +88,10 @@
         <button wx:for="{{shortcuts}}" wx:key="*this" data-name="{{item}}" class="{{itemName === item ? 'active' : ''}}" bindtap="chooseName">{{item}}</button>
       </view>
       <input wx:if="{{placeholder}}" class="entry" data-field="itemName" value="{{itemName}}" maxlength="32" placeholder="{{placeholder}}" bindinput="type" aria-label="名称" />
-      <picker wx:if="{{kind==='expense' || kind==='refund'}}" range="{{categories}}" bindchange="pickCategory">
+      <picker wx:if="{{refundMonth}}" mode="date" fields="month" value="{{refundMonth}}" start="{{refundStart}}" end="{{today}}" data-field="refundMonth" bindchange="type">
+        <view class="row category-pick"><text>退款到账月份</text><view>{{refundMonth}} <view class="chevron"/></view></view>
+      </picker>
+      <picker wx:elif="{{kind==='expense' || (kind==='refund' && !editing)}}" range="{{categories}}" bindchange="pickCategory">
         <view class="row category-pick"><text>家庭分类</text><view>{{category || '按名称匹配'}} <view class="chevron"/></view></view>
       </picker>
       <view class="hint">{{fromBill ? (remote ? '仅共享名称、月份、金额、付款人和关联标识，私人备注保留在个人账本。' : '私人备注保留在个人账本。') : hint}}</view>

@@ -87,8 +87,13 @@ function annotate(rows, catalog = emptyCatalog()) {
     row.categoryPath = custom || imported || (kind === 'income' ? '其他收入' : fallback);
     row.categoryGroup = parent(row.categoryPath);
     row.icon = require('./icons').picture(row.categoryPath,kind,catalog);
+    if (row.reportKind === 'expense' || row.returnedCents) originals.set(row.key,row);
+    if (row.refundOf != null) {
+      if (row.refundOf && !custom) refunds.push({row,order:row.refundOf});
+      continue;
+    }
     if (!row.order) continue;
-    const order = row.source + ':' + row.order;
+    const order = 'order:' + row.source + ':' + row.order;
     if (row.reportKind === 'expense') {
       const prior = originals.get(order);
       originals.set(order,prior === undefined || prior?.categoryPath === row.categoryPath ? row : null);

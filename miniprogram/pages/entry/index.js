@@ -9,6 +9,7 @@ const art=require('../../lib/icons');
 const optionsList = () => options({...kinds,transfer:'划转',review:'待核对'});
 const preference = (scope) => 'squirrel-channel-' + scope;
 Page({
+  ...require('./refund')(store),
   data: {
     amount: '', note: '', date: '', kind: 'expense', channel: 'wechat', category: '',
     kinds: options(kinds), channels: options(channels), sharing: false, error: '', busy: false,
@@ -31,6 +32,7 @@ Page({
         kinds:optionsList(), kind, note:patch?.note || '', amount:String(bill.cents/100), date:bill.date,
         category:bill.categoryPath || '',icon:bill.icon, source:require('../../lib/reconcile').sourceName(bill),
         merchant:bill.merchant || bill.description, matched:!!bill.manualId, adjusted:!!patch});
+      this.initOrder(options);
       wx.setNavigationBarTitle({title:'修改流水'});
       return;
     }
@@ -69,20 +71,25 @@ Page({
     fields.channelName = channels[fields.channel];
     if (fields.category) fields.icon=art.picture(fields.category,fields.kind,ledger.catalog);
     this.setData(fields);
+    this.initOrder(options);
     this.previewJar();
   },
   previewJar() {
-    if (this.old || this.bill || this.scope!==store.agentScope()) return;
+    if (this.scope!==store.agentScope()) return;
+    if ((this.old || this.bill) && !this.order) return this.setData({personalJar:'',sharedJar:''});
     const {kind,category,note,sharing,date}=this.data;
     let personalJar='',sharedJar='';
     if (kind!=='income' && (category || this.jar)) {
       const base=categories.base(category,note);
       const row={key:'preview',reportKind:kind,reportCategory:base,categoryPath:category,merchant:note};
-      const key=require('../../lib/jars').assignments(this.defs,[row],{preview:this.jar}).get(row.key);
+      const jars = require('../../lib/jars');
+      const key = this.order ? jars.assignments(this.defs,[this.order],store.jarChoices()).get(this.order.key)
+        : jars.assignments(this.defs,[row],{preview:this.jar}).get(row.key);
       personalJar=this.defs.find(d=>d.key===key)?.name || '';
       const book=sharing && this.family && this.family.id===store.familyLink()?.id ? store.cachedFamily() : null;
       if (book?.jars?.length) {
-        const monthly=kind==='expense' && book.items.some(it=>it.kind==='fixed' && it.name===base &&
+        const original=this.order?.manualId && book.items.find(it=>it.id==='auto_'+this.order.manualId);
+        const monthly=original?.kind==='payment' || kind==='expense' && book.items.some(it=>it.kind==='fixed' && it.name===base &&
           (it.owner==='joint' || it.owner===book.self) && it.month<=date.slice(0,7) && (!it.until || it.until>date.slice(0,7)));
         sharedJar=monthly ? '固定开销' : book.jars.find(j=>j.paths.includes(base))?.name || '未分罐';
       }
@@ -95,6 +102,7 @@ Page({
   },
   select(event) {
     const { key, value } = event.currentTarget.dataset;
+    if (key === 'kind' && value !== this.data.kind && this.order) this.clearOrder();
     if (key === 'kind' && categories.prefix(value) !== categories.prefix(this.data.kind))
       this.setData({ category:'' });
     this.setData({ [key]: value, error: '' });
@@ -120,6 +128,8 @@ Page({
     if (!this.family || (!this.data.sharing && !this.linked)) return;
     const target = {id:this.family.id,note:this.id,share:!!row && this.data.sharing,
       defaultOn:!this.old && !this.override};
+    if (target.share && row.kind === 'refund' && this.order?.manualId &&
+        this.family.linked.includes(this.order.manualId)) target.parentNote=this.order.manualId;
     if (target.share && !this.old && row.kind === 'expense') {
       // A payment may have been shared before its matching hand entry existed.
       const book = store.notebook();
@@ -133,12 +143,15 @@ Page({
     if (this.data.busy || !this.bill) return;
     const {key,manualId} = this.bill;
     const {kind,date,note,category} = this.data;
+    if (action!=='save' && this.current?.returnedCents)
+      return this.setData({error:'请先在退款记录中解除关联，再删除或恢复原订单。'});
     if (action === 'delete' && !await ui.confirm('移到回收站？',
       (manualId ? '配对的手记会保留。' : '') + '这笔流水将退出个人统计，可在账本设置恢复。已共享的家庭记录不变。','删除')) return;
     if (action === 'reset' && !await ui.confirm('恢复导入值？','取消对这笔流水的金额、日期、收支类型、备注和分类的修改。','恢复')) return;
     this.setData({busy:true,error:''});
     try {
       await store.updateJournal(book => {
+        this.saveOrder(book,action==='save' ? kind : '');
         const changes = book.changes || (book.changes = {});
         if (action === 'delete') {
           changes[key] = {...changes[key],deleted:true};
@@ -149,7 +162,7 @@ Page({
           categories.tag(book,key,kind,'');
         } else {
           changes[key] = {date,cents,kind,note};
-          if (this.picked || categories.prefix(kind) !== categories.prefix(this.originalKind))
+          if (!this.order && (this.picked || categories.prefix(kind) !== categories.prefix(this.originalKind)))
             categories.tag(book,key,kind,category);
           if (manualId && (this.bill.cents !== cents || this.bill.date !== date || kind !== this.originalKind)) {
             const row = book.rows.find(row => row.id === manualId);
@@ -165,12 +178,15 @@ Page({
   async remove() {
     if (this.bill) return this.changeBill('delete');
     if (this.data.busy || !this.old) return;
+    if (this.current?.returnedCents) return this.setData({error:'请先在退款记录中解除关联，再删除原订单。'});
     if (!(await ui.confirm('删除这笔手记？', this.linked ? '对应的家庭记录会一起删除。原始支付流水保留。' : '保留导入的原始流水和已经记入家庭的记录。', '删除'))) return;
     this.setData({ busy: true });
     try {
       await store.updateJournal((draft) => {
+        this.saveOrder(draft,'');
         draft.rows = draft.rows.filter((row) => row.id !== this.id);
       }, this.revision, this.scope, this.syncTarget(null));
+      this.getOpenerEventChannel?.()?.emit?.('saved',this.old.date.slice(0,7));
       wx.navigateBack();
     } catch (error) { this.setData({ busy: false, error: error.message }); }
   },
@@ -181,6 +197,8 @@ Page({
       return this.setData({ error: '金额需要大于 0，最多填两位小数。' });
     if (date > this.data.today) return this.setData({ error: '请选择今天或之前的日期。' });
     const cents = Math.round(Number(amount) * 100);
+    const orderError = this.checkOrder(kind,cents,date);
+    if (orderError) return this.setData({error:orderError});
     if (this.bill) return this.changeBill('save',cents);
     const category = kind === 'income' ? '其他' : categories.base(this.data.category,note);
     const row = { id: this.id, date, cents, note: note.trim(), kind, channel, category };
@@ -195,7 +213,8 @@ Page({
       await store.updateJournal((draft) => {
         if (old) draft.rows = draft.rows.map((entry) => entry.id === row.id ? row : entry);
         else draft.rows.push(row);
-        if (!old || this.picked || categories.prefix(old.kind) !== categories.prefix(kind))
+        this.saveOrder(draft,kind);
+        if (!this.order && (!old || this.picked || categories.prefix(old.kind) !== categories.prefix(kind)))
           categories.tag(draft, 'manual:' + row.id, kind, this.data.category);
       }, this.revision, this.scope, this.syncTarget(row));
     } catch (error) {
@@ -203,7 +222,7 @@ Page({
       return;
     }
     try { wx.setStorageSync(preference(this.scope), channel); } catch {}
-    if (this.jar && kind !== 'income' && store.agentScope() === this.scope) {
+    if (this.jar && kind === 'expense' && store.agentScope() === this.scope) {
       try { store.chooseJar('manual:'+row.id,this.jar); }
       catch { ui.toast('流水已保存，请在明细中重新选钱罐。'); }
     }
@@ -224,6 +243,17 @@ Page({
   },
   onShow() {
     if (this.data.saved) return wx.navigateBack();
+    if (this.orderUpdated && this.scope===store.agentScope()) {
+      this.orderUpdated=false;
+      this.revision=store.notebook().revision;
+      if (this.bill) {
+        this.bill=store.checkedLedger().rows.find(row=>row.key===this.bill.key);
+        if (!this.bill) return this.setData({disabled:true,error:'流水已变动，请返回刷新。'});
+      }
+      this.setData({original:null,purchase:null});
+      this.order=null;
+      this.initOrder({});
+    }
     if (this.data.category) this.setData({icon:art.picture(this.data.category,this.data.kind,store.notebook().catalog)});
   },
 });

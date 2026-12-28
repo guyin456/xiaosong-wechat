@@ -33,7 +33,11 @@ async function syncNote(tx, scope, target, previous, next, AppError) {
   const id = 'auto_' + target.note, source = 'manual_' + target.note;
   const apply = action => parts.change(action, side, book.members.length === 2, family.change);
   try {
-    if (updating) {
+    const editInPlace = updating && before.kind==='expense' && await parts.hasRefunds(id);
+    if (editInPlace && (!target.share || row?.kind!=='expense' || row.category!==before.category ||
+        row.date.slice(0,7)!==before.date.slice(0,7)))
+      throw new AppError('这笔家庭支出已关联退款，请先处理对应退款再变更月份、分类或共享范围。');
+    if (updating && !editInPlace) {
       await apply({type:'remove',id,month:before.date.slice(0,7)});
       linked.delete(target.note);
     }
@@ -49,7 +53,11 @@ async function syncNote(tx, scope, target, previous, next, AppError) {
         r.name === name && (r.owner === side || r.owner === 'joint') &&
         r.month <= month && (!r.until || r.until > month)) : [];
       if (fixed.length > 1) throw new AppError('同名固定开销有多项，请取消同步后在家庭账本选一项记实付。');
-      await apply({type:'add',id,source,month,name,cents:row.cents,owner:side,payer:side,
+      // Only a note already synced by this member can become a shared parent.
+      const original = next.refunds?.['manual:'+row.id];
+      const note = original?.startsWith('manual:') ? original.slice(7) : target.parentNote;
+      const refundOf = kind==='refund' && linked.has(note) ? 'auto_'+note : undefined;
+      await apply({type:editInPlace ? 'edit' : 'add',id,source,month,name,cents:row.cents,owner:side,payer:side,refundOf,
         kind:fixed.length ? 'payment' : kind,fixedId:fixed[0]?.id});
       linked.add(row.id);
     }

@@ -29,7 +29,15 @@ function partition(book, tx) {
     }
     return index(key)[key];
   }
+  function credit(item,delta) {
+    const key='r'+item.refundOf;
+    const keys=index(key,true);
+    const total=(keys[key] || 0)+delta;
+    if (total) keys[key]=total;
+    else delete keys[key];
+  }
   function bind(item, n, remove = false) {
+    if (item.refundOf) credit(item,remove ? -item.cents : item.cents);
     const id = 'i' + item.id;
     if (remove) delete index(id, true)[id];
     else index(id, true)[id] = n;
@@ -92,6 +100,19 @@ function partition(book, tx) {
       const months = await lookup('p' + fixed) || [];
       for (const month of months) subset.push({ fixedId: fixed, month });
     }
+    // Only the original page and a cumulative amount are needed across years.
+    const parent = old?.refundOf || (adding && action.kind==='refund' && action.refundOf);
+    if (parent) {
+      const page = await lookup('i'+parent);
+      const paid = page!=null && (await load(page)).find(r=>r.id===parent);
+      if (!paid) throw new Error('这笔原订单已变动，请刷新家庭账本。');
+      subset.push(paid);
+    }
+    const ref=parent || (old && ['expense','payment'].includes(old.kind) && old.id);
+    if (ref) {
+      const otherCredits=(await lookup('r'+ref) || 0) - (old?.refundOf ? old.cents : 0);
+      if (otherCredits) subset.push({kind:'refund',refundOf:ref,cents:otherCredits});
+    }
     const next = validate({ items: subset, goal: book.goal }, action, side, paired);
     const replacement = next.items.find(r => r.id === action.id);
     book.rules = next.items.filter(family.recurring);
@@ -101,6 +122,7 @@ function partition(book, tx) {
       book.pages = Math.max(n + 1, book.pages);
       book.count++;
     } else if (replacement) {
+      if (old.refundOf) credit(old,replacement.cents-old.cents);
       rows[rows.indexOf(old)] = replacement;
     } else {
       bind(old, n, true);
@@ -131,6 +153,10 @@ function partition(book, tx) {
     init();
     return !!(await lookup('s'+source));
   }
-  return { init, change, flush, read, hasSource };
+  async function hasRefunds(id) {
+    init();
+    return !!(await lookup('r'+id));
+  }
+  return { init, change, flush, read, hasSource, hasRefunds };
 }
 module.exports = { partition, pageKey, indexKey, SIZE };

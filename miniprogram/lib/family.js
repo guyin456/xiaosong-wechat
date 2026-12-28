@@ -21,6 +21,17 @@ const active = (item, month) => recurring(item)
   ? item.month <= month && (!item.until || month < item.until)
   : item.month === month;
 
+function refunded(items,id) {
+  return items.reduce((sum,r)=>r.refundOf===id ? sum+r.cents : sum,0);
+}
+function linkRefund(items,entry,id) {
+  const parent=items.find(r=>r.id===id);
+  if (!validKey(id) || !parent || !['expense','payment'].includes(parent.kind) || parent.month>entry.month)
+    throw new Error('这笔退款需要关联当月或更早的家庭支出。');
+  const returned=refunded(items,id) - (items.find(r=>r.id===entry.id && r.refundOf===id)?.cents || 0);
+  if (entry.cents + returned > parent.cents) throw new Error('这笔退款超过家庭原订单的可退金额。');
+  Object.assign(entry,{refundOf:id,name:parent.name,owner:parent.owner,payer:parent.payer,category:categoryOf(parent)});
+}
 function change(book, action, self, paired) {
   const name = action.name;
   const cents = action.cents;
@@ -54,6 +65,8 @@ function change(book, action, self, paired) {
           (!other.until || other.until > item.month) && (!item.until || item.until > other.month))))
         throw new Error('已有同名固定开销，请核对。');
     }
+    if (item.refundOf) linkRefund(items,next,item.refundOf);
+    if (refunded(items,item.id)>cents) throw new Error('这笔支出金额不能小于已退款金额。');
     items[items.indexOf(item)] = next;
     return {...shared,goal:book.goal,items};
   }
@@ -61,6 +74,7 @@ function change(book, action, self, paired) {
     if (!item || !active(item, month)) throw new Error('这条记录已经变动，请刷新。');
     if (paired && item.author !== self && !(recurring(item) && item.owner === self))
       throw new Error('请让记录这笔账的人操作。');
+    if (refunded(items,item.id)) throw new Error('这笔支出已关联退款，请先处理对应退款。');
     if (items.some((row) => row.fixedId === item.id && row.month >= month))
       throw new Error('这项固定开销还有实付记录，请先撤销相应月份的实付。');
     if (recurring(item) && month > item.month)
@@ -100,7 +114,8 @@ function change(book, action, self, paired) {
     if (kind === 'expense' && items.some((row) => row.kind === 'fixed' && row.name === entry.name && active(row, month)))
       throw new Error('已有同名固定开销，请点对应项目记实付，避免重复计算。');
   }
-  if (paired && entry.owner === other(self) && kind !== 'payment')
+  if (kind==='refund' && action.refundOf) linkRefund(items,entry,action.refundOf);
+  if (paired && entry.owner === other(self) && kind !== 'payment' && !entry.refundOf)
     throw new Error('请由另一半记录自己的收入、固定开销和存入。');
   if (action.source) {
     if (!['expense', 'payment', 'receipt', 'refund'].includes(kind) || !validKey(action.source)) throw new Error('流水标识无效。');
@@ -113,6 +128,11 @@ function change(book, action, self, paired) {
 
 function report(book, month) {
   const rows = book.items.filter((row) => active(row, month));
+  const purchases = new Map(), credits = new Map();
+  for (const r of book.items) {
+    if (r.kind==='expense' || r.kind==='payment') purchases.set(r.id,r);
+    if (r.refundOf) credits.set(r.refundOf,(credits.get(r.refundOf)||0)+r.cents);
+  }
   const payments = new Map(rows.filter((row) => row.kind === 'payment').map((row) => [row.fixedId, row]));
   const groups = { joint: 0, a: 0, b: 0 };
   const paidBy = { a: 0, b: 0 };
@@ -126,9 +146,12 @@ function report(book, month) {
     if (row.kind === 'receipt') receipts[row.owner] += row.cents;
     if (row.kind === 'deposit') deposits[row.owner] += row.cents;
     if (row.kind === 'refund') {
-      paidBy[row.payer] -= row.cents;
-      groups.joint -= row.cents;
-      expenses.push({ ...row, amount:-row.cents, payment:row });
+      const parent = purchases.get(row.refundOf);
+      const refund = parent ? {...row,owner:parent.owner,payer:parent.payer,name:parent.name,
+        category:categoryOf(parent),fixedRefund:parent.kind==='payment',originalMonth:parent.month} : row;
+      paidBy[refund.payer] -= row.cents;
+      groups[refund.owner || 'joint'] -= row.cents;
+      expenses.push({ ...refund, amount:-row.cents, payment:refund });
       continue;
     }
     if (!['fixed', 'expense'].includes(row.kind)) continue;
@@ -137,7 +160,8 @@ function report(book, month) {
     if (payment) paidBy[payment.payer] += amount;
     else held += amount;
     groups[row.owner] += amount;
-    expenses.push({ ...row, amount, payment: payment || null });
+    const returned = payment && credits.get(payment.id);
+    expenses.push({ ...row, amount, payment: payment || null, ...(returned && {returned}) });
   }
   const total = groups.joint + groups.a + groups.b;
   const saved = book.items.reduce((sum, row) =>
@@ -150,4 +174,4 @@ function report(book, month) {
   };
 }
 
-module.exports = { categoryOf, empty, change, report, other, recurring };
+module.exports = { refunded, categoryOf, empty, change, report, other, recurring };

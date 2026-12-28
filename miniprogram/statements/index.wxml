@@ -130,6 +130,7 @@
           <view class="entry-text">
             <view class="entry-name">{{item.label}}</view>
             <view class="row-note brief">{{item.shortDate}} · {{item.source}}{{item.kind === '支出' ? '' : ' · ' + item.kind}}</view>
+            <view wx:if="{{item.refundLabel}}" class="row-note credit">{{item.refundLabel}}</view>
             <view wx:if="{{item.origin}}" class="row-note">{{item.origin}}</view>
           </view>
           <view class="entry-amount">

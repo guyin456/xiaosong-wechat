@@ -69,6 +69,7 @@ async function updateJournal(change, expectedRevision, expectedScope, family) {
         (expectedRevision != null && expectedRevision !== old.revision))
       throw new Error('账本有更新，请返回后重新核对。');
     const draft = { revision: old.revision, rows: old.rows.map((row) => ({ ...row })), accepted: [...old.accepted] };
+    if (old.refunds) draft.refunds = { ...old.refunds };
     if (old.changes) draft.changes = { ...old.changes };
     if (old.catalog) draft.catalog = journal.mergeCatalog(old.catalog);
     const next = journal.validate(change(draft) || draft);
@@ -87,6 +88,8 @@ async function updateJournal(change, expectedRevision, expectedScope, family) {
           throw Object.assign(new Error('云端版本暂不支持修改，请刷新后重试。'),{code:'CONFLICT'});
         if (catalog && !saved.catalog) saved = { ...saved, catalog };
       } else saved = { ...next, revision: old.revision + 1 };
+      if (next.refunds && !saved.refunds)
+        throw Object.assign(new Error('云端暂不支持退款关联，请刷新后重试。'),{code:'CONFLICT'});
       if (next.catalog?.jars && !saved.catalog?.jars)
         throw Object.assign(new Error('云端暂不支持钱罐关联，请刷新后重试。'),{code:'CONFLICT'});
     } catch (error) {
@@ -100,7 +103,7 @@ async function updateJournal(change, expectedRevision, expectedScope, family) {
   } finally { writingNotes = false; }
 }
 function mergeJournal(incoming) {
-  if (incoming?.rows?.length || incoming?.accepted?.length || incoming?.catalog || incoming?.changes)
+  if (incoming?.rows?.length || incoming?.accepted?.length || incoming?.catalog || incoming?.changes || incoming?.refunds)
     return updateJournal((current) => journal.merge(current, incoming));
 }
 function jarChoices() {

@@ -55,7 +55,7 @@ function clean(raw) {
 }
 function service(raw, appid, openid, env = {}, actor = '', action = '') {
   if (appid !== APPID || typeof openid !== 'string' || !openid)
-    throw new AppError('请在小松记账里使用本人微信登录。', 'AUTH');
+    throw new AppError('请在小松账本里使用本人微信登录。', 'AUTH');
   const scope = digest(appid + '|' + openid).slice(0, 32),
     prefix = scope + '-b-',
     pid = scope + '-plan',
@@ -215,6 +215,7 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
           throw new AppError('另一台设备已更新手记，请刷新后再试。', 'CONFLICT');
         // Older clients submit only rows and matches. Keep their existing category data.
         if (!next.catalog && current?.catalog) next = journal.validate({ ...next, catalog:current.catalog });
+        if (current?.refunds && !next.refunds) next.refunds = current.refunds;
         if (current?.changes && !next.changes) next.changes = current.changes;
         if (current?.catalog?.jars && !next.catalog?.jars) next.catalog.jars = current.catalog.jars;
         if (current?.catalog?.icons && !next.catalog?.icons) next.catalog.icons = current.catalog.icons;

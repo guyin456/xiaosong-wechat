@@ -131,7 +131,8 @@ Page({
     const rows = stats.expenses.map((item) => ({
       id: item.id, name: item.name, value: currency(item.amount), paid: !!item.payment,
       note: labels[item.owner] + (item.kind === 'fixed' ? ' · 每月固定' : item.kind === 'refund' ? ' · 退款' : ' · 日常') +
-        (item.payment ? ' · ' + labels[item.payment.payer] + (item.kind === 'refund' ? '收到' : '支付') : ' · 已预留'),
+        (item.payment ? ' · ' + labels[item.payment.payer] + (item.kind === 'refund' ? '收到' : '支付') : ' · 已预留') +
+        (item.originalMonth ? ' · 原单 '+item.originalMonth : item.returned ? ' · 已退 '+currency(item.returned) : ''),
     })).reverse();
     const start = this.offset || 0;
     this.setData({
@@ -220,7 +221,8 @@ Page({
     this.source = '';
     this.fixedId = '';
     this.editing = null;
-    this.setData({ editing:false,kind: '', draft: '', itemName:'', fromBill: false, error: '' });
+    this.refundParent=null;
+    this.setData({ refundMonth:'',editing:false,kind: '', draft: '', itemName:'', fromBill: false, error: '' });
   },
   start(event) {
     const kind = event.currentTarget.dataset.kind;
@@ -256,9 +258,19 @@ Page({
     this.clearDraft();
     ui.toast('已更新家庭账本');
   },
+  recordRefund(item) {
+    const remaining=item.cents-family.refunded(this.book.items,item.id);
+    if (remaining<=0) return ui.toast('这笔订单已全额退款。');
+    const today=CashPlan.today().slice(0,7);
+    this.compose('refund',String(remaining/100),null,item.name);
+    this.refundParent=item;
+    this.setData({category:family.categoryOf(item),payer:item.payer,refundStart:item.month,refundMonth:today,
+      today,title:'退款 · '+item.name,hint:item.month+' 原单 '+currency(item.cents)+'，还可退 '+currency(remaining)});
+  },
   changeEntry(item) {
     this.compose(item.kind,String(item.cents/100),null,item.name);
     this.editing = {item,revision:this.book.revision};
+    if (item.refundOf) this.refundParent=this.book.items.find(r=>r.id===item.refundOf);
     this.setData({title:item.kind === 'payment' ? '修改本月实付' : '修改记录',
       editing:true,owner:item.owner,payer:item.payer,category:family.categoryOf(item),
       hint:family.recurring(item) ? '修改整项计划，从 ' + item.month + ' 起生效，已记实付不变。' : '仅更新家庭账本，个人账单不变。'});
@@ -279,11 +291,19 @@ Page({
         await this.commit({type:'edit',month,id:item.id,...values,payer});
         return;
       }
+      if (kind==='refund' && this.refundParent) {
+        values.refundOf=this.refundParent.id;
+        values.month=this.data.refundMonth;
+      }
       const change = {
         type: kind === 'goal' ? 'goal' : 'add', id: ui.id(), kind, month, ...values,
         owner, payer, fixedId: this.fixedId, source: this.source,
       };
       await this.commit(change);
+      if (values.refundOf) {
+        this.setData({month:values.month});
+        this.paint(this.book);
+      }
       if (kind !== 'goal') this.setData({ tab: ['income', 'deposit'].includes(kind) ? 'deposits' : 'expenses' });
     });
   },
@@ -309,6 +329,9 @@ Page({
       choices.push(['撤销本月实付', () => this.remove(payment)]);
     if (!payment && (!this.book.paired || item.author === this.book.self || (repeat && item.owner === this.book.self)))
       choices.push([repeat ? '从本月起停用' : '删除记录', () => this.remove(item)]);
+    if (['payment','expense'].includes(linked.kind) && linked.month<=CashPlan.today().slice(0,7)
+      && (!this.book.paired || linked.author===this.book.self) && family.refunded(this.book.items,linked.id)<linked.cents)
+      choices.push(['记退款',()=>this.recordRefund(linked)]);
     if (!choices.length) return ui.toast('请由记录人修改这笔账。');
     wx.showActionSheet({ itemList: choices.map((option) => option[0]), success: (result) => choices[result.tapIndex][1]() });
   },

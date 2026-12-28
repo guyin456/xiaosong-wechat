@@ -1,4 +1,18 @@
 <view class="page">
+  <block wx:if="{{choosingOrder}}">
+    <view class="row order-heading"><text>选择原订单</text><button class="link" bindtap="closeOrders">取消</button></view>
+    <input class="order-search" placeholder="搜索商户、分类、金额或日期" value="{{query}}" bindinput="searchOrders" confirm-type="search" aria-label="搜索原订单"/>
+    <view class="sheet list-sheet">
+      <button wx:for="{{orders}}" wx:key="key" class="menu-row" data-key="{{item.key}}" bindtap="pickOrder">
+        <image class="cat-icon" src="{{item.icon}}"/>
+        <view class="order-body"><view class="order-name">{{item.label}}</view><view class="row-note">{{item.date}} · {{item.source}}</view></view>
+        <view class="order-money">{{item.amount}}<view class="row-note">可退 {{item.balance}}</view></view>
+      </button>
+      <view wx:if="{{!orders.length}}" class="hint no-orders">没有找到可退款的支出，请核对搜索词和退款日期。</view>
+    </view>
+    <button wx:if="{{hasMoreOrders}}" class="link wide" bindtap="moreOrders">查看更多</button>
+  </block>
+  <block wx:else>
   <view class="switcher">
     <button wx:for="{{kinds}}" wx:key="key" class="{{kind === item.key ? 'selected' : ''}}" data-key="kind" data-value="{{item.key}}" bindtap="select">{{item.label}}</button>
   </view>
@@ -12,12 +26,36 @@
     <view class="price"><text>¥</text><input class="number" type="digit" focus="{{!editing && !busy}}" value="{{amount}}" data-key="amount" bindinput="input" maxlength="12" placeholder="0.00" placeholder-class="ghost" aria-label="金额" confirm-type="done"/></view>
     <input class="note" value="{{note}}" data-key="note" bindinput="input" maxlength="{{imported ? 120 : 50}}" placeholder="备注（选填）" placeholder-class="ghost"/>
   </view>
+  <view wx:if="{{kind==='expense' && purchase}}" class="sheet list-sheet returns">
+    <view class="row order-bar">
+      <view><view class="amount">{{purchase.full ? '已全额退款' : '还可退 ' + purchase.balance}}</view>
+        <view class="row-note" wx:if="{{purchase.returns.length}}">已退 {{purchase.returned}} · {{purchase.returns.length}} 笔</view></view>
+      <button wx:if="{{!purchase.full}}" class="secondary small" data-key="{{purchase.key}}" data-refund="{{true}}" disabled="{{busy}}" bindtap="visitRecord">记退款</button>
+    </view>
+    <button wx:for="{{purchase.returns}}" wx:key="key" class="menu-row" data-key="{{item.key}}" bindtap="visitRecord">
+      <view class="order-body"><view class="order-name">{{item.label}}</view><view class="hint">{{item.date}} · 退款</view></view>
+      <view class="amount credit">+{{item.amount}}</view><view class="chevron"/>
+    </button>
+  </view>
+  <view wx:if="{{kind==='refund'}}" class="sheet list-sheet returns">
+    <view class="row order-bar">
+      <text>原订单</text>
+      <button class="link" bindtap="chooseOrder" disabled="{{busy}}">{{original ? '更换' : '关联支出'}} <view class="chevron"/></button>
+    </view>
+    <button wx:if="{{original}}" class="menu-row" data-key="{{original.key}}" bindtap="visitRecord">
+      <image class="cat-icon" src="{{original.icon}}"/>
+      <view class="order-body"><view class="order-name">{{original.label}}</view><view class="row-note">{{original.date}} · {{original.amount}}</view></view>
+      <view class="order-money">可退 {{original.balance}}</view><view class="chevron"/>
+    </button>
+    <view wx:if="{{original}}" class="row"><text class="hint">退款按到账日冲减支出</text><button class="link unlink" bindtap="clearOrder" disabled="{{busy}}">解除关联</button></view>
+  </view>
   <view class="sheet list-sheet options">
     <view wx:if="{{imported}}" class="row option"><text>{{source}}</text><text class="merchant">{{merchant}}</text></view>
     <picker wx:else range="{{channels}}" range-key="label" value="{{channelIndex}}" bindchange="channel">
       <view class="row option"><text>{{kind === 'expense' ? '支付方式' : '收款方式'}}</text><view>{{channelName}} <view class="chevron"></view></view></view>
     </picker>
-    <button class="row option category" bindtap="category" disabled="{{busy}}">
+    <view wx:if="{{original}}" class="row option"><text>跟随原分类</text><text class="merchant">{{category}}</text></view>
+    <button wx:else class="row option category" bindtap="category" disabled="{{busy}}">
       <text>分类</text><view class="row"><image wx:if="{{category && icon}}" class="cat-icon" src="{{icon}}"/><text>{{category || '自动分类'}}</text> <view class="chevron"></view></view>
     </button>
     <button wx:if="{{canSync || (kind === 'expense' && !editing)}}" class="share row" disabled="{{busy}}" bindtap="toggle" role="checkbox" aria-checked="{{sharing}}">
@@ -34,4 +72,5 @@
   <button class="wide primary" bindtap="save" disabled="{{busy || disabled}}" loading="{{busy}}">{{sharing && canSync ? '保存并同步' : sharing && kind === 'expense' ? '保存并继续' : editing ? '保存修改' : '保存'}}</button>
   <button class="wide link" wx:if="{{adjusted}}" bindtap="resetBill" disabled="{{busy}}">恢复导入值</button>
   <button class="wide link remove" wx:if="{{editing}}" bindtap="remove" disabled="{{busy}}">{{imported ? '删除流水' : '删除手记'}}</button>
+  </block>
 </view>

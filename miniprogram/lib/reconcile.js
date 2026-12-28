@@ -2,6 +2,7 @@ const { CashBills: bills } = require('./engine');
 const { channels, kinds } = require('./journal');
 
 const history = require('./history');
+const refunds = require('./refunds');
 const day = (date) => Date.parse(date + 'T00:00:00Z') / 86400000;
 const channelOf = history.channel;
 const sourceName = (entry) => entry.source === 'manual' ? '手记 · ' + channels[entry.channel] :
@@ -43,7 +44,8 @@ function manualEntry(row, pending) {
 
 // First collapse card/wallet copies. Then allocate each original transaction to at most one note.
 function reconcile(entries, journal) {
-  const rows = bills.joined(require('./journal').applyChanges(entries, journal));
+  const entriesInBook = require('./journal').applyChanges(entries, journal);
+  const rows = bills.joined(entriesInBook.map(r=>r.order && !refunds.orderKey(r) ? {...r,order:''} : r));
   history.checkHistory(rows);
   const imported = rows.filter((e) => Object.prototype.hasOwnProperty.call(kinds, e.reportKind));
   const accepted = new Set(journal.accepted);
@@ -67,6 +69,10 @@ function reconcile(entries, journal) {
     buckets.get(key).push(bill);
   }
   const exactUses = new Map();
+  const orderByKey = new Map();
+  if (journal.refunds) for (const entry of imported) {
+    if (entry.reportKind==='expense' && entry.order) orderByKey.set(entry.key,refunds.orderKey(entry));
+  }
   for (const row of journal.rows) {
     if (cases.has(row.id)) continue;
     if (row.separate || row.channel === 'cash') {
@@ -78,6 +84,10 @@ function reconcile(entries, journal) {
     for (const offset of [0, -1, 1, -2, 2]) {
       const bucket = buckets.get(row.kind + (day(row.date) + offset)) || [];
       for (const bill of bucket) {
+        // Two refunds of the same amount may belong to different purchases.
+        const original = row.kind==='refund' && journal.refunds?.['manual:'+row.id];
+        if (original && bill.order && orderByKey.has(original) && orderByKey.get(original)!==refunds.orderKey(bill)
+            && original.startsWith(bill.source+':')) continue;
         const candidate = match(row, bill, offset);
         if (!candidate) continue;
         choices.push(candidate);
@@ -101,6 +111,7 @@ function reconcile(entries, journal) {
     for (const choice of item.choices) pending.add(choice.bill.key);
     rows.push(manualEntry(item.row, contested));
   }
+  refunds.attach(rows,journal.refunds);
   const only = [...free.values()].filter((bill) => !history.isQing(bill) && !pending.has(bill.key));
   const confirmed = imported.filter((bill) => accepted.has(bill.key));
   const reviews = rows.filter((e) => e.source !== 'manual' && e.reportKind === 'review');

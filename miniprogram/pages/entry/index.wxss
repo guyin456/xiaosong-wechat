@@ -23,3 +23,13 @@
 .jar-targets {display:flex;flex-wrap:wrap;gap:10rpx;margin:18rpx 0 8rpx}
 .jar-targets view {color:var(--berry);background:#f2e5ea;padding:8rpx 18rpx;border-radius:28rpx;font-size:24rpx;overflow-wrap:anywhere}
 .jar-targets .family-target {color:#235b52;background:#e2f1eb}
+.returns {margin-top:22rpx}
+.order-bar {min-height:98rpx;padding:12rpx 0}
+.returns .order-bar + button.menu-row {border-top:1rpx solid var(--line)}
+.order-body {min-width:0;flex:1}
+.order-name {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.order-money {text-align:right;font-size:27rpx;font-weight:600}
+.page button.unlink {font-size:25rpx;color:var(--muted)}
+.order-heading {font-size:35rpx;font-weight:600}
+.order-search {background:#efe8e3;border-radius:24rpx;height:86rpx;margin:16rpx 0 22rpx;padding:0 28rpx;font-size:28rpx}
+.no-orders {padding:48rpx 0;text-align:center}
