@@ -1,0 +1,13 @@
+{
+  "name": "xiaosong-wechat",
+  "private": true,
+  "engines": { "node": ">=22.16" },
+  "scripts": {
+    "test": "node scripts/prepare.mjs --mini-only --check && node --test tests/*.test.mjs",
+    "cloud:setup": "npm ci --prefix scripts/cloud --ignore-scripts --no-audit --no-fund && git config --local core.hooksPath .githooks",
+    "cloud:login": "node scripts/cloud/node_modules/@cloudbase/cli/bin/tcb login --flow web",
+    "cloud:status": "node scripts/cloud/deploy.mjs --status",
+    "cloud:check": "node scripts/cloud/deploy.mjs --check",
+    "deploy": "node scripts/cloud/deploy.mjs --deploy"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "xiaosong-cloud-tools",
+  "private": true,
+  "devDependencies": {
+    "@cloudbase/cli": "3.11.0"
+  }
+}
