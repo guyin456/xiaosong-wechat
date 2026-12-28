@@ -51,8 +51,37 @@
       <image class="avatar" src="/assets/squirrel.png" aria-hidden="true"/>问小松
     </button>
   </view>
-  <view class="section"><text class="section-title">最近记录</text>
+  <view id="recent" class="section recent-heading">
+    <button class="row period-toggle" bindtap="toggleRange" aria-expanded="{{rangeOpen}}">
+      <text class="section-title">最近记录</text>
+      <view class="period-tag {{rangeOpen?'expanded':''}}">{{period.name}} <view class="chevron"/></view>
+    </button>
     <button wx:if="{{hasBills}}" class="link" bindtap="navigate" data-to="bills">全部账单 <view class="chevron"></view></button>
+  </view>
+  <view class="sheet dates-sheet" wx:if="{{rangeOpen}}">
+    <view class="row"><text class="amount">选择日期</text><button class="link" bindtap="closeRange">取消</button></view>
+    <view class="periods">
+      <button wx:for="{{periods}}" wx:key="key" data-key="{{item.key}}" bindtap="chooseRange" class="{{(customOpen ? item.key==='custom' : item.key===period.key) ? 'selected' : ''}}">
+        {{item.key==='month' ? (isCurrent?'本月':month) : item.name}}
+      </button>
+    </view>
+    <block wx:if="{{customOpen}}">
+      <view class="row dates">
+        <picker mode="date" value="{{draftStart}}" end="{{today}}" data-field="draftStart" bindchange="editDate">
+          <view class="hint">开始日期</view><view>{{draftStart}} <view class="chevron"/></view>
+        </picker>
+        <text class="hint">至</text>
+        <picker mode="date" value="{{draftEnd}}" end="{{today}}" data-field="draftEnd" bindchange="editDate">
+          <view class="hint">结束日期</view><view>{{draftEnd}} <view class="chevron"/></view>
+        </picker>
+      </view>
+      <view wx:if="{{rangeError}}" class="warn">{{rangeError}}</view>
+      <button class="primary wide" bindtap="customRange">查看记录</button>
+    </block>
+    <view wx:else class="hint">近 3 天、7 天、30 天均含今天，仅筛选下方记录。</view>
+  </view>
+  <view wx:if="{{period.key!=='month'}}" class="row range-summary">
+    <text>{{rangeText}} · {{recentCount}} 笔</text><text wx:if="{{recentCount}}" class="amount">净支出 {{recentNet}}</text>
   </view>
   <view wx:if="{{recent.length}}" class="sheet list-sheet">
     <button class="menu-row" wx:for="{{recent}}" wx:key="key" bindtap="navigate" data-to="day" data-id="{{item.editId}}" data-bill="{{item.key}}" data-day="{{item.date}}">
@@ -62,6 +91,12 @@
   </view>
   <view wx:else class="sheet start">
     <view class="object book"><image src="/assets/objects.jpg" aria-hidden="true"/></view>
-    <view>{{hasMonth ? '还没有已确认的收支' : '这个月还没有记录'}}</view>
+    <view>{{period.key!=='month' ? '这段时间没有已确认的收支' : hasMonth ? '还没有已确认的收支' : '这个月还没有记录'}}</view>
+    <button wx:if="{{period.key!=='month'}}" class="link" data-key="month" bindtap="chooseRange">返回{{isCurrent?'本月':month}}</button>
+  </view>
+  <view wx:if="{{recentPages>1}}" class="row pagination">
+    <button class="link" disabled="{{!recentPage}}" data-step="-1" bindtap="changePage">上一页</button>
+    <text class="hint">{{recentPage+1}} / {{recentPages}} 页 · 共 {{recentCount}} 笔</text>
+    <button class="link" disabled="{{recentPage+1>=recentPages}}" data-step="1" bindtap="changePage">下一页</button>
   </view>
 </view>

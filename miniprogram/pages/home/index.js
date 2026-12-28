@@ -1,10 +1,10 @@
 const store = require('../../lib/store');
 const ui = require('../../lib/ui');
 const { CashPlan } = require('../../lib/engine');
-const { dashboard } = require('../../lib/ledger-view');
+const { dashboard, periods, recentRange, recentPage } = require('../../lib/ledger-view');
 
 Page({
-  data: { locked:true, lockError:'', busy:false, recent:[] },
+  data: { locked:true, lockError:'', busy:false, recent:[], periods, rangeOpen:false, customOpen:false, rangeError:'' },
   onShow() {
     this.offSync?.();
     this.offSync = store.watchSync(()=>this.render());
@@ -25,22 +25,74 @@ Page({
     const value = e.detail?.value;
     if (!CashPlan.validDay(value + '-01') || value > CashPlan.today().slice(0,7)) return;
     this.chosen = value;
+    this.resetRecent();
     this.render();
   },
-  thisMonth() { this.chosen = ''; this.render(); },
+  thisMonth() { this.chosen = ''; this.resetRecent(); this.render(); },
+  closeRange() {
+    this.setData({rangeOpen:false,customOpen:false,rangeError:'',draftStart:'',draftEnd:''});
+  },
+  resetRecent() {
+    this.filter=undefined;
+    this.recentIndex=0;
+    this.closeRange();
+  },
+  toggleRange() {
+    if (this.data.locked) return;
+    if (this.data.rangeOpen) return this.closeRange();
+    this.setData({rangeOpen:true});
+    wx.nextTick?.(()=>wx.pageScrollTo?.({selector:'#recent',duration:150}));
+  },
+  chooseRange(e) {
+    const key=e.currentTarget.dataset.key;
+    if (this.data.locked || !periods.some(p=>p.key===key)) return;
+    if (key==='custom') return this.setData({customOpen:true,rangeError:'',
+      draftStart:this.data.period.start,draftEnd:this.data.period.end});
+    this.applyRange({key});
+  },
+  editDate(e) {
+    const field=e.currentTarget.dataset.field;
+    if (['draftStart','draftEnd'].includes(field)) this.setData({[field]:e.detail.value,rangeError:''});
+  },
+  customRange() {
+    this.applyRange({key:'custom',start:this.data.draftStart,end:this.data.draftEnd});
+  },
+  applyRange(filter) {
+    if (this.data.locked || this.owner!==store.agentScope()) return;
+    const {today,month}=this.data;
+    try { recentRange(today,month,filter); }
+    catch (e) { return this.setData({rangeError:e.message}); }
+    this.filter=filter;
+    this.recentIndex=0;
+    this.closeRange();
+    this.render();
+  },
+  changePage(e) {
+    if (this.data.locked || this.owner!==store.agentScope()) return;
+    const index=this.data.recentPage+Number(e.currentTarget.dataset.step);
+    if (!Number.isInteger(index) || index<0 || index>=this.data.recentPages) return;
+    const list=recentPage(store.checkedLedger().rows,this.data.today,this.data.period,index);
+    this.recentIndex=list.recentPage;
+    this.setData(list);
+    wx.pageScrollTo?.({selector:'#recent',duration:130});
+  },
   render() {
     if (this.owner !== store.agentScope()) {
       this.owner = store.agentScope();
+      this.resetRecent();
       this.chosen = '';
     }
     const state = store.status();
     if (state.cloud && !state.connected) {
-      this.setData({ locked:true, lockError:state.syncMessage || this.data.lockError, recent:[], net:'', income:'', hasBills:false, pending:0 });
+      this.resetRecent();
+      this.setData({period:null,recentCount:0,recentNet:'',rangeText:'', locked:true, lockError:state.syncMessage || this.data.lockError, recent:[], net:'', income:'', hasBills:false, pending:0 });
       return;
     }
+    const dashboardData=dashboard(store.checkedLedger(),CashPlan.today(),this.chosen || undefined,this.filter,this.recentIndex);
+    this.recentIndex=dashboardData.recentPage;
     this.setData({ locked:false, lockError:'', cloud:state.cloud,
       syncing:state.syncing, syncMessage:state.syncMessage,
-      ...dashboard(store.checkedLedger(), CashPlan.today(), this.chosen || undefined) });
+      ...dashboardData });
   },
   async reconnect(refresh = false) {
     if (this.connecting) return;

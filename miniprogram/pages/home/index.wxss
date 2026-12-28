@@ -28,3 +28,19 @@
 .page .start .link {margin-top:8rpx}
 
 .migration-tip{background:#f7e9d9;padding:0 24rpx;border-radius:24rpx;margin-bottom:18rpx;color:var(--berry);font-size:26rpx}
+.recent-heading { flex-wrap:wrap; gap:6rpx; }
+.page .period-toggle { gap:14rpx; min-height:72rpx; }
+.period-tag { display:flex; align-items:center; gap:12rpx; color:var(--berry); font-size:24rpx; background:#e3eee6; border-radius:30rpx; padding:8rpx 20rpx; font-weight:560; }
+.period-tag .chevron { transform:rotate(135deg); margin:-5rpx 0 0; width:12rpx; height:12rpx; }
+.period-tag.expanded .chevron { transform:rotate(-45deg); margin-top:5rpx; }
+.dates-sheet { padding:20rpx 24rpx 24rpx; margin-bottom:20rpx; }
+.dates-sheet .amount, .range-summary .amount { max-width:none; text-align:left; }
+.periods { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12rpx; margin:18rpx 0; }
+.page .periods button { padding:18rpx 2rpx; font-size:26rpx; background:var(--paper); border-radius:18rpx; }
+.page .periods .selected { background:var(--berry); color:white; }
+.dates { margin:12rpx 0 22rpx; }
+.dates picker { flex:1; padding:16rpx; font-size:27rpx; border:2rpx solid var(--line); border-radius:18rpx; }
+.dates .chevron { width:12rpx; height:12rpx; }
+.range-summary { flex-wrap:wrap; font-size:24rpx; color:var(--muted); margin:0 4rpx 14rpx; }
+.range-summary .amount { color:var(--ink); font-size:25rpx; }
+.pagination { margin:18rpx 0 0; padding:0 8rpx; }

@@ -453,3 +453,73 @@ test('budget adjustment protects itemized costs and preserves income, annual res
   assert.equal(store.composerText(store.agentScope()),'未完成的输入');
   page.onUnload();
 });
+
+test('recent ranges include both boundary dates, handle leap days and keep the monthly headline intact',()=>{
+  const {dashboard,recentRange}=require('../miniprogram/lib/ledger-view.js');
+  const today='2024-03-01';
+  const result={cases:[],reviews:[],rows:[
+    ['2024-01-31','expense',20000],['2024-02-01','expense',3000],['2024-02-23','expense',500],
+    ['2024-02-24','income',900000],['2024-02-27','expense',300],['2024-02-28','expense',400],
+    ['2024-02-29','refund',200],['2024-03-01','expense',800],['2024-03-01','duplicate',5200],
+    ['2024-03-01','transfer',6500],['2024-03-01','review',3750],
+  ].map(([date,reportKind,cents],i)=>({source:'wechat',reportKind,cents,date,key:'wechat:date'+i,
+    reportCategory:'餐饮',time:'12:00:00'}))};
+  const show=filter=>dashboard(result,today,undefined,filter);
+  const recent=show({key:'three'});
+  assert.deepEqual(recent.recent.map(r=>r.date),['2024-03-01','2024-02-29','2024-02-28']);
+  assert.equal(recent.net,'¥8');
+  assert.equal(recent.recentNet,'¥10');
+  assert.equal(show({key:'week'}).recentCount,5);
+  assert.equal(show({key:'thirty'}).period.start,'2024-02-01');
+  assert.equal(show({key:'thirty'}).recentCount,7);
+  assert.equal(show({key:'custom',start:'2024-02-29',end:'2024-02-29'}).recentNet,'¥-2');
+  assert.equal(recentRange(today,'2024-02').end,'2024-02-29');
+  assert.equal(recentRange('2025-01-01','2025-01',{key:'week'}).start,'2024-12-26');
+  for(const [start,end] of [['2023-02-29',today],[today,'2024-03-02'],[today,'2024-02-29'],['',today]])
+    assert.throws(()=>show({key:'custom',start,end}));
+});
+
+test('home applies custom ranges, keeps earlier filters on cancel, pages past five transactions and resets on month changes',async()=>{
+  store.clearLocal();
+  const rows=Array.from({length:34},(_,i)=>({source:'wechat',key:'wechat:recent'+i,category:'餐饮',merchant:'明细'+i,
+    time:'12:30:00',date:i?'2024-02-01':'2024-01-31',kind:'expense',cents:100+i}));
+  await store.importEntries(rows);
+  const page=openPage(home);
+  page.pickMonth({detail:{value:'2024-02'}});
+  const net=page.data.net;
+  assert.equal(page.data.recent.length,5);
+  const field=(field,value)=>page.editDate({...tap({field}),detail:{value}});
+  page.toggleRange();
+  page.chooseRange(tap({key:'custom'}));
+  field('draftStart','2024-03-01');
+  page.customRange();
+  assert.match(page.data.rangeError,/起止日期/);
+  assert.equal(page.data.period.key,'month');
+  field('draftStart','2024-01-31');
+  field('draftEnd','2024-02-01');
+  page.customRange();
+  assert.equal(page.data.rangeOpen,false);
+  assert.equal(page.data.recentCount,34);
+  assert.equal(page.data.recentPages,3);
+  const seen=new Set(page.data.recent.map(r=>r.key));
+  for(let i=1;i<=2;i++) {
+    page.changePage(tap({step:1}));
+    for (const r of page.data.recent) seen.add(r.key);
+  }
+  assert.equal(seen.size,34);
+  page.toggleRange();
+  page.chooseRange(tap({key:'custom'}));
+  field('draftStart','2024-01-05');
+  page.closeRange();
+  page.onShow();
+  assert.equal(page.data.period.start,'2024-01-31');
+  assert.equal(page.data.recentPage,2);
+  assert.equal(page.data.net,net);
+  page.chooseRange(tap({key:'three'}));
+  assert.equal(page.data.period.end,CashPlan.today());
+  assert.equal(page.data.net,net);
+  page.pickMonth({detail:{value:'2024-01'}});
+  assert.equal(page.data.period.key,'month');
+  assert.equal(page.data.recentCount,1);
+  page.onUnload();
+});
