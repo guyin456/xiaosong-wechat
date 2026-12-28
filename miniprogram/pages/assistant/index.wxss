@@ -100,8 +100,13 @@
   border-radius: 35rpx;
   box-shadow: 0 5rpx 26rpx rgba(76, 46, 30, 0.055);
 }
+.input-row { display:flex; align-items:flex-end; gap:14rpx; }
+.input-row .send-btn { flex:none; }
+.send-line { margin-top:10rpx; }
 .message-input {
-  width: 100%;
+  flex: 1;
+  min-width:0;
+  width: 0;
   min-height: 65rpx;
   max-height: 160rpx;
   padding: 7rpx 14rpx 16rpx;
@@ -128,7 +133,7 @@
   -webkit-user-select: none;
   touch-action: none;
 }
-.chat-app .has-text .hold-idle, .chat-app .send-btn.inactive {
+.chat-app .send-btn.inactive {
   background: #f5eee8;
   color: var(--berry);
 }

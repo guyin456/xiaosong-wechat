@@ -1,4 +1,5 @@
 const { CashPlan, CashBills } = require('./engine');
+const rules = require('./jar-rules');
 const channels = { wechat: '微信', alipay: '支付宝', bank: '银行卡', cash: '现金', any: '不确定' };
 const kinds = { expense: '支出', income: '收入', refund: '退款' };
 const has = (map, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(map, key);
@@ -31,11 +32,13 @@ function validateCatalog(raw, ids) {
       icons[path] = id;
     }
   }
-  return { added:[...new Set(raw.added)], hidden:[...new Set(raw.hidden)], tags, ...(raw.icons && {icons}) };
+  return { added:[...new Set(raw.added)], hidden:[...new Set(raw.hidden)], tags, ...(raw.icons && {icons}),
+    ...(raw.jars !== undefined && {jars:rules.validate(raw.jars,validPath)}) };
 }
 function mergeCatalog(current = emptyCatalog(), incoming = emptyCatalog()) {
   return { added:[...new Set([...current.added, ...incoming.added])],
     hidden:[...new Set([...current.hidden, ...incoming.hidden])], tags:{...incoming.tags, ...current.tags},
+    ...((incoming.jars || current.jars) && {jars:rules.merge(current.jars,incoming.jars)}),
     ...((incoming.icons || current.icons) && {icons:{...incoming.icons,...current.icons}}) };
 }
 

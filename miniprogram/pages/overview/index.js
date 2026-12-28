@@ -5,15 +5,21 @@ const { totals } = require('../../lib/ledger-view');
 const jars = require('../../lib/jars');
 const ui = require('../../lib/ui');
 Page({
+  ...require('./buckets'),
   data: { plan: null, tab: 'jars', detail: false, error: '', showAll: false },
   onLoad(options={}) {
     this.from = options.from;
+    this.entryMonth = options.month;
+    if (options.scope==='family') this.setData({tab:'family'});
     if (finance.validDay(options.month+'-01')) this.month = this.forecastMonth = options.month;
   },
   onHide() { this.offSync?.(); },
-  onUnload() { this.offSync?.(); },
+  onUnload() { this.readId=(this.readId || 0)+1; this.offSync?.(); },
   switchTab(event) {
-    this.setData({ tab: event.currentTarget.dataset.tab });
+    if (this.data.saving) return;
+    const tab=event.currentTarget.dataset.tab;
+    this.setData({tab,editing:false,error:'',breakdown:null});
+    if (tab==='family' && !this.familyChecked) return this.readFamily();
   },
   togglePlans() {
     this.setData({ showAll: !this.data.showAll });
@@ -24,11 +30,12 @@ Page({
     this.offSync = store.watchSync(()=>this.render());
     this.render();
     const status = store.status();
+    if (this.data.ready) return this.readFamily();
     if (status.cloud && !status.connected && !this.checking) {
       this.checking = true;
       store
         .ensureOnline()
-        .then(() => this.render())
+        .then(() => { this.render(); return this.readFamily(); })
         .catch((e) => this.setData({ error: e.message }))
         .finally(() => {
           this.checking = false;
@@ -39,9 +46,13 @@ Page({
     try {
       const state = store.status();
       if (state.cloud && !state.connected) return this.setData({ready:false,plan:null,editing:false});
-      if (this.scope !== store.agentScope()) this.setData({editing:false});
+      if (this.scope !== store.agentScope()) {
+        this.familyBook=null;
+        this.setData({editing:false,jarEdit:null,house:null,breakdown:null});
+      }
       this.scope = store.agentScope();
-      const settings = jars.settingsFor(state);
+      const catalog = store.notebook().catalog;
+      const settings = jars.settingsFor(state,catalog?.jars);
       const plan = overview(state.profile, this.forecastMonth);
       const items = plan ? expenseRows(state.profile.settings) : [];
       const all = store.checkedLedger().rows;
@@ -57,7 +68,7 @@ Page({
         const key = row.categoryGroup || row.reportCategory;
         groups.set(key,(groups.get(key)||0)+(row.reportKind==='expense'?1:-1)*row.cents);
       }
-      const catalog = groups.size ? store.notebook().catalog : null;
+      const available = jars.freeBudget(settings);
       const allJars = [...amounts.monthly, ...amounts.cycles];
       this.setData({
         plan, ready:true, hasBudget:!!(state.profile || state.starter?.facts.spend),
@@ -66,6 +77,8 @@ Page({
         })),
         jars: {
           ...amounts,
+          available:available>0 ? money(available/100) : '',
+          excess:available<0 ? money(-available/100) : '',
           over: allJars.filter((item) => item.over).length,
           hasBills: !!rows.length, hasSettings:!!settings, income,
           spent: net,
@@ -88,6 +101,7 @@ Page({
     const value = e.detail.value;
     this.month = this.forecastMonth = finance.validDay(value+'-01') ? value : this.data.months[Number(value)];
     this.render();
+    this.paintFamily();
   },
   editBudget() {
     if (this.data.saving) return;
@@ -104,6 +118,8 @@ Page({
       if (this.scope !== store.agentScope() || this.revision !== state.revision)
         throw new Error('规划已更新，请取消后重新调整。');
       const next=jars.budgetChange(state,this.data.amount);
+      const gap=jars.freeBudget(jars.settingsFor(next,store.notebook().catalog?.jars));
+      if (gap<0) throw new Error('已分配的金额超出新预算 '+money(-gap/100)+'，请先调低钱罐预算。');
       const agent=require('../../lib/fixed').refreshAgent(store.agentState(),state,next);
       agent.draft.facts.spend=Number(this.data.amount);
       await store.saveAgent(next.profile,agent,this.revision,this.scope,undefined,store.chatVersion(),next.starter);
@@ -123,6 +139,7 @@ Page({
   openJar(e) {
     const { key, count } = e.currentTarget.dataset;
     if (this.leaving) return;
+    if (this.data.tab==='family') return this.familyDetailsFor(key);
     const month = this.data.month;
     if (!count) {
       if (this.data.jars.future) return ui.toast('未来月份仅展示预计分配。');
@@ -132,7 +149,7 @@ Page({
       const date = today.startsWith(month) ? today : month+'-01';
       this.leaving = true;
       return wx.navigateTo({url:'/pages/entry/index?fixed=1&date='+date,
-        success:r=>r.eventChannel.emit('charge',{name:jar.name,amount:'',jar:key}),
+        success:r=>r.eventChannel.emit('charge',{name:jar.name,amount:'',jar:key,path:jar.paths.length===1 ? jar.paths[0] : ''}),
         fail:()=>{this.leaving=false;}});
     }
     this.leaving = true;

@@ -87,6 +87,8 @@ async function updateJournal(change, expectedRevision, expectedScope, family) {
           throw Object.assign(new Error('云端版本暂不支持修改，请刷新后重试。'),{code:'CONFLICT'});
         if (catalog && !saved.catalog) saved = { ...saved, catalog };
       } else saved = { ...next, revision: old.revision + 1 };
+      if (next.catalog?.jars && !saved.catalog?.jars)
+        throw Object.assign(new Error('云端暂不支持钱罐关联，请刷新后重试。'),{code:'CONFLICT'});
     } catch (error) {
       if (error.code === 'CONFLICT' || error.code === 'MEMBERSHIP') await connect(false,scope.slice(3));
       throw error;

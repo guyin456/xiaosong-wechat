@@ -26,10 +26,12 @@ Page({
   data: {
     enabled: !!cloudEnv, busy: false, ready: false, error: '', month: '', draft: '', kind: '',
     invite: '', code: '', challenge: '', joining: false, manage: false, tab: 'expenses',
+    categories:require('../../lib/jar-rules').sharedCategories,
     itemName:'', shortcuts:['餐饮','日用','出行','居家'],
   },
   onLoad(options={}) {
     this.scope = store.agentScope();
+    this.fromJars = options.from==='jars' ? options.month : '';
     this.setData({ month: CashPlan.validDay(options.month+'-01') ? options.month : CashPlan.today().slice(0, 7) });
     this.getOpenerEventChannel?.()?.on?.('expense', (entry) => {
       this.imported = entry;
@@ -104,7 +106,7 @@ Page({
     }
     this.compose('expense', String(entry.cents / 100), null, entry.name);
     this.source = entry.key;
-    this.setData({ fromBill: true });
+    this.setData({ fromBill: true,category:family.categoryOf(entry) });
   },
   linkFixed(event) {
     const entry = this.data.openFixed[Number(event.detail.value)];
@@ -135,8 +137,9 @@ Page({
     this.setData({
       first: start + 1, hasPrev: start > 0, hasExpenses: rows.length > start + 50,
       hasRecords: stats.records.length > start + 50, rowCount: rows.length, recordCount: stats.records.length,
+      jarCount:book.jars?.length || 0,
       personalCloud:store.status().connected, autoSync:!!book.sync?.enabled,
-      showJoinCard:this.data.enabled && !book.id && !book.items.length && !book.goal,
+      showJoinCard:this.data.enabled && !book.id && !book.items.length && !book.goal && !book.jars?.length,
       canShare:!!book.id && !book.archived && book.id === store.familyLink()?.id && this.data.month <= CashPlan.today().slice(0,7),
       ready: true, remote: !!book.id, paired: !!book.paired, pending: book.pending || '',
       archive: !!book.archived, self, partner, members: [self, partner].map((side) => ({
@@ -186,7 +189,16 @@ Page({
       saved:month=>this.setData({month,tab:'expenses'}),
     }});
   },
-  chooseName(e) { this.setData({itemName:e.currentTarget.dataset.name}); },
+  openJars() {
+    if (this.data.busy || this.data.archive) return;
+    if (this.fromJars===this.data.month) return wx.navigateBack();
+    wx.navigateTo({url:'/pages/overview/index?scope=family&from=family&month='+this.data.month});
+  },
+  chooseName(e) {
+    const name=e.currentTarget.dataset.name;
+    this.setData({itemName:name,category:family.categoryOf({name})});
+  },
+  pickCategory(e) { this.setData({category:this.data.categories[Number(e.detail.value)]}); },
   connectPersonal() { wx.navigateTo({url:'/pages/account/index'}); },
   month(event) {
     if (!this.data.ready || this.data.busy || this.data.kind) return;
@@ -223,7 +235,7 @@ Page({
     const itemName = input ? input[1] : name;
     if (input) draft = input[2];
     const owner = ['fixed', 'expense'].includes(kind) ? 'joint' : this.book.self;
-    this.setData({ kind, title: fixed ? fixed.name + ' · ' + title : title, placeholder, hint, draft, itemName, owner,
+    this.setData({ kind, category:'', title: fixed ? fixed.name + ' · ' + title : title, placeholder, hint, draft, itemName, owner,
       payer: fixed?.payer || this.book.self, manage: false });
     wx.pageScrollTo?.({ scrollTop:0, duration:120 });
   },
@@ -248,7 +260,7 @@ Page({
     this.compose(item.kind,String(item.cents/100),null,item.name);
     this.editing = {item,revision:this.book.revision};
     this.setData({title:item.kind === 'payment' ? '修改本月实付' : '修改记录',
-      editing:true,owner:item.owner,payer:item.payer,
+      editing:true,owner:item.owner,payer:item.payer,category:family.categoryOf(item),
       hint:family.recurring(item) ? '修改整项计划，从 ' + item.month + ' 起生效，已记实付不变。' : '仅更新家庭账本，个人账单不变。'});
   },
   save() {
@@ -256,6 +268,10 @@ Page({
     return this.run(async () => {
       const { kind, owner, payer, draft, month } = this.data;
       const values = parse(draft, this.data.itemName, kind);
+      if (['expense','refund'].includes(kind)) {
+        values.category=this.data.category || family.categoryOf(values);
+        if (!this.data.itemName.trim() && this.data.category) values.name=values.category;
+      }
       if (this.editing) {
         const {item,revision} = this.editing;
         if (revision !== this.book.revision) throw new Error('账本已更新，请取消后重新选择记录。');
@@ -305,10 +321,10 @@ Page({
   },
   create() {
     return this.run(async () => {
-      const { goal, items } = local();
-      const initial = { goal, items };
+      const { goal, items, jars } = local();
+      const initial = { goal, items, ...(jars && {jars}) };
       if (!(await ui.confirm('创建双人账本', '将本机家庭目标和 ' + initial.items.length +
-        ' 条家庭记录同步到云端，使用微信身份记录操作时间。微信个人账本的新手记默认同步，可逐笔取消。备注、历史和批量导入不共享。', '创建'))) return;
+        ' 条家庭记录及家庭钱罐同步到云端，使用微信身份记录操作时间。微信个人账本的新手记默认同步，可逐笔取消。备注、历史和批量导入不共享。', '创建'))) return;
       await this.remote('familyCreate', { initial });
       this.setData({ joining: false, challenge: '', manage:true });
     });
@@ -358,14 +374,14 @@ Page({
   backup() {
     return this.run(async () => {
       if (!await ui.confirm('导出家庭明细', '备份为明文，包含双方的收入、开销和存入记录。请仅发送给可信的接收人。', '导出')) return;
-      const { goal, items, self } = this.book;
-      await ui.shareBackup('小松家庭账本', { format: 'squirrel-family-v1', self, goal, items });
+      const { goal, items, self, jars } = this.book;
+      await ui.shareBackup('小松家庭账本', { format: 'squirrel-family-v1', self, goal, items, ...(jars && {jars}) });
     });
   },
   restoreFamily() {
     return this.run(async () => {
       const current = local();
-      if (current.items.length || current.goal) throw new Error('请在空白的本机家庭账本中恢复，避免覆盖现有记录。');
+      if (current.items.length || current.goal || current.jars?.length) throw new Error('请在空白的本机家庭账本中恢复，避免覆盖现有记录。');
       const files = await ui.files(['json']);
       if (!files.length) return;
       if (files[0].size > 12 * 1024 * 1024) throw new Error('备份超过 12 MB。');

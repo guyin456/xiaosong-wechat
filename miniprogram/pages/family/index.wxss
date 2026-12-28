@@ -36,3 +36,9 @@
 .page .presets button.active { color:white; background:var(--berry); }
 .editor .family-amount { font-size:40rpx; font-weight:600; }
 .parts .amount { overflow-wrap:anywhere; }
+
+.page .family-jars { margin:20rpx 0; width:100%; text-align:left; background:white; border-radius:26rpx; padding:22rpx 28rpx; font-weight:600; }
+.family-jars > text { font-size:25rpx; color:var(--rust); }
+.jar-symbol { width:38rpx; height:42rpx; background:linear-gradient(#fff3e3 32%, #f6b560 32%); border-radius:10rpx 10rpx 14rpx 14rpx; border:4rpx solid var(--rust); position:relative; margin-right:8rpx; }
+.jar-symbol::before { content:''; position:absolute; top:-12rpx; left:0; width:30rpx; height:6rpx; background:var(--rust); border-radius:8rpx; }
+.category-pick { padding:20rpx 4rpx; font-size:28rpx; color:var(--berry); }

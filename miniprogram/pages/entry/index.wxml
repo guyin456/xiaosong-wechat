@@ -24,6 +24,10 @@
       <text>{{canSync ? '同步到家庭账本' : '也记到家庭账本'}}</text><view class="tick {{sharing ? 'on' : ''}}">{{sharing ? '✓' : ''}}</view>
     </button>
   </view>
+  <view wx:if="{{personalJar || sharedJar}}" class="jar-targets">
+    <view wx:if="{{personalJar}}">个人钱罐 · {{personalJar}}</view>
+    <view wx:if="{{sharedJar}}" class="family-target">家庭钱罐 · {{sharedJar}}</view>
+  </view>
   <view wx:if="{{canSync}}" class="hint footer">{{sharing ? '家人可见月份、金额、收支类型和基础分类，备注仅自己可见。' : linked ? '保存后移除这笔家庭记录。' : '仅自己可见'}}</view>
   <view wx:elif="{{editing || sharing && kind === 'expense'}}" class="hint footer">{{editing ? '只修改个人记录，原始流水和已共享记录不变。' : '先保存个人记录，再确认家庭开销。私人备注不共享。'}}</view>
   <view wx:if="{{error}}" class="warn">{{error}}</view>

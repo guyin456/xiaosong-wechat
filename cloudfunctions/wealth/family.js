@@ -1,3 +1,14 @@
+const jarRules = require('./jar-rules');
+function categoryOf(entry) {
+  if (jarRules.sharedCategories.includes(entry.category)) return entry.category;
+  if (jarRules.sharedCategories.includes(entry.name)) return entry.name;
+  return new Map([['日用','日用购物'],['出行','交通出行'],['居家','住房水电']]).get(entry.name) || '其他';
+}
+function setCategory(entry,category) {
+  if (category == null || category === '') return;
+  if (!jarRules.sharedCategories.includes(category)) throw new Error('请选择家庭账本的支出分类。');
+  entry.category = category;
+}
 const types = ['income', 'fixed', 'expense', 'payment', 'deposit', 'receipt', 'refund'];
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
 const validKey = (key) => typeof key === 'string' && /^[a-zA-Z0-9_-]{6,64}$/.test(key);
@@ -14,9 +25,11 @@ function change(book, action, self, paired) {
   const name = action.name;
   const cents = action.cents;
   const items = book.items.slice();
+  const shared=book.jars ? {jars:book.jars} : {};
+  if (action.type === 'jars') return {goal:book.goal,items,jars:jarRules.validate(action.jars)};
   if (action.type === 'goal') {
     if (!validName(name) || !validMoney(cents)) throw new Error('请写下目标和金额，例如 首付 200000。');
-    return { goal: { name: name.trim(), cents }, items };
+    return { ...shared, goal: { name: name.trim(), cents }, items };
   }
   const item = items.find((row) => row.id === action.id);
   const month = action.month;
@@ -27,6 +40,7 @@ function change(book, action, self, paired) {
       throw new Error('请让记录这笔账的人操作。');
     if (!validMoney(cents)) throw new Error('请检查金额。');
     const next = {...item,cents};
+    if (['expense','refund'].includes(item.kind)) setCategory(next,action.category);
     if (item.kind === 'expense' || item.kind === 'payment') {
       if (!['a','b'].includes(action.payer)) throw new Error('请选择付款人。');
       next.payer = action.payer;
@@ -41,7 +55,7 @@ function change(book, action, self, paired) {
         throw new Error('已有同名固定开销，请核对。');
     }
     items[items.indexOf(item)] = next;
-    return {goal:book.goal,items};
+    return {...shared,goal:book.goal,items};
   }
   if (action.type === 'remove') {
     if (!item || !active(item, month)) throw new Error('这条记录已经变动，请刷新。');
@@ -52,7 +66,7 @@ function change(book, action, self, paired) {
     if (recurring(item) && month > item.month)
       items[items.indexOf(item)] = { ...item, until: month };
     else items.splice(items.indexOf(item), 1);
-    return { goal: book.goal, items };
+    return { ...shared, goal: book.goal, items };
   }
   const { id, kind, owner, payer } = action;
   if (action.type !== 'add' || !types.includes(kind) || !validKey(id) || item)
@@ -61,6 +75,7 @@ function change(book, action, self, paired) {
   if (!['a', 'b', 'joint'].includes(owner) || !['a', 'b'].includes(payer))
     throw new Error('请选择开销归属和付款人。');
   const entry = { id, kind, month, cents, owner, payer, author: self };
+  if (['expense','refund'].includes(kind)) setCategory(entry,action.category);
   if (kind === 'payment') {
     const fixed = items.find((row) => row.id === action.fixedId && row.kind === 'fixed' && active(row, month));
     if (!fixed) throw new Error('这个月没有这项固定开销。');
@@ -93,7 +108,7 @@ function change(book, action, self, paired) {
     entry.source = action.source;
   }
   items.push(entry);
-  return { goal: book.goal, items };
+  return { ...shared, goal: book.goal, items };
 }
 
 function report(book, month) {
@@ -135,4 +150,4 @@ function report(book, month) {
   };
 }
 
-module.exports = { empty, change, report, other, recurring };
+module.exports = { categoryOf, empty, change, report, other, recurring };

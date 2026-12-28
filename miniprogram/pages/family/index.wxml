@@ -88,6 +88,9 @@
         <button wx:for="{{shortcuts}}" wx:key="*this" data-name="{{item}}" class="{{itemName === item ? 'active' : ''}}" bindtap="chooseName">{{item}}</button>
       </view>
       <input wx:if="{{placeholder}}" class="entry" data-field="itemName" value="{{itemName}}" maxlength="32" placeholder="{{placeholder}}" bindinput="type" aria-label="名称" />
+      <picker wx:if="{{kind==='expense' || kind==='refund'}}" range="{{categories}}" bindchange="pickCategory">
+        <view class="row category-pick"><text>家庭分类</text><view>{{category || '按名称匹配'}} <view class="chevron"/></view></view>
+      </picker>
       <view class="hint">{{fromBill ? (remote ? '仅共享名称、月份、金额、付款人和关联标识，私人备注保留在个人账本。' : '私人备注保留在个人账本。') : hint}}</view>
       <picker wx:if="{{!editing && kind === 'expense' && openFixed.length}}" range="{{openFixed}}" range-key="name" bindchange="linkFixed">
         <view class="month-button match-fixed">记为固定开销的实付 <view class="chevron"></view></view>
@@ -103,6 +106,10 @@
       <view class="actions"><button class="secondary" bindtap="clearDraft" disabled="{{busy}}">取消</button><button class="primary" bindtap="save" loading="{{busy}}" disabled="{{busy}}">{{remote && fromBill ? '确认共享' : '保存'}}</button></view>
     </view>
     <block wx:if="{{!kind}}">
+    <button wx:if="{{!archive}}" class="row family-jars" bindtap="openJars" disabled="{{busy}}">
+      <view class="jar-symbol"></view><view class="line-name">家庭钱罐<view class="hint">{{jarCount ? '已设 ' + jarCount + ' 个分类预算' : '给共同开销设分类预算'}}</view></view>
+      <text>钱罐总览</text><view class="chevron"/>
+    </button>
     <view class="section"><text class="section-title">本月开销</text><text class="amount">{{total}}</text></view>
     <view class="sheet">
       <view class="parts">

@@ -113,3 +113,52 @@ test('overview opens the same bill group and reflects adjustments after returnin
     delete globalThis.wx;
   }
 });
+
+
+test('an exact subcategory beats the parent, manual choices win and refunds follow the original order',()=>{
+  const settings=jars.settingsFor({starter:{facts:{spend:4000},items:[]}},[
+    {key:'custom-eat',name:'吃饭',cents:120000,paths:['餐饮']},
+    {key:'custom-buy',name:'菜场',cents:40000,paths:['餐饮 / 买菜','自定义 / 食材']},
+  ]);
+  const rows=[
+    ['1','expense','餐饮 / 买菜',1100,'A'],['2','expense','餐饮 / 午餐',920,'B'],
+    ['3','refund','其他',300,'A'],['4','expense','自定义 / 食材',502,''],
+    ['5','expense','餐饮 / 买菜',200,'C'],['6','income','餐饮',100000,''],
+    ['7','duplicate','餐饮',1000,''],['8','transfer','餐饮',2000,''],['9','expense','购物',151,''],
+  ].map(([key,reportKind,categoryPath,cents,order])=>({key,reportKind,categoryPath,order,cents,
+    source:'wechat',date:'2025-06-03',reportCategory:'其他',merchant:'菜场',manualId:key==='5'?'mchoice01':''}));
+  const overrides={'manual:mchoice01':'custom-eat'};
+  const defs=jars.definitions(settings);
+  const assigned=jars.assignments(defs,rows,overrides);
+  assert.equal(assigned.get('1'),'custom-buy');
+  assert.equal(assigned.get('3'),'custom-buy');
+  assert.equal(assigned.get('4'),'custom-buy');
+  assert.equal(assigned.get('5'),'custom-eat');
+  assert.equal(assigned.get('9'),'living-rest');
+  assert.equal(assigned.size,6);
+  const data=jars.snapshot(settings,'2025-06',rows,overrides);
+  assert.equal(data.find(x=>x.key==='custom-eat').spent,1120);
+  assert.equal(data.find(x=>x.key==='custom-buy').spent,1302);
+  assert.equal(data.reduce((n,x)=>n+x.allocation,0),400000);
+  assert.equal(data.reduce((n,x)=>n+x.spent,0),2573);
+});
+
+test('household totals reconcile once through holds, payments, refunds and unassigned spending',()=>{
+  const book={self:'a',jars:[{key:'custom-home',name:'共同生活',paths:['餐饮','房租'],cents:20000}],items:[
+    {kind:'fixed',id:'rent1',name:'房租',owner:'joint',cents:95000},
+    {kind:'fixed',id:'phone1',name:'话费',owner:'a',cents:5000},
+    {kind:'payment',id:'paid1',fixedId:'rent1',name:'房租',owner:'joint',payer:'b',cents:90000},
+    {kind:'expense',id:'meal1',name:'午餐',category:'餐饮',owner:'joint',payer:'a',cents:3000},
+    {kind:'refund',id:'back1',name:'餐饮',owner:'joint',payer:'a',cents:700},
+    {kind:'expense',id:'taxi1',name:'出行',owner:'joint',payer:'b',cents:2900},
+  ].map(r=>({...r,month:'2025-03'}))};
+  const {summary:s,details}=jars.household(book,'2025-03');
+  assert.equal(s.spent,'¥23');
+  assert.equal(s.paid,'¥952');
+  assert.equal(s.held,'¥50');
+  assert.equal(s.fixed,'¥900');
+  assert.equal(s.other,'¥29');
+  assert.equal(s.monthly[0].balance,'¥177');
+  assert.equal(details.get('custom-home').length,2);
+  assert.equal(jars.household(book,'2025-04').summary.held,'¥1,000');
+});

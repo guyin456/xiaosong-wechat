@@ -309,3 +309,21 @@ test('couple can set defaults independently and concurrent personal saves commit
   await assert.rejects(first.familyChange({...ref(read),change:{type:'remove',id:'auto_msecond2',month}}));
   assert.equal((await second.familyGet()).items.length,2);
 });
+
+
+test('family jar settings use shared categories only, require membership and keep optimistic revisions',async()=>{
+  const {first,second,stranger,book}=await joined();
+  const jars=[{key:'custom-meals',name:'菜篮子',cents:180000,paths:['餐饮']}];
+  const change={type:'jars',jars};
+  await assert.rejects(stranger.familyChange({...ref(book),change}));
+  const saved=await first.familyChange({...ref(book),change});
+  assert.deepEqual((await second.familyGet()).jars,jars);
+  await assert.rejects(second.familyChange({...ref(book),change}),{code:'CONFLICT'});
+  await assert.rejects(second.familyChange({...ref(saved),change:{type:'jars',jars:[{...jars[0],paths:['私人分类 / 餐饮']}]}}));
+  const next=await second.familyChange({...ref(saved),change:{type:'add',kind:'expense',id:'lunch11',
+    name:'午饭',category:'餐饮',month:'2025-05',owner:'joint',payer:'b',cents:4100}});
+  assert.equal(next.items[0].category,'餐饮');
+  assert.deepEqual(next.jars,jars);
+  await first.familyLeave(ref(next));
+  assert.deepEqual((await second.familyArchive()).jars,jars);
+});

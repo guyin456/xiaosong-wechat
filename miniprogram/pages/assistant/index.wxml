@@ -56,11 +56,14 @@
     </view>
     <form bindsubmit="send">
       <view class="composer-box">
-        <textarea name="message" class="message-input" aria-label="给小松的消息" maxlength="1800"
-          value="{{inputValue}}" focus="{{focus}}" bindinput="edit" bindblur="blur" bindconfirm="confirmSend"
+        <view class="input-row">
+          <textarea name="message" class="message-input" aria-label="给小松的消息" maxlength="1800"
+          value="{{inputValue}}" focus="{{focus}}" bindfocus="inputFocus" bindinput="edit" bindblur="blur" bindconfirm="confirmSend"
           bindkeyboardheightchange="keyboard" confirm-type="send" hold-keyboard="{{true}}"
           adjust-position="{{false}}" show-confirm-bar="{{false}}" auto-height disabled="{{busy}}"
           placeholder="{{busy ? '正在回复…' : '问问小松…'}}" placeholder-class="chat-placeholder"/>
+          <button class="send-btn {{!hasText || busy || voicePhase!=='idle' ? 'inactive' : ''}}" form-type="submit" bindtouchstart="startSendTouch" bindtouchend="endSendTouch" bindtouchcancel="endSendTouch" bindtap="tapSend" disabled="{{!hasText || busy || voicePhase!=='idle'}}" loading="{{busy}}">发送</button>
+        </view>
         <view wx:if="{{dictationHint}}" class="dictation-tip">
           <text>点键盘上的麦克风，说完可修改文字。</text>
           <button class="help-link" bindtap="keyboardHelp" aria-label="找不到键盘的麦克风">找不到？</button>
@@ -71,7 +74,7 @@
           <button wx:if="{{voicePhase==='pending'}}" class="help-link" bindtap="discardVoice">丢弃录音</button>
           <button wx:if="{{keyboardFallback}}" class="help-link" bindtap="dictation">{{voicePhase === 'pending' ? '丢弃并听写' : '键盘听写'}}</button>
         </view>
-        <view class="send-line {{hasText ? 'has-text' : ''}}">
+        <view wx:if="{{!hasText || voicePhase !== 'idle'}}" class="send-line">
           <button wx:if="{{voicePhase==='pending'}}" class="voice-btn retry-voice" bindtap="transcribeVoice">重试转文字</button>
           <button wx:elif="{{!voiceAvailable}}" class="voice-btn" bindtap="dictation">键盘听写</button>
           <button wx:else class="voice-btn hold-{{voicePhase}}" hover-class="none"
@@ -80,7 +83,6 @@
             <view class="microphone" aria-hidden="true"><view class="mic-head"></view><view class="mic-base"></view></view>
             {{voiceLabel}}
           </button>
-          <button class="send-btn {{!hasText || busy || voicePhase!=='idle' ? 'inactive' : ''}}" form-type="submit" disabled="{{!hasText || busy || voicePhase!=='idle'}}" loading="{{busy}}">发送</button>
         </view>
       </view>
     </form>

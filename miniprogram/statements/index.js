@@ -105,7 +105,7 @@ Page({
       { report, income, net, spent, refunded } = totals(rows);
     this.monthRows = rows;
     if (scope?.kind === 'jar') {
-      const defs = jars.definitions(jars.settingsFor(store.status()));
+      const defs = jars.definitions(jars.settingsFor(store.status(),store.notebook().catalog?.jars));
       const assigned = jars.assignments(defs, all, store.jarChoices());
       this.monthRows = rows.filter((row) => assigned.get(row.key) === scope.key);
       this.setData({ scopeTitle: defs.find((item) => item.key === scope.key)?.name || '钱罐流水' });
@@ -418,7 +418,7 @@ Page({
     }
     if (!row) return;
     const defs = ['expense', 'refund'].includes(row?.reportKind)
-      ? jars.definitions(jars.settingsFor(store.status()))
+      ? jars.definitions(jars.settingsFor(store.status(),store.notebook().catalog?.jars))
       : [];
     const itemList = ['修改收支用途', '修改分类'];
     if (defs.length) itemList.push('调整钱罐');

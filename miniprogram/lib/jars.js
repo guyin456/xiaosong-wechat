@@ -20,11 +20,11 @@ function monthOffset(month, offset) {
 
 // The partial plan has no salary or balance requirement. Project only real fixed
 // costs and the explicitly supplied spending limit into the jar view.
-function settingsFor(state) {
-  if (state.profile) return state.profile.settings;
+function settingsFor(state, jarRules=[]) {
+  if (state.profile) return {...state.profile.settings,jarRules};
   const rows = require('./fixed').list(state);
   const spend = Math.max(state.starter?.facts.spend || 0, rows.reduce((n,r)=>n+r.monthly,0)/100);
-  if (!spend) return null;
+  if (!spend && !jarRules.some(r=>r.cents)) return null;
   const recurring = rows.map(r=>{
     const averaged = !r.anchor && r.interval > 1;
     return { id:r.kind === 'living_fixed' ? 'living-'+r.id : r.id,
@@ -32,7 +32,7 @@ function settingsFor(state) {
       amount:(averaged ? r.monthly : r.cents)/100, interval:averaged ? 1 : r.interval,
       anchor:r.anchor, averaged };
   });
-  return {spend, livingCategories:[], livingItems:{}, recurring, annualExpenses:[]};
+  return {spend, jarRules, livingCategories:[], livingItems:{}, recurring, annualExpenses:[]};
 }
 
 function budgetChange(state,value) {
@@ -70,6 +70,10 @@ function definitions(settings) {
       allocation: cents(items[id] || 0) - (id === 'fixedOther' ? fixedMonthly : 0),
     }))
     .filter((item) => item.allocation > 0 && !(item.key === 'living-rent' && fixed.some((rule) => rule.type === 'rent')));
+  const rules = new Map((settings.jarRules || []).map(rule=>[rule.key,rule.paths]));
+  for (const rule of settings.jarRules || []) {
+    if (rule.key.startsWith('custom-')) living.push({key:rule.key,name:rule.name,allocation:rule.cents});
+  }
   const remainder = cents(settings.spend) - fixed.reduce((sum, rule) => sum + cents(schedule.monthly(rule)), 0)
     - living.reduce((sum, item) => sum + item.allocation, 0);
   living.push({ key: 'living-rest', name: living.length || fixed.length ? '其他生活费' : '生活费', allocation: remainder });
@@ -86,14 +90,20 @@ function definitions(settings) {
       name: item.name,
       annual: item,
     })),
-  ];
+  ].map(item=>({...item,paths:rules.get(item.key)||[]}));
+}
+
+function freeBudget(settings) {
+  return definitions(settings).find(d=>d.key==='living-rest')?.allocation || 0;
 }
 
 function assignments(defs, rows, overrides = {}) {
   const result = new Map();
   if (!defs.length) return result;
   const available = new Set(defs.map((item) => item.key));
-  const named = defs.filter((item) => item.key !== 'living-rest').map((item) => ({
+  const mapping = new Map();
+  for (const def of defs) for (const path of def.paths || []) mapping.set(path,def.key);
+  const named = defs.filter((item) => item.key !== 'living-rest' && !item.paths?.length).map((item) => ({
     key: item.key,
     name: nameKey(item.name),
     aliases: (item.aliases || []).map(nameKey),
@@ -102,7 +112,10 @@ function assignments(defs, rows, overrides = {}) {
   const order = (row) => row.source + ':' + row.order;
   const originals = new Map();
   function automatic(row) {
-    const category = nameKey(row.reportCategory);
+    const path = row.categoryPath || require('./classification').standardPath(row.reportCategory || '');
+    const mapped = mapping.get(path) || mapping.get(row.categoryGroup || path.split(' / ')[0]);
+    if (mapped) return mapped;
+    const category = nameKey(row.reportCategory || row.categoryGroup || path);
     const categoryMatches = named.filter((item) => item.name === category || item.aliases.includes(category));
     if (row.chosenCategory && categoryMatches.length === 1) return categoryMatches[0].key;
     const text = nameKey([row.merchant, row.description, row.manualNote, row.overrideNote].join(' '));
@@ -198,11 +211,13 @@ function display(settings, month, rows, overrides) {
   for (const item of snapshot(settings, month, rows, overrides)) {
     const cycle = !!(item.rule || item.annual);
     result.allocation += item.allocation;
-    if (!cycle && !item.allocation && !item.count) continue;
+    if (!cycle && !item.allocation && !item.count && !item.paths.length) continue;
     const bucket = cycle ? result.cycles : result.monthly;
     bucket.push({
       key: item.key,
       name: item.name,
+      paths:item.paths,
+      linkText:item.paths.length ? item.paths.join('、') : '关联分类',
       tone: cycle ? (item.rule ? 'clay' : 'honey') : ['plum', 'gold', 'rose'][bucket.length % 3],
       allocation: asMoney(item.allocation),
       spent: asMoney(item.spent),
@@ -221,4 +236,43 @@ function display(settings, month, rows, overrides) {
   return result;
 }
 
-module.exports = { settingsFor, budgetChange, definitions, assignments, snapshot, display };
+// A fixed payment replaces its hold in family.report. Keep that payment
+// separate from daily jars so it cannot consume both budgets.
+function household(book,month) {
+  const family = require('./family');
+  const stats = family.report(book,month);
+  const rules = book.jars || [];
+  const byCategory = new Map();
+  const buckets = rules.map((r,i)=>{
+    const item={...r,spent:0,entries:[],tone:['clay','gold','plum'][i%3]};
+    for (const path of r.paths) byCategory.set(path,item);
+    return item;
+  });
+  const rest={key:'other',name:'未分罐',spent:0,entries:[]};
+  const fixed={key:'scheduled',name:'固定开销',spent:0,entries:[]};
+  for (const row of stats.expenses) {
+    const scheduled = row.kind === 'fixed';
+    const category = family.categoryOf(row);
+    const bucket = scheduled ? fixed : byCategory.get(category) || rest;
+    if (row.payment) bucket.spent += row.amount;
+    const side=row.payment?.payer;
+    bucket.entries.push({id:row.id,name:row.name,
+      note:!side ? '待付预留' : (side===book.self ? '我' : '另一半') + (row.kind==='refund'?'收到退款':'支付') +
+        (scheduled || row.name===category ? '' : ' · '+category),
+      amount:asMoney(row.amount)});
+  }
+  const allocation=rules.reduce((n,r)=>n+r.cents,0);
+  const actual=buckets.reduce((n,r)=>n+r.spent,0);
+  const details = new Map([...buckets,rest,fixed].map(b=>[b.key,b.entries.reverse()]));
+  return {details,summary:{
+    remote:!!book.id, paired:!!book.paired, paid:asMoney(stats.paid),held:asMoney(stats.held),
+    allocation:asMoney(allocation),spent:asMoney(actual),other:asMoney(rest.spent),
+    fixed:asMoney(fixed.spent),otherCount:rest.entries.length,fixedCount:fixed.entries.length,
+    monthly:buckets.map(b=>({
+      key:b.key,name:b.name,linkText:b.paths.join('、'),count:b.entries.length,tone:b.tone,
+      allocation:asMoney(b.cents),spent:asMoney(b.spent),over:b.spent>b.cents,
+      balance:asMoney(Math.abs(b.cents-b.spent)),fill:Math.round(100*Math.min(1,Math.max(0,1-b.spent/b.cents))),
+    })),
+  }};
+}
+module.exports = { freeBudget, household, settingsFor, budgetChange, definitions, assignments, snapshot, display };

@@ -244,3 +244,28 @@
 .page button.new-budget { margin-top:24rpx; }
 .add-jar { color:#834768; font-size:24rpx; white-space:nowrap; }
 .pair .amount { overflow-wrap:anywhere; }
+
+.page .scope-switch button { font-size:26rpx; padding:16rpx 0; }
+.book-comparison { margin:0 0 22rpx; }
+.book-comparison .hint { margin:8rpx 2rpx 0; font-size:23rpx; }
+.page .book-comparison button { text-align:left; padding:18rpx 24rpx; background:#fff; border:2rpx solid transparent; border-radius:22rpx; font-size:24rpx; color:var(--muted); }
+.book-comparison .pair .amount { font-size:33rpx; color:var(--ink); }
+.page .book-comparison button.current { background:#f9ebdf; border-color:#e9c9b5; color:var(--rust); }
+.page .jar-bind { grid-column:1/-1; width:100%; min-height:66rpx; text-align:left; border-top:1rpx solid var(--line); margin-top:16rpx; padding-top:12rpx; font-size:24rpx; color:var(--rust); }
+.jar-bind > text:first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.bind-tip { white-space:nowrap; font-weight:600; }
+.household { background:linear-gradient(132deg,#244944,#3c7167); }
+.household-other { margin-top:24rpx; }
+.family-line { padding:20rpx 0; border-bottom:1rpx solid var(--line); }
+.capacity { margin:-15rpx 0 14rpx; }
+.jar-form input { font-size:32rpx; height:92rpx; border-bottom:1rpx solid var(--line); }
+.budget-value text:first-child { flex:auto; }
+.budget-value input { width:235rpx; text-align:right; }
+.jar-form .hint { margin:12rpx 0; font-size:24rpx; }
+.more-path { font-size:25rpx; color:var(--rust); padding:14rpx 0; }
+.category-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10rpx; margin:18rpx 0; }
+.page .category-grid button { font-size:23rpx; min-width:0; padding:12rpx 2rpx; display:flex; align-items:center; flex-direction:column; gap:6rpx; border:2rpx solid transparent; border-radius:18rpx; }
+.category-grid text { width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.page .category-grid button.chosen { border-color:#a65836; background:var(--peach); }
+.picked { display:flex; flex-wrap:wrap; gap:10rpx; }
+.page .picked button { padding:8rpx 18rpx; font-size:25rpx; border-radius:24rpx; background:var(--berry); color:#fff; overflow-wrap:anywhere; }

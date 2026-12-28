@@ -58,8 +58,12 @@ Page({
       const { name,amount,index,anchor,key } = this.data;
       const next = fixed.change(state,key,removing ? null : {name,amount,interval:this.periods[index],anchor},ui.id());
       const s = next.profile?.settings || next.starter?.facts;
-      const increase = next.profile ? fixed.budgetIncrease(next.profile) :
-        s?.spend == null ? 0 : Math.max(0,fixed.list(next).reduce((n,r)=>n+r.monthly,0)/100-s.spend);
+      const jars = require('../../lib/jars');
+      const assigned = store.notebook().catalog?.jars;
+      const extra = assigned?.reduce((n,item)=>n+(item.cents || 0),0) || 0;
+      const increase = next.profile ? Math.max(fixed.budgetIncrease(next.profile),
+        -jars.freeBudget(jars.settingsFor(next,assigned))/100) :
+        s?.spend == null ? 0 : Math.max(0,fixed.list(next).reduce((n,r)=>n+r.monthly,extra)/100-s.spend);
       if (increase) {
         const updated = Math.round((s.spend+increase)*100)/100;
         if (!await ui.confirm('明细超出生活费预算','将每月生活费从 ' + cash(s.spend*100) + ' 调整至 ' +

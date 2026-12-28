@@ -16,6 +16,8 @@ Page({
   onLoad(options = {}) {
     this.scope = store.agentScope();
     const ledger = store.notebook();
+    const jars=require('../../lib/jars');
+    this.defs=jars.definitions(jars.settingsFor(store.status(),ledger.catalog?.jars));
     this.revision = ledger.revision;
     if (options.bill) {
       const key = decodeURIComponent(options.bill);
@@ -56,25 +58,47 @@ Page({
       wx.setNavigationBarTitle({ title: '修改记录' });
     }
     if (!this.old && options.fixed === '1') {
-      this.getOpenerEventChannel?.()?.on?.('charge', ({name,amount,jar}) => {
+      this.getOpenerEventChannel?.()?.on?.('charge', ({name,amount,jar,path}) => {
         this.jar=jar;
-        const category = categories.fixedPath(name);
+        const category = path || categories.fixedPath(name);
         this.setData({ note:name, amount, category, icon:art.picture(category,'expense',ledger.catalog) });
+        this.previewJar();
       });
     }
     fields.channelIndex = this.data.channels.findIndex(c => c.key === fields.channel);
     fields.channelName = channels[fields.channel];
     if (fields.category) fields.icon=art.picture(fields.category,fields.kind,ledger.catalog);
     this.setData(fields);
+    this.previewJar();
+  },
+  previewJar() {
+    if (this.old || this.bill || this.scope!==store.agentScope()) return;
+    const {kind,category,note,sharing,date}=this.data;
+    let personalJar='',sharedJar='';
+    if (kind!=='income' && (category || this.jar)) {
+      const base=categories.base(category,note);
+      const row={key:'preview',reportKind:kind,reportCategory:base,categoryPath:category,merchant:note};
+      const key=require('../../lib/jars').assignments(this.defs,[row],{preview:this.jar}).get(row.key);
+      personalJar=this.defs.find(d=>d.key===key)?.name || '';
+      const book=sharing && this.family && this.family.id===store.familyLink()?.id ? store.cachedFamily() : null;
+      if (book?.jars?.length) {
+        const monthly=kind==='expense' && book.items.some(it=>it.kind==='fixed' && it.name===base &&
+          (it.owner==='joint' || it.owner===book.self) && it.month<=date.slice(0,7) && (!it.until || it.until>date.slice(0,7)));
+        sharedJar=monthly ? '固定开销' : book.jars.find(j=>j.paths.includes(base))?.name || '未分罐';
+      }
+    }
+    this.setData({personalJar,sharedJar});
   },
   input(event) {
     this.setData({ [event.currentTarget.dataset.key]: event.detail.value, error: '' });
+    if (event.currentTarget.dataset.key!=='amount') this.previewJar();
   },
   select(event) {
     const { key, value } = event.currentTarget.dataset;
     if (key === 'kind' && categories.prefix(value) !== categories.prefix(this.data.kind))
       this.setData({ category:'' });
     this.setData({ [key]: value, error: '' });
+    this.previewJar();
   },
   channel(event) {
     const channelIndex = Number(event.detail.value);
@@ -86,11 +110,12 @@ Page({
     categories.open(this.data.kind,this.data.category, category => {
       this.setData({ category,icon:art.picture(category,this.data.kind,store.notebook().catalog),error:'' });
       this.picked = true;
+      this.previewJar();
     }, ({before,revision}) => {
       if (before === this.revision) this.revision = revision;
     });
   },
-  toggle() { this.override = true; this.setData({ sharing: !this.data.sharing }); },
+  toggle() { this.override = true; this.setData({ sharing: !this.data.sharing }); this.previewJar(); },
   syncTarget(row) {
     if (!this.family || (!this.data.sharing && !this.linked)) return;
     const target = {id:this.family.id,note:this.id,share:!!row && this.data.sharing,

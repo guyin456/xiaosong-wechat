@@ -7,7 +7,7 @@ function local() {
     if (!Array.isArray(rows)) throw new Error('家庭记录缓存缺失，请使用备份恢复。');
     return rows;
   }) : saved.items;
-  return { goal: saved.goal || null, items, self: 'a' };
+  return { goal: saved.goal || null, ...(saved.jars && {jars:saved.jars}), items, self: 'a' };
 }
 function save(book) {
   const old = wx.getStorageSync(key)?.blocks || [];
@@ -26,7 +26,7 @@ function save(book) {
       blocks.push(id);
       created.push(id);
     }
-    wx.setStorageSync(key, { goal: book.goal, blocks });
+    wx.setStorageSync(key, { goal: book.goal, blocks, ...(book.jars && {jars:book.jars}) });
   } catch (error) {
     for (const id of created) wx.removeStorageSync(id);
     throw error;
@@ -75,6 +75,7 @@ function restore(raw) {
     book = family.change(book, { ...row, owner: side(row.owner), payer: side(row.payer), type: 'add' }, 'a', false);
     if (row.until) book = family.change(book, { type: 'remove', id: row.id, month: row.until }, 'a', false);
   }
+  if (raw.jars) book = family.change(book,{type:'jars',jars:raw.jars},'a',false);
   return book;
 }
 function clear() {

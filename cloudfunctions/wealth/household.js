@@ -81,6 +81,7 @@ function familyActions(storage, scope, budget, AppError) {
       paired: book.members.length === 2,
       pending: book.pending?.until > Date.now() ? book.pending.check : '',
       goal: book.goal,
+      ...(book.jars && {jars:book.jars}),
       ...content,
     };
   }
@@ -144,6 +145,7 @@ function familyActions(storage, scope, budget, AppError) {
       const seed = event.initial || {};
       const records = seed.items || [];
       check(Array.isArray(records), '请检查家庭账本记录。');
+      if (seed.jars) initial = validated(initial,{type:'jars',jars:seed.jars},'a',false);
       if (seed.goal) initial = validated(initial, { ...seed.goal, type: 'goal' }, 'a', false);
       for (const row of records) {
         initial = validated(initial, { ...row, type: 'add' }, 'a', false);
@@ -165,6 +167,10 @@ function familyActions(storage, scope, budget, AppError) {
     familyChange(event) {
       return operate(event, async (book, tx, view, parts) => {
         try {
+          if (event.change?.type === 'jars') {
+            book.jars = validated({items:[]},event.change,view.self,view.paired).jars;
+            return {};
+          }
           const changed = await parts.change(event.change || {}, view.self, view.paired, validated);
           return { changed };
         } catch (error) {
@@ -235,7 +241,7 @@ function familyActions(storage, scope, budget, AppError) {
         if (!last?.id) return null;
         const archived = await tx.get(record(last.id));
         check(archived && !archived.members.length, '没有可查看的归档。');
-        return { goal: archived.goal, ...await partition(archived, tx).read(event.paged === true),
+        return { goal: archived.goal, ...(archived.jars && {jars:archived.jars}), ...await partition(archived, tx).read(event.paged === true),
           id: archived.id, revision: archived.revision, self: last.side, archived: true };
       });
     },

@@ -88,6 +88,10 @@ Page({
     this.visible = true;
     this.alive = true;
     this.hold = sharedHold();
+    this.onHeight = e=>{
+      if (this.visible && (this.typing || this.data.keyboardHeight)) this.keyboard({detail:e});
+    };
+    wx.onKeyboardHeightChange?.(this.onHeight);
     this.voiceOwner = {
       state: (phase, note, denied) => this.voiceState(phase, note, denied),
       ready: (path) => this.clipReady(path),
@@ -132,12 +136,15 @@ Page({
     catch (error) { ui.toast(error.message || '清空失败，请重试'); }
   },
   onHide() {
+    this.resetSendTouch();
     this.visible = false;
     this.hold.cancel(this.voiceOwner);
     this.flushDraft();
     this.setData({ inputValue: this.sending ? '' : this.data.text, keyboardHeight: 0, focus: false, dictationHint: false });
   },
   onUnload() {
+    wx.offKeyboardHeightChange?.(this.onHeight);
+    this.resetSendTouch();
     this.alive = false;
     this.hold.cancel(this.voiceOwner);
     this.discardVoice();
@@ -183,6 +190,7 @@ Page({
   },
   edit(e) {
     const value = e?.detail?.value;
+    if (!this.sending && value) this.fallbackSubmitted=false;
     if (this.sending || typeof value !== 'string' || value === this.data.text) return;
     // Let the native keyboard own its marked text and cursor throughout dictation.
     this.setData({ text: value, hasText: !!value.trim(), error: '' });
@@ -281,15 +289,54 @@ Page({
       confirmText: '知道了',
     });
   },
+  resetSendTouch() {
+    clearTimeout(this.hideTimer);
+    clearTimeout(this.tapTimer);
+    this.typing = this.pressingSend = false;
+  },
+  inputFocus(e) {
+    this.typing = true;
+    clearTimeout(this.hideTimer);
+    if (e.detail.height > 0) this.keyboard(e);
+  },
+  // A native textarea can blur before a button tap is delivered. Keep the button
+  // under the finger until the tap is complete, even on a zero-height event.
+  closeKeyboardLater() {
+    clearTimeout(this.hideTimer);
+    this.hideTimer = setTimeout(()=>{
+      if (this.pressingSend) return;
+      this.setData({keyboardHeight:0,focus:false,dictationHint:false});
+    },180);
+  },
   keyboard(e) {
-    this.setData({ keyboardHeight: Math.max(0, Number(e.detail.height) || 0) });
-    this.bottom();
+    const height = Math.max(0,Number(e.detail.height)||0);
+    if (!height) return this.closeKeyboardLater();
+    if (this.sending || !this.visible) return;
+    clearTimeout(this.hideTimer);
+    if (height !== this.data.keyboardHeight) this.setData({keyboardHeight:height},()=>this.bottom());
   },
   blur(e) {
+    this.typing = false;
     if (this.sending) return;
     this.edit(e);
     this.flushDraft();
-    this.setData({ inputValue: this.data.text, focus: false, keyboardHeight: 0, dictationHint: false });
+    this.setData({ inputValue:this.data.text });
+    this.closeKeyboardLater();
+  },
+  startSendTouch() { this.pressingSend = true; this.fallbackSubmitted=false; },
+  endSendTouch() {
+    this.pressingSend = false;
+    if (!this.typing) this.closeKeyboardLater();
+  },
+  tapSend() {
+    // Prefer the native form value, including the last IME correction. Some
+    // keyboards deliver tap without submit. Only fall back on a completed tap.
+    if (this.sending || !this.data.hasText) return;
+    clearTimeout(this.tapTimer);
+    this.tapTimer = setTimeout(()=>{
+      this.fallbackSubmitted=true;
+      this.submit(this.data.text);
+    },80);
   },
   prompt(e) {
     const suggestion = e.currentTarget.dataset.text;
@@ -324,14 +371,17 @@ Page({
   },
   confirmSend(e) { return this.submit(e.detail.value); },
   send(e) {
+    if (this.fallbackSubmitted) { this.fallbackSubmitted=false; return; }
     const nativeText = e?.detail?.value?.message;
-    return this.submit(typeof nativeText === 'string' ? nativeText : this.data.text);
+    return this.submit(typeof nativeText === 'string' && nativeText.trim() ? nativeText : this.data.text);
   },
   async submit(raw) {
     const text = String(raw || '').trim();
+    clearTimeout(this.tapTimer);
     if (!text || this.sending || this.data.voicePhase !== 'idle') return;
     if (text.length > 1800) return ui.toast('请将这次内容精简到 1800 字以内');
     const scope = store.agentScope();
+    this.resetSendTouch();
     this.sending = true;
     try {
       this.setData({

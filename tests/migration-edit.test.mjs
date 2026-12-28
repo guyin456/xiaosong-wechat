@@ -40,6 +40,7 @@ function fixture(t) {
     }},
   };
   const load = () => {
+    delete require.cache[require.resolve('../miniprogram/pages/overview/buckets')];
     delete require.cache[require.resolve('../miniprogram/lib/store')];
     return require('../miniprogram/lib/store');
   };
@@ -568,4 +569,69 @@ test('quick budget survives cloud reconnect and respects a later increase in fix
   assert.equal(again.status().profile,null);
   assert.equal(again.status().starter.items.length,1);
   assert.equal((await api().getJournal()).rows.length,0);
+});
+
+
+test('jar editor persists separate private and family budgets, with private subcategories kept off the family ledger',async t=>{
+  const {load,page,api}=fixture(t);
+  const book=await api().familyCreate({});
+  const store=load();
+  await store.connect();
+  const screen=page('pages/overview/index',{month:'2025-03'});
+  await tick();
+  screen.editBudget();
+  screen.input({detail:{value:'4500'}});
+  await screen.saveBudget();
+  const add=async (name,amount,path)=>{
+    screen.editJar(tap({}));
+    for (const [field,value] of Object.entries({name,amount}))
+      screen.jarInput({...tap({field}),detail:{value}});
+    screen.jarPick(tap({path}));
+    await screen.saveJar();
+  };
+  await add('买菜钱','400','餐饮 / 买菜');
+  assert.equal(screen.data.error,'');
+  const rule=store.notebook().catalog.jars[0];
+  assert.equal(rule.cents,40000);
+  await add('另一个','300','餐饮 / 买菜');
+  assert.match(screen.data.error,/买菜钱/);
+  screen.cancelJar();
+  await add('超额','4400','日用购物');
+  assert.match(screen.data.error,/可分配/);
+  screen.cancelJar();
+  await screen.switchTab(tap({tab:'family'}));
+  await add('家里吃饭','1600','餐饮');
+  assert.equal(screen.data.error,'');
+  const shared=await api().familyGet();
+  assert.equal(shared.jars[0].name,'家里吃饭');
+  assert.equal(shared.jars[0].cents,160000);
+  assert.doesNotMatch(JSON.stringify(shared),/买菜钱|买菜/);
+  const note=page('pages/entry/index',{share:'1',date:'2025-03-15'});
+  note.setData({amount:'32.80',category:'餐饮 / 买菜',note:'私人文字'});
+  note.previewJar();
+  assert.equal(note.data.personalJar,'买菜钱');
+  assert.equal(note.data.sharedJar,'家里吃饭');
+  await note.save();
+  assert.equal(note.data.error,'');
+  await screen.onShow();
+  assert.equal(screen.data.jars.spent,'¥32.80');
+  assert.equal(screen.data.house.paid,'¥32.8');
+  assert.equal(screen.data.house.monthly[0].balance,'¥1,567.2');
+  assert.equal(screen.data.jars.monthly.find(j=>j.key===rule.key).balance,'¥367.2');
+  assert.doesNotMatch(JSON.stringify(await api().familyGet()),/私人文字|买菜钱|买菜/);
+  assert.equal(screen.data.jars.allocation,'¥4,500');
+  assert.equal((await api().getJournal()).catalog.jars[0].key,rule.key);
+  const changed=page('pages/entry/index',{id:note.id});
+  changed.setData({category:'餐饮 / 午餐'});changed.picked=true;
+  await changed.save();
+  await screen.onShow();
+  assert.equal(screen.data.jars.monthly.find(j=>j.key===rule.key).spent,'¥0');
+  assert.equal(screen.data.house.monthly[0].spent,'¥32.8');
+  assert.equal(screen.familyBook.id,book.id);
+  screen.editJar(tap({key:shared.jars[0].key}));
+  await screen.deleteJar();
+  assert.equal((await api().familyGet()).jars.length,0);
+  assert.equal(screen.data.house.other,'¥32.8');
+  assert.equal(store.notebook().catalog.jars.length,1);
+  screen.onUnload();
 });

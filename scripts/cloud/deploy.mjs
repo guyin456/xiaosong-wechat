@@ -66,7 +66,7 @@ async function main() {
   const state = existsSync(stateFile) ? read(stateFile) : {};
   const tree = Object.fromEntries(functions.map(name => [name,git('rev-parse',head + ':cloudfunctions/' + name)]));
   const pending = functions.filter(name => state[name]?.tree !== tree[name]);
-  console.log('小松管钱',envId,'提交',head.slice(0,9));
+  console.log('小松记账',envId,'提交',head.slice(0,9));
   writeFileSync(join(scratch,'cloudbaserc.json'), JSON.stringify(config()));
   if (mode === '--status') {
     const rows = list(scratch);
@@ -75,7 +75,11 @@ async function main() {
     return;
   }
   if (!check) assertCurrent(head);
-  const names = mode === '--auto' ? pending : functions;
+  const requested = process.argv.slice(3);
+  if (requested.some(arg=>!functions.some(name=>arg==='--only='+name)))
+    throw new Error('请选择 --only=wealth 或 --only=speech');
+  const names = (mode === '--auto' ? pending : functions)
+    .filter(name=>!requested.length || requested.includes('--only='+name));
   if (!names.length) return console.log('云函数无变动');
   snapshot(head);
   for (const name of names) {
@@ -122,7 +126,7 @@ try {
   }
   await main();
 } catch (error) {
-  console.error('小松管钱部署检查中止',error.message);
+  console.error('小松记账部署检查中止',error.message);
   process.exitCode = 1;
 } finally {
   if (locked) rmSync(lock,{recursive:true,force:true});
