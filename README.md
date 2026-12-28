@@ -78,6 +78,24 @@
 
 新写入的敏感文档由云函数加密。旧个人数据可在完成备份后点「检查并加密旧记录」，旧家庭账本在首次修改记录或目标时分块。本机缓存没有额外应用层加密，重新打开时先核验微信身份，再显示云账本。换设备前请退出并清除缓存。技术与运维说明见 [数据库与隐私说明](database/README.md)。
 
+## 腾讯云自动部署
+
+当前项目使用本地 Git。此 Mac 的 `main` 分支提交 `cloudfunctions/wealth` 或 `cloudfunctions/speech` 下的改动时，`.githooks/post-commit` 会同步执行部署。无需推送远程仓库。仅保存文件、切换分支、改页面、改文档不会触发。合并或快进到 main 后可运行 `npm run deploy` 对齐。部署失败不会取消 Git 提交，需查看终端结果。
+
+- 使用已提交的快照，校验共享文件、跑测试、按锁文件安装 Linux x64 依赖并核对原生库。不打包未提交的本机文件。
+- 环境固定为 `xiaosong-family-d2fr10wjd88d6be8`。先下载现有函数，比较源码和依赖锁文件。初次接入时云端应与本地一致。如发现未知代码，先取回并核对，脚本不会直接覆盖。通过 [CloudBase CLI 代码更新](https://docs.cloudbase.net/cli-v1/functions/code-update) 只更新有改动的现有函数。不写数据库、不改环境变量、套餐、触发器或微信小程序版本。
+- 更新前在本机 `.git/xiaosong-deploy/<环境 ID>/` 保存该函数的上一个代码包，更新后回读核对源码和关键依赖，检查无身份请求被拒绝。验证结果保存在 `verified.json`。两个函数顺序更新，若单个失败，修复后重试。代码备份不含数据库、环境变量和账本密钥。回退需确认数据结构兼容，使用 `git revert` 提交并重新验证。
+- CLI 登录由本机管理，过期或被撤销后需重新授权。后台部署遇到登录失效会停止，不会自动弹出浏览器。不要把授权链接、登录文件、云密钥或部署包提交到仓库。
+- 新机器需要 Git、Node.js 22.16 以上、npm、tar。从本目录运行 `npm run cloud:setup` 安装锁定的 CLI 并配置当前仓库的钩子目录。运行 `npm run cloud:login`，在浏览器用管理员微信选择对应小程序并确认授权。首次执行 `npm run deploy` 建立云端比对记录。没有安装常驻进程。
+
+| 常用操作 | 命令 |
+|---|---|
+| 核对当前提交并本地试打包，不访问腾讯云 | `npm run cloud:check` |
+| 查询云端运行状态与上次本地验证记录 | `npm run cloud:status` |
+| 比对并补部署 main 上的提交 | `npm run deploy` |
+| 暂停提交后自动部署 | `git config --local xiaosong.pauseDeploy true` |
+| 恢复自动部署 | `git config --local xiaosong.pauseDeploy false` |
+
 ## 维护
 
 从本目录运行以下命令。第一条校验本机和云端的共享逻辑。修改 `miniprogram/lib` 里的 plan、basic-plan、family、journal、personal 后，用 `node scripts/prepare.mjs --mini-only` 同步。完整网页工程才需要运行不带 `--mini-only` 的生成器。缺少同级 web 源码时，测试会跳过网页源码一致性对照。
@@ -88,4 +106,4 @@ node --test tests/*.test.mjs
 node scripts/package-cloud.mjs
 ```
 
-最后一条在临时目录用锁定版本安装 Linux x64 依赖，校验并输出两个 ZIP 路径。脚本只打包，不部署。更新时分别在对应的微信云函数上传带依赖的 ZIP，使用「部署且不安装依赖」，保留当前套餐，避免把 macOS 的原生依赖带入云端。使用预览版验证首页、转写、规划及家庭入口后再考虑发布。
+最后一条在临时目录用锁定版本安装 Linux x64 依赖，校验并输出两个 ZIP 路径。脚本只打包，不部署。日常更新使用上方自动部署。如果需要在控制台手动恢复，选择带依赖的 ZIP，使用「部署且不安装依赖」，保留当前套餐，避免把 macOS 的原生依赖带入云端。使用预览版验证首页、转写、规划及家庭入口后再考虑发布。
