@@ -2,28 +2,9 @@ const { CashBills } = require('./engine');
 const { emptyCatalog, validPath } = require('./journal');
 const { isQing, qingDetails } = require('./history');
 
-const expenses = {
-  餐饮:['早餐','午餐','晚餐','外卖','买菜','零食','水果','饮品','聚餐'],
-  交通出行:['公交','地铁','打车','加油','停车','车贷','高铁','机票'],
-  日用购物:['日用品','服饰','美妆','数码','家电'],
-  住房水电:['房租','房贷','水电燃气','物业费','维修'],
-  休闲娱乐:['电影','游戏','运动','旅游','聚会'],
-  医疗健康:['看病','药品','体检'],
-  通讯订阅:['话费','宽带','会员'],
-  人情往来:['礼物','红包','随礼','孝敬父母'],
-  教育学习:['书籍','课程','学费'],
-  装修家居:['家具','装修','家纺'],
-  宠物:['食品','用品','医疗'], 育儿:['奶粉','玩具','托育'], 其他:[],
-};
-const incomes = { 工资:['月薪','加班费','奖金'], 兼职:[], 理财:['利息','分红'], 人情:['红包','礼金'], 报销:[], 其他收入:[] };
+const {expenses,incomes,aliases} = require('./catalog');
 const prefix = kind => kind === 'income' ? 'i:' : 'e:';
 const parent = path => path.split(' / ')[0];
-const aliases = {
-  餐饮:['餐饮','饮食','餐饮美食','吃喝','食品酒水'], 交通出行:['交通出行','交通','出行','行车交通'],
-  日用购物:['日用购物','购物','日用','日用品'], 住房水电:['住房水电','住房','居家住房','居住'],
-  休闲娱乐:['休闲娱乐','娱乐','休闲'], 医疗健康:['医疗健康','医疗','健康'], 教育学习:['教育学习','学习','教育'],
-  人情往来:['人情往来','人情','社交'], 通讯订阅:['通讯订阅','通讯','通信'],
-};
 function preferred(entries) {
   const names = new Set();
   for (const row of entries) if (isQing(row) && row.kind !== 'income') names.add(parent(original(row)));
@@ -51,6 +32,9 @@ function base(path, note = '') {
   if (!path) return CashBills.categorize(note);
   const [main,sub] = path.split(' / ');
   if (['房租','水电燃气'].includes(sub)) return sub;
+  if (main==='旅行度假') return '休闲娱乐';
+  if (main==='美容个护') return '日用购物';
+  if (main==='宠物' || main==='育儿' || main==='金融保险') return '其他';
   if (CashBills.categories.includes(main)) return main;
   for (const [key,labels] of Object.entries(aliases)) if (labels.includes(main)) return key;
   if (/吃喝|饮食|食品|三餐|伙食/.test(main)) return '餐饮';

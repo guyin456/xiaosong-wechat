@@ -50,7 +50,7 @@ Page({
     this.linked = !!this.family?.linked.includes(this.id);
     this.override = !!this.family && !this.old && options.share === '1';
     const fields = { today, date, channel, cloud: store.status().cloud,
-      canSync:!!this.family && (!this.old || this.linked), linked:this.linked,
+      canSync:!!this.family, linked:this.linked,
       sharing:this.linked || this.override || (!this.old && !!this.family?.enabled) };
     if (this.old) {
       const { note, cents, kind, channel, category, date } = this.old;
@@ -76,7 +76,7 @@ Page({
   },
   previewJar() {
     if (this.scope!==store.agentScope()) return;
-    if ((this.old || this.bill) && !this.order) return this.setData({personalJar:'',sharedJar:''});
+    if (this.bill && !this.order) return this.setData({personalJar:'',sharedJar:''});
     const {kind,category,note,sharing,date}=this.data;
     let personalJar='',sharedJar='';
     if (kind!=='income' && (category || this.jar)) {
@@ -87,11 +87,12 @@ Page({
         : jars.assignments(this.defs,[row],{preview:this.jar}).get(row.key);
       personalJar=this.defs.find(d=>d.key===key)?.name || '';
       const book=sharing && this.family && this.family.id===store.familyLink()?.id ? store.cachedFamily() : null;
-      if (book?.jars?.length) {
-        const original=this.order?.manualId && book.items.find(it=>it.id==='auto_'+this.order.manualId);
-        const monthly=original?.kind==='payment' || kind==='expense' && book.items.some(it=>it.kind==='fixed' && it.name===base &&
+      const rules=sharing && this.family ? this.family.rules || book?.jars || [] : [];
+      if (rules.length) {
+        const original=this.order?.manualId && book?.items.find(it=>it.id==='auto_'+this.order.manualId);
+        const monthly=original?.kind==='payment' || kind==='expense' && book?.items.some(it=>it.kind==='fixed' && it.name===base &&
           (it.owner==='joint' || it.owner===book.self) && it.month<=date.slice(0,7) && (!it.until || it.until>date.slice(0,7)));
-        sharedJar=monthly ? '固定开销' : book.jars.find(j=>j.paths.includes(base))?.name || '未分罐';
+        sharedJar=monthly ? '固定开销' : require('../../lib/jar-rules').select(rules,category,base)?.name || '未分罐';
       }
     }
     this.setData({personalJar,sharedJar});
@@ -127,13 +128,19 @@ Page({
   syncTarget(row) {
     if (!this.family || (!this.data.sharing && !this.linked)) return;
     const target = {id:this.family.id,note:this.id,share:!!row && this.data.sharing,
-      defaultOn:!this.old && !this.override};
+      defaultOn:!this.old && !this.override,optIn:!!this.old && !!this.override};
+    if (this.jar) target.pin=this.jar;
+    if (target.share && row.kind!=='income') {
+      const match=require('../../lib/jar-rules').select(this.family.rules||[],this.data.category,row.category);
+      const path=match?.published?.find(p=>p===this.data.category || p===categories.parent(this.data.category));
+      if (path && !this.family.allowed?.includes(path)) target.familyPath=path;
+    }
     if (target.share && row.kind === 'refund' && this.order?.manualId &&
         this.family.linked.includes(this.order.manualId)) target.parentNote=this.order.manualId;
-    if (target.share && !this.old && row.kind === 'expense') {
+    if (target.share && !this.linked && row.kind === 'expense') {
       // A payment may have been shared before its matching hand entry existed.
       const book = store.notebook();
-      const candidates = require('../../lib/reconcile').reconcile(store.ledger(),{...book,rows:[...book.rows,row]});
+      const candidates = require('../../lib/reconcile').reconcile(store.ledger(),{...book,rows:[...book.rows.filter(r=>r.id!==row.id),row]});
       const match = candidates.cases.find(item=>item.row.id === row.id);
       if (match?.bill) target.alternate = familyKey(match.bill.key);
     }
@@ -203,6 +210,8 @@ Page({
     const category = kind === 'income' ? '其他' : categories.base(this.data.category,note);
     const row = { id: this.id, date, cents, note: note.trim(), kind, channel, category };
     const old = this.old;
+    const target=this.syncTarget(row);
+    if (target?.familyPath && !await ui.confirm('关联共同钱罐？','「'+target.familyPath+'」已用于共同钱罐。同意后，你已同步的同类消费也会归入该罐。其他流水保留在个人账本。','关联')) return;
     if (this.linked && !sharing && !await ui.confirm('改为仅自己可见？','这笔记录会从家庭账本移除，个人账本保留。','继续')) return;
     if (old && old.cents === cents && old.kind === kind && old.date === date && old.channel === channel) {
       if (old.link) row.link = old.link;
@@ -216,7 +225,7 @@ Page({
         this.saveOrder(draft,kind);
         if (!this.order && (!old || this.picked || categories.prefix(old.kind) !== categories.prefix(kind)))
           categories.tag(draft, 'manual:' + row.id, kind, this.data.category);
-      }, this.revision, this.scope, this.syncTarget(row));
+      }, this.revision, this.scope, target);
     } catch (error) {
       this.setData({ busy: false, error: error.message });
       return;

@@ -201,7 +201,7 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
       return saved ? journal.validate(saved) : journal.empty();
     },
     saveFamilyNote(event) {
-      if (!actor || !event.family?.note) throw new AppError('请重新连接微信账本。','AUTH');
+      if (!actor || (!event.family?.note && !event.family?.jar)) throw new AppError('请重新连接微信账本。','AUTH');
       return api.saveJournal(event, true);
     },
     async saveJournal(event, share = false) {

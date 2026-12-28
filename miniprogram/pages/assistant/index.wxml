@@ -1,5 +1,5 @@
 <view wx:if="{{locked}}" class="page">
-  <view class="sheet"><view class="section-title">微信私有账本</view>
+  <view class="sheet"><view class="section-title">个人账本</view>
     <view class="row-note">{{lockError || '正在核对微信身份并同步账本…'}}</view>
     <block wx:if="{{lockError}}">
       <button class="primary wide" bindtap="reconnect">重新连接</button>

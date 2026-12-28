@@ -21,20 +21,32 @@ Page({
     const book = store.notebook();
     this.revision = book.revision;
     if (!this.groups || this.groupKind !== this.data.kind || this.groupRevision !== book.revision) {
-      this.groups = categories.groups(this.data.kind, this.entries, book.catalog);
+      let catalog=book.catalog;
+      if (this.data.pick && this.data.kind==='expense') {
+        const shared=(store.familyLink()?.rules || []).flatMap(j=>j.published||[]);
+        if (shared.length) catalog={...(catalog||emptyCatalog()),added:[...(catalog?.added||[]),...shared.map(p=>'e:'+p)]};
+      }
+      this.groups = categories.groups(this.data.kind, this.entries, catalog);
       this.groupKind = this.data.kind;
       this.groupRevision = book.revision;
     }
     const decorate = node => ({...node,src:art.picture(node.path,this.data.kind,book.catalog)});
     const visible = node => this.data.edit || !node.hidden;
-    const groups = this.groups.filter(visible);
+    const query=(this.data.query||'').trim().toLowerCase();
+    const groups = this.groups.filter(visible).map(g=>({...g,children:g.children.filter(sub=>
+      visible(sub) && sub.path.toLowerCase().includes(query))})).filter(g=>g.name.toLowerCase().includes(query)||g.children.length);
     const group = groups.find(g => g.name === prefer) || groups[0];
     this.setData({ groups:groups.map(({name,hidden,path}) => decorate({name,hidden,path})), mainIcon:group ? decorate(group).src : '', main:group?.name || '', activeId:'group' + Math.max(0,groups.indexOf(group)),
       subs:group?.children.filter(visible).map(decorate) || [], mainHidden:!!group?.hidden, adding:'', value:'' });
   },
+  resetQuery() { this.search({detail:{value:''}}); },
+  search(event) {
+    this.setData({query:event.detail.value});
+    this.render(this.data.main);
+  },
   kind(event) {
     if (this.data.busy) return;
-    this.setData({ kind:event.currentTarget.dataset.kind, error:'' });
+    this.setData({ kind:event.currentTarget.dataset.kind, query:'',error:'' });
     this.render();
   },
   manage() {
@@ -87,6 +99,7 @@ Page({
         change(catalog, categories.prefix(this.data.kind) + path);
       }, this.revision, this.scope);
       this.getOpenerEventChannel?.()?.emit?.('changed', { before:this.revision, revision:saved.revision });
+      this.setData({query:''});
       this.render(categories.parent(path));
       return true;
     } catch (error) { this.setData({ error:error.message }); return false; }

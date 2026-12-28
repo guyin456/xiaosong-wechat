@@ -2,6 +2,7 @@
   <view class="jar-grid {{items.length === 1 ? 'single' : ''}}">
     <view role="button" wx:for="{{items}}" wx:key="key" class="money-jar {{item.tone}} {{item.over ? 'over' : ''}}"
       data-key="{{item.key}}" data-count="{{item.count}}" bindtap="openJar">
+      <text wx:if="{{item.owner || item.published}}" class="jar-owner">{{item.owner || '已同步到家庭'}}</text>
       <view class="row jar-name">
         <text>{{item.name}}</text><view wx:if="{{item.count}}" class="chevron"></view><text wx:elif="{{!future && !shared}}" class="add-jar">＋ 记账</text>
       </view>
@@ -29,7 +30,7 @@
         <view wx:if="{{item.due}}">{{item.dueYear}}{{item.due}} 到期</view>
         <view wx:if="{{item.earlier}}">{{item.earlier}}</view>
       </view>
-      <button class="row jar-bind" data-key="{{item.key}}" catchtap="editJar">
+      <button wx:if="{{!item.owner}}" class="row jar-bind" data-key="{{item.key}}" catchtap="editJar">
         <text>{{item.linkText}}</text><text class="bind-tip">{{shared || item.linkText !== '关联分类' ? '编辑' : '＋'}}</text>
       </button>
     </view>
@@ -49,33 +50,39 @@
           <text>每月预算</text><text>¥</text>
           <input data-field="amount" value="{{jarEdit.amount}}" bindinput="jarInput" type="digit" maxlength="12" placeholder="0.00"/>
         </view>
-        <view class="hint">{{jarEdit.shared ? (house.remote ? '家庭成员可查看和调整这份预算。' : '保存在本机家庭账本。') : '从每月生活费中划分，可分配 ' + jarEdit.available}}</view>
+        <view class="hint">{{jarEdit.shared ? (house.remote ? '家庭成员可查看和调整这份预算。' : '保存在本机家庭账本。') : hasBudget ? '可分配 ' + jarEdit.available : '填写这个钱罐每月可花的金额'}}</view>
       </block>
       <view wx:else class="section-title">{{jarEdit.name}}</view>
-      <view class="section">
-        <text class="section-title">关联分类</text>
-        <picker wx:if="{{!jarEdit.shared}}" range="{{jarEdit.paths}}" bindchange="jarPick">
-          <view class="more-path">全部及二级分类 <view class="chevron"/></view>
-        </picker>
-      </view>
+      <button wx:if="{{jarEdit.canSync}}" class="row publish" role="switch" aria-checked="{{jarEdit.publish}}" bindtap="jarPublish">
+        <view>同步到家庭账本<view class="hint">仅共享罐名、月预算和已同步支出</view></view>
+        <text class="pill {{jarEdit.publish ? 'on' : ''}}">{{jarEdit.publish ? '已开启' : '已关闭'}}</text>
+      </button>
+      <view class="section"><text class="section-title">关联分类</text><text class="hint">可多选 · 已选 {{jarEdit.selected.length}}</text></view>
       <view class="picked" wx:if="{{jarEdit.selected.length}}">
         <button wx:for="{{jarEdit.selected}}" wx:key="*this" data-path="{{item}}" bindtap="jarPick">{{item}} ×</button>
       </view>
+      <scroll-view scroll-x scroll-into-view="{{jarEdit.anchor}}" enhanced show-scrollbar="{{false}}" class="category-strip">
+        <button id="jar-group-{{index}}" wx:for="{{jarEdit.main}}" wx:key="path" class="{{jarEdit.focus===item.path ? 'current' : ''}}" data-path="{{item.path}}" bindtap="focusGroup">
+          <image class="cat-icon" src="{{item.icon}}"/><text>{{item.path}}</text><text wx:if="{{item.count}}" class="badge">{{item.count}}</text>
+        </button>
+      </scroll-view>
+      <button wx:if="{{jarEdit.focus}}" class="row whole" data-path="{{jarEdit.focus}}" bindtap="jarPick">
+        <text>全部「{{jarEdit.focus}}」</text><text>{{jarEdit.whole ? '✓ 已选' : '＋'}}</text>
+      </button>
       <view class="category-grid">
-        <button wx:for="{{jarEdit.main}}" wx:key="path" class="{{item.selected ? 'chosen' : ''}}" data-path="{{item.path}}" bindtap="jarPick">
-          <image class="cat-icon" src="{{item.icon}}"/><text>{{item.path}}</text>
+        <button wx:for="{{jarEdit.children}}" wx:key="path" class="{{item.selected ? 'chosen' : ''}}" data-path="{{item.path}}" bindtap="jarPick">
+          <image class="cat-icon" src="{{item.icon}}"/><text>{{item.selected ? '✓ ' : ''}}{{item.name}}</text>
         </button>
       </view>
-      <view class="hint">{{jarEdit.shared ? '只匹配家庭日常支出，固定开销单列。' : '二级分类优先于一级分类。单笔手动指定的钱罐优先保留。'}} 保存后会重算历月流水。</view>
+      <view class="hint">二级分类优先，保存后重新统计各月。{{jarEdit.shared ? '固定实付单列。' : '手动指定的钱罐优先保留。'}}</view>
     </view>
     <button class="wide primary new-budget" disabled="{{saving}}" loading="{{saving}}" bindtap="saveJar">保存{{jarEdit.shared ? '家庭' : '个人'}}钱罐</button>
     <button wx:if="{{jarEdit.key && jarEdit.custom}}" class="link wide" disabled="{{saving}}" bindtap="deleteJar">移除钱罐</button>
   </block>
   <block wx:elif="{{ready}}">
-    <view class="switcher scope-switch">
+    <view wx:if="{{tab !== 'saving' && (activeFamily || house.remote || tab === 'family')}}" class="switcher scope-switch">
       <button class="{{tab === 'jars' ? 'selected' : ''}}" data-tab="jars" bindtap="switchTab">个人钱罐</button>
       <button class="{{tab === 'family' ? 'selected' : ''}}" data-tab="family" bindtap="switchTab">家庭钱罐</button>
-      <button class="{{tab === 'saving' ? 'selected' : ''}}" data-tab="saving" bindtap="switchTab">存钱计划</button>
     </view>
     <block wx:if="{{tab !== 'saving'}}">
       <view class="title-row">
@@ -84,13 +91,6 @@
         </picker>
         <button wx:if="{{tab === 'family'}}" class="link" bindtap="toFamily">家庭账本 <view class="chevron"/></button>
         <button wx:elif="{{jars.hasSettings || editing}}" class="link" bindtap="editBudget" disabled="{{saving}}">{{editing ? '取消' : hasBudget ? '调整预算' : '设每月预算'}}</button>
-      </view>
-      <view class="book-comparison" wx:if="{{house && (house.remote || house.monthly.length || house.otherCount || house.fixedCount || tab === 'family')}}">
-        <view class="pair">
-          <button data-tab="jars" bindtap="switchTab" class="{{tab==='jars' ? 'current' : ''}}">个人净支出<view class="amount">{{jars.spent}}</view></button>
-          <button data-tab="family" bindtap="switchTab" class="{{tab==='family' ? 'current' : ''}}">家庭净支出<view class="amount">{{house.paid}}</view></button>
-        </view>
-        <view class="hint">{{house.remote ? '共同记账在两边各计一次，两本账不相加。' : '本机家庭账本仅在当前设备可见。'}}</view>
       </view>
     </block>
     <block wx:if="{{tab === 'jars'}}">
@@ -123,8 +123,11 @@
             <image class="cat-icon" src="{{item.icon}}"/><text class="group-name">{{item.key}}</text><text class="amount">{{item.amount}}</text><view class="chevron"/>
           </button>
         </view>
-        <view wx:else class="hint">定一个每月预算，记账后就能看到还剩多少。</view>
-        <button wx:if="{{!editing}}" class="primary wide new-budget" bindtap="editBudget">设每月预算</button>
+        <view wx:else class="hint">给常花的钱设个预算，记账时按分类自动扣减。</view>
+        <view class="actions" wx:if="{{!editing}}">
+          <button class="primary" bindtap="editJar">＋ 新建钱罐</button>
+          <button class="secondary" bindtap="editBudget">设每月预算</button>
+        </view>
       </block>
       <block wx:else>
         <view class="section">
@@ -133,7 +136,7 @@
         </view>
         <view class="warn" wx:if="{{jars.excess}}">已超出每月预算 {{jars.excess}}，请调整钱罐或每月预算。</view>
         <view class="hint capacity" wx:elif="{{!jars.monthly.length}}">预算已分完，可先调整每月预算。</view>
-        <view class="row capacity" wx:else><text class="hint">{{jars.available ? '可分配 ' + jars.available : '已分配全部预算'}}</text><button class="link" data-to="living" bindtap="go">问小松怎么分</button></view>
+        <view class="row capacity" wx:elif="{{hasBudget}}"><text class="hint">{{jars.available ? '可分配 ' + jars.available : '已分配全部预算'}}</text><button class="link" data-to="living" bindtap="go">问小松怎么分</button></view>
         <template wx:if="{{jars.monthly.length}}" is="collection" data="{{items: jars.monthly, hasBills: jars.hasBills, future:jars.future}}"/>
       </block>
       <view class="section">
@@ -162,20 +165,20 @@
       <block wx:elif="{{house}}">
         <view class="hero household">
           <view class="pair">
-            <view><view class="hero-caption">家庭日常预算</view><view class="amount">{{house.monthly.length ? house.allocation : '未设置'}}</view></view>
-            <view><view class="hero-caption">已分罐净支出</view><view class="amount">{{house.spent}}</view></view>
+            <view><view class="hero-caption">共同钱罐预算</view><view class="amount">{{house.monthly.length ? house.allocation : '未设置'}}</view></view>
+            <view><view class="hero-caption">共同净支出</view><view class="amount">{{house.spent}}</view></view>
           </view>
-          <view class="hero-footer">{{house.remote ? '家庭成员共享，个人预算不受影响' : '本机家庭账本，可在家庭账本中开启共享'}}</view>
+          <view class="hero-footer">{{house.remote ? '两人的同步支出按分类自动归入共同钱罐' : '本机家庭账本，可在家庭账本中开启共享'}}</view>
         </view>
         <view class="section">
-          <text class="section-title">共同生活费</text>
-          <button class="link" bindtap="editJar">＋ 新建家庭钱罐</button>
+          <text class="section-title">共同钱罐</text>
+          <button class="link" bindtap="editJar">＋ 新建共同钱罐</button>
         </view>
         <template wx:if="{{house.monthly.length}}" is="collection" data="{{items:house.monthly,hasBills:true,shared:true}}"/>
         <view wx:else class="hint">选餐饮、交通等分类，给两个人设一份日常预算。</view>
         <view class="sheet list-sheet household-other">
           <button class="menu-row" data-key="other" bindtap="openJar">
-            <view class="group-name">未分罐支出<view class="hint">{{house.otherCount}} 笔 · 关联分类后自动分配</view></view>
+            <view class="group-name">未归入共同钱罐<view class="hint">{{house.otherCount}} 笔 · 关联分类后自动分配</view></view>
             <text class="amount">{{house.other}}</text><view class="chevron"/>
           </button>
           <button class="menu-row" data-key="scheduled" bindtap="openJar">
@@ -183,6 +186,12 @@
             <text class="amount">{{house.fixed}}</text><view class="chevron"/>
           </button>
         </view>
+        <view class="section">
+          <text class="section-title">成员钱罐</text>
+          <button class="link" data-tab="jars" bindtap="switchTab">管理我的钱罐 <view class="chevron"/></button>
+        </view>
+        <view class="hint member-note">{{house.members.length ? '只统计各自同步的流水，与共同钱罐有重叠，家庭总额只算一次。' : '编辑个人钱罐，打开「同步到家庭账本」，这里就能看到彼此的预算。'}}</view>
+        <template wx:if="{{house.members.length}}" is="collection" data="{{items:house.members,hasBills:true,shared:true}}"/>
       </block>
     </block>
     <view wx:elif="{{!plan}}" class="sheet">

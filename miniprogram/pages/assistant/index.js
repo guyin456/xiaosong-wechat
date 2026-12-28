@@ -492,7 +492,7 @@ Page({
         if (prefs.planning && caption !== '已记入草稿') {
           const detail = parsed.lines.join('\n') + '\n\n' +
             (profile ? '保存到当前个人资金规划。' : '只保存工资、固定收支和生活费，其他未完成内容仍是本机草稿。') +
-            (state.connected ? '同步至微信私有账本。' : '仅保存在本机。');
+            (state.connected ? '同步至个人账本。' : '仅保存在本机。');
           if (!await ui.confirm('确认更新个人规划', detail, '确认保存')) return;
           if (scope !== store.agentScope() || version !== store.chatVersion() || !store.aiPreferences().planning)
             throw new Error('账本或授权已变更，请重新发送。');

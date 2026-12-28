@@ -1,8 +1,21 @@
-// Private books can use custom category paths. A family sees only the common
-// categories already carried by a shared payment, never a private category or note.
+const { expenses,canonical } = require('./catalog');
 const { CashBills } = require('./engine');
 const sharedCategories = CashBills.categories.filter(c=>c!=='待分类');
 
+const standard = new Set([...sharedCategories,...Object.entries(expenses).flatMap(([p,subs])=>
+  [p,...subs.map(s=>p+' / '+s)])]);
+const isStandard=path=>standard.has(canonical(path));
+function select(rules,path='',base='') {
+  const exact=rules.find(r=>r.paths.includes(path));
+  if (exact) return exact;
+  const normalized=canonical(path);
+  const root=normalized.split(' / ')[0];
+  const specific=rules.find(r=>r.paths.includes(normalized));
+  if (specific) return specific;
+  const parent=rules.find(r=>r.paths.includes(root));
+  if (['房租','水电燃气'].includes(base)) return rules.find(r=>r.paths.includes(base)) || parent;
+  return parent || rules.find(r=>r.paths.includes(base));
+}
 function validate(raw, validPath) {
   if (!Array.isArray(raw) || raw.length > 180) throw new Error('请检查钱罐数量和格式。');
   const used = new Set(), ids = new Set(), names = new Set();
@@ -12,8 +25,14 @@ function validate(raw, validPath) {
         ids.has(key) || !Array.isArray(paths) || paths.length > 120)
       throw new Error('钱罐已变动，请重新打开。');
     ids.add(key);
+    const published=[];
+    const publicPaths=Array.isArray(item.published) ? item.published : [];
+    if (!validPath && !key.startsWith('custom-')) throw new Error('请选择共同钱罐。');
     for (const path of paths) {
-      const legal = typeof path === 'string' && (validPath ? validPath('e:'+path) : sharedCategories.includes(path));
+      const custom = !validPath && typeof path==='string' && !standard.has(path) && publicPaths.includes(path) &&
+        path.split(' / ').length<=2 && path.split(' / ').every(s=>s.trim() && s===s.trim() && s.length<=32 && !/[/／\u0000-\u001f\u007f]/.test(s));
+      if (custom) published.push(path);
+      const legal=typeof path==='string' && (validPath ? validPath('e:'+path) : standard.has(path) || custom);
       if (!legal || used.has(path)) throw new Error('同一分类只能关联一个钱罐，请检查分类。');
       used.add(path);
     }
@@ -23,7 +42,7 @@ function validate(raw, validPath) {
       if (!Number.isSafeInteger(cents) || cents <= 0 || cents > 99999999999) throw new Error('请检查钱罐预算。');
       if (!paths.length) throw new Error('至少选择一个关联分类。');
       names.add(name.trim());
-      return {key,name:name.trim(),cents,paths:[...paths]};
+      return {key,name:name.trim(),cents,paths:[...paths],...(published.length && {published})};
     }
     if (!validPath) throw new Error('家庭钱罐仅支持共享分类。');
     return {key,paths:[...paths]};
@@ -39,4 +58,4 @@ function merge(current=[],incoming=[]) {
   }
   return result;
 }
-module.exports={validate,merge,sharedCategories};
+module.exports={validate,merge,sharedCategories,standard,isStandard,select};

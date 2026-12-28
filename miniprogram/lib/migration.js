@@ -122,7 +122,7 @@ function createMigration({ owner, load, save, remove, send, append, keys }) {
     return run.promise;
   }
   function begin(entries, info) {
-    if (!owner() || !entries.length) throw new Error('请先连接微信私有账本。');
+    if (!owner() || !entries.length) throw new Error('请先连接个人账本。');
     const old = current();
     if (old && old.done < old.total) throw new Error('请先处理上一次导入。');
     if (old) discard();

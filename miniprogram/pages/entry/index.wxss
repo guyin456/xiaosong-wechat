@@ -1,11 +1,11 @@
-.slip {background:linear-gradient(125deg,#402039,#71364b);color:#fff8f1;padding:24rpx 32rpx 10rpx}
-.caption,.date {color:#ffe2c7;font-size:26rpx}
+.slip {background:linear-gradient(125deg,#193f34,#2f6b54);color:#fff8f1;padding:24rpx 32rpx 10rpx}
+.caption,.date {color:#ffedcb;font-size:26rpx}
 .date {padding:12rpx 0 12rpx 28rpx}
 .date .chevron {transform:rotate(135deg);vertical-align:5rpx}
 .price {display:flex;align-items:center;gap:16rpx;font-size:48rpx;font-weight:550;margin:10rpx 0}
 .number {height:116rpx;flex:1;font-weight:620;font-size:72rpx;min-width:0}
 .note {height:90rpx;border-top:1rpx solid #ffffff33;font-size:28rpx}
-.ghost {color:#e3bcc6}
+.ghost {color:#c5d7ce}
 .options {margin:22rpx 0}
 .option, .page .share {min-height:92rpx;width:100%;font-size:28rpx}
 .option {border-bottom:1rpx solid var(--line)}
@@ -21,7 +21,7 @@
 .merchant{max-width:68%;overflow-wrap:anywhere;text-align:right;color:var(--muted)}.page button.remove{color:var(--danger)}.page .switcher button{white-space:nowrap;padding-left:4rpx;padding-right:4rpx}
 
 .jar-targets {display:flex;flex-wrap:wrap;gap:10rpx;margin:18rpx 0 8rpx}
-.jar-targets view {color:var(--berry);background:#f2e5ea;padding:8rpx 18rpx;border-radius:28rpx;font-size:24rpx;overflow-wrap:anywhere}
+.jar-targets view {color:#7a4221;background:#fdf0dd;padding:8rpx 18rpx;border-radius:28rpx;font-size:24rpx;overflow-wrap:anywhere}
 .jar-targets .family-target {color:#235b52;background:#e2f1eb}
 .returns {margin-top:22rpx}
 .order-bar {min-height:98rpx;padding:12rpx 0}

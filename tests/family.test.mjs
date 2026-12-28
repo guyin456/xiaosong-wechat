@@ -327,3 +327,123 @@ test('family jar settings use shared categories only, require membership and kee
   await first.familyLeave(ref(next));
   assert.deepEqual((await second.familyArchive()).jars,jars);
 });
+
+const {household}=require('../miniprogram/lib/jars.js');
+const savings=require('../miniprogram/lib/savings.js');
+function jar(key,name,paths,cents=10000) {return {key:'custom-'+key,name,cents,paths};}
+async function member(client) {
+  const {uid}=await client.session();
+  const api=client.as(uid,'saveFamilyNote');
+  return async (id,target,change=()=>{})=>{
+    const journal=await api.getJournal();
+    journal.catalog ||= {tags:{},added:[],hidden:[],jars:[]};
+    change(journal);
+    return api.saveFamilyNote({family:{id,share:true,...target},journal});
+  };
+}
+function addNote(id,cents,categoryPath,extra={}) {
+  return journal=>{
+    journal.rows.push({id,cents,date:month+'-10',kind:'expense',category:'餐饮',channel:'cash',note:'个人备注',...extra});
+    if (categoryPath) journal.catalog.tags['manual:'+id]='e:'+categoryPath;
+  };
+}
+
+test('two owners with identical jar keys and names, shared child priority, refunds, edits and revocation',async()=>{
+  const {first,second,book}=await joined();
+  const a=await member(first), b=await member(second);
+  const mine=jar('same','零花钱',['餐饮 / 买菜','餐饮 / 私人标签']);
+  const theirs=jar('same','零花钱',['餐饮'],50000);
+  await a(book.id,{note:'maaaaaa1'},addNote('maaaaaa1',4800,'餐饮 / 买菜'));
+  await b(book.id,{note:'mbbbbbb1'},addNote('mbbbbbb1',3000,'餐饮 / 外卖'));
+  await a(book.id,{jar:mine.key},j=>j.catalog.jars=[mine]);
+  await b(book.id,{jar:theirs.key},j=>j.catalog.jars=[theirs]);
+  const stale=await first.familyGet();
+  const common=[jar('meals','一起吃饭',['餐饮']),jar('basket','菜篮子',['餐饮 / 买菜','餐饮 / 水果'])];
+  let view=await first.familyChange({...ref(stale),change:{type:'jars',jars:common}});
+  await assert.rejects(second.familyChange({...ref(stale),change:{type:'jars',jars:[]}}),{code:'CONFLICT'});
+  let result=household(view,month);
+  assert.equal(result.summary.paid,'¥78');
+  assert.equal(result.summary.spent,'¥78');
+  assert.deepEqual(result.summary.monthly.map(j=>j.spent),['¥30','¥48']);
+  assert.deepEqual(result.summary.members.map(j=>[j.owner,j.spent,j.allocation]),[['我','¥48','¥100'],['另一半','¥30','¥500']]);
+  assert.deepEqual(household(await second.familyGet(),month).summary.members.map(j=>j.spent),['¥30','¥48']);
+  assert.equal(result.details.get('member-a-custom-same')[0].id,'auto_maaaaaa1');
+  assert.match(result.routes.get('auto_maaaaaa1'),/菜篮子.*零花钱/);
+  assert.doesNotMatch(JSON.stringify(await second.familyGet()),/私人标签|个人备注|manual:|catalog/);
+  await a(book.id,{note:'maaaaaa2'},j=>{
+    addNote('maaaaaa2',1800,null,{kind:'refund',date:'2027-01-04'})(j);
+    j.refunds={'manual:maaaaaa2':'manual:maaaaaa1'};
+  });
+  const refund=household(await second.familyGet(),'2027-01').summary;
+  assert.equal(refund.paid,'¥-18');
+  assert.equal(refund.members[1].spent,'¥-18');
+  assert.equal(refund.monthly[1].spent,'¥-18');
+  await a(book.id,{note:'maaaaaa1'},j=>j.catalog.tags['manual:maaaaaa1']='e:餐饮 / 外卖');
+  view=await first.familyGet();
+  assert.equal(household(view,month).summary.monthly[0].spent,'¥78');
+  assert.equal(household(view,month).summary.members[0].spent,'¥0');
+  assert.equal(household(view,'2027-01').summary.monthly[0].spent,'¥-18');
+  await a(book.id,{jar:mine.key},j=>j.catalog.jars=[{...mine,name:'新名字',paths:['餐饮']}]);
+  assert.equal(household(await second.familyGet(),month).summary.members[1].name,'新名字');
+  await a(book.id,{jar:mine.key,share:false});
+  assert.doesNotMatch(JSON.stringify(await second.familyGet()),/新名字/);
+  assert.equal(household(await first.familyGet(),month).summary.members.length,1);
+  await b(book.id,{note:'mbbbbbb1',share:false});
+  view=await second.familyGet();
+  assert.equal(household(view,month).summary.paid,'¥48');
+  assert.equal(household(view,month).summary.members[0].spent,'¥0');
+  await first.familyLeave(ref(view));
+  assert.equal(household(await second.familyArchive(),month).summary.paid,'¥48');
+  const fresh=await first.familyCreate({});
+  assert.equal(household(fresh,month).summary.members.length,0);
+  await assert.rejects(a(book.id,{jar:mine.key}),{code:'MEMBERSHIP'});
+});
+
+test('a guessed custom category cannot reclassify someone else’s shared notes without their permission',async()=>{
+  const {first,second,book}=await joined();
+  const a=await member(first);
+  const category='餐饮 / 约会餐厅';
+  await a(book.id,{note:'maaaaaaaaa'},addNote('maaaaaaaaa',2900,category));
+  const joint={...jar('date','约会',[category]),published:[category]};
+  const rules=[joint,jar('food','餐费',['餐饮'])];
+  const edit=async jars=>second.familyChange({...ref(await second.familyGet()),change:{type:'jars',jars,allow:[category]}});
+  let view=await edit(rules);
+  assert.equal(household(view,month).summary.monthly[0].spent,'¥0');
+  assert.equal(household(view,month).summary.monthly[1].spent,'¥29');
+  await a(book.id,{note:'mbbbbbbbb',familyPath:category},addNote('mbbbbbbbb',3100,category));
+  assert.equal(household(await second.familyGet(),month).summary.monthly[0].spent,'¥60');
+  await edit([]);
+  view=await edit(rules);
+  assert.equal(household(view,month).summary.monthly[0].spent,'¥0');
+  assert.equal(household(view,month).summary.paid,'¥60');
+  await assert.rejects(a(book.id,{jar:'custom-absent'}));
+  assert.equal((await second.familyGet()).revision,view.revision);
+});
+
+test('savings curve counts actual cash only, caps future months and handles negative progress and legacy goals',async()=>{
+  const action={type:'goal',name:'旅行',cents:50000,opening:1000,start:'2026-12',end:'2027-02'};
+  const book=family.change(family.empty(),action,'a',true);
+  book.items=[
+    row('income','a','计划收入',50000),row('fixed','joint','预留',3000),row('deposit','a','旧版转存',9000),
+    row('expense','joint','已付',5000),row('expense','joint','过往',7000,{month:'2026-11'}),
+    row('payment','joint','实付',1000),row('receipt','b','奖金',8000,{month:'2027-01'}),
+    row('refund','joint','退款',500,{month:'2027-01'}),row('receipt','b','薪资',55000,{month:'2027-02'}),
+    row('expense','joint','计划外月份',9000,{month:'2027-03'}),
+  ];
+  assert.deepEqual(savings.series(book,'2026-11','2027-02').actual,[1000]);
+  const dec=savings.series(book,'2026-12','2027-02');
+  assert.deepEqual(dec.actual,[1000,-5000]);
+  assert.equal(dec.caption.percent,0);
+  const jan=savings.series(book,'2027-03','2027-01');
+  assert.deepEqual(jan.actual,[1000,-5000,3500]);
+  assert.deepEqual(jan.planned,[1000,17333,33667,50000]);
+  assert.equal(jan.caption.percent,7);
+  assert.equal(savings.series(book,'2027-05','2027-06').saved,58500);
+  assert.equal(savings.offset('2026-12',11),'2027-11');
+  assert.equal(savings.series({goal:{name:'旧计划',cents:10}},month,month),null);
+  for (const bad of [{end:'2026-11'},{opening:-1},{start:'2026-13'},{end:'2036-12'}])
+    assert.throws(()=>family.change(book,{...action,...bad},'a',false));
+  const {first,second,book:remote}=await joined();
+  await first.familyChange({...ref(remote),change:action});
+  assert.deepEqual((await second.familyGet()).goal,book.goal);
+});

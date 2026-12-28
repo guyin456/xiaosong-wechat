@@ -1,11 +1,11 @@
 page {
-  --ink: #342330;
-  --berry: #51243d;
-  --muted: #796b6b;
-  --line: #eee6df;
+  --ink: #272e2a;
+  --berry: #214f40;
+  --muted: #6c716b;
+  --line: #edeae2;
   --paper: #faf7f2;
-  --peach: #faebdc;
-  --rust: #984628;
+  --peach: #fff0df;
+  --rust: #954722;
   --danger: #aa3732;
   background: var(--paper);
   color: var(--ink);
@@ -170,7 +170,7 @@ button[disabled] {
 .switcher {
   display: flex;
   border-radius: 24rpx;
-  background: #efe9e3;
+  background: #edece4;
   padding: 7rpx;
   margin: 0 0 24rpx;
 }
@@ -180,7 +180,7 @@ button[disabled] {
   padding: 15rpx 0;
   font-size: 27rpx;
   line-height: 1.5;
-  color: #796967;
+  color: #636961;
   font-weight: 520;
 }
 .page .switcher button.selected {
@@ -193,12 +193,12 @@ button[disabled] {
   position: relative;
   overflow: hidden;
   border-radius: 32rpx;
-  background: linear-gradient(115deg, #381d34, #5d293e);
+  background: linear-gradient(115deg, #173e35, #326050);
   color: #fff9f4;
   padding: 32rpx;
 }
 .hero-caption {
-  color: #f3d9cc;
+  color: #dbecdf;
   font-size: 25rpx;
 }
 .hero-amount {
@@ -214,7 +214,7 @@ button[disabled] {
   padding-top: 22rpx;
   border-top: 1rpx solid rgba(255, 229, 212, 0.2);
   font-size: 24rpx;
-  color: #f6e6df;
+  color: #e0ede2;
 }
 .warn, .notice {
   background: var(--peach);

@@ -40,7 +40,17 @@ function change(book, action, self, paired) {
   if (action.type === 'jars') return {goal:book.goal,items,jars:jarRules.validate(action.jars)};
   if (action.type === 'goal') {
     if (!validName(name) || !validMoney(cents)) throw new Error('请写下目标和金额，例如 首付 200000。');
-    return { ...shared, goal: { name: name.trim(), cents }, items };
+    const goal={name:name.trim(),cents};
+    const {start,end,opening}=action;
+    if ([start,end,opening].some(x=>x!==undefined)) {
+      const index=m=>Number(m.slice(0,4))*12+Number(m.slice(5));
+      if (![start,end].every(m=>typeof m==='string' && monthPattern.test(m)) ||
+          end<start || index(end)-index(start)>=120) throw new Error('结束月份不能早于开始月份，计划最长 10 年。');
+      if (!Number.isSafeInteger(opening) || opening<0 || opening>100000000000)
+        throw new Error('请检查期初存款金额。');
+      Object.assign(goal,{start,end,opening});
+    }
+    return { ...shared, goal, items };
   }
   const item = items.find((row) => row.id === action.id);
   const month = action.month;

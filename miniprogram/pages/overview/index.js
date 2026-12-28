@@ -9,8 +9,11 @@ Page({
   data: { plan: null, tab: 'jars', detail: false, error: '', showAll: false },
   onLoad(options={}) {
     this.from = options.from;
+    this.requestedJar=options.jar;
+    this.requestedBook=options.book;
     this.entryMonth = options.month;
-    if (options.scope==='family') this.setData({tab:'family'});
+    if (['family','saving'].includes(options.scope)) this.setData({tab:options.scope});
+    if (options.scope==='saving') wx.setNavigationBarTitle?.({title:'个人规划'});
     if (finance.validDay(options.month+'-01')) this.month = this.forecastMonth = options.month;
   },
   onHide() { this.offSync?.(); },
@@ -30,7 +33,7 @@ Page({
     this.offSync = store.watchSync(()=>this.render());
     this.render();
     const status = store.status();
-    if (this.data.ready) return this.readFamily();
+    if (this.data.ready && this.data.tab!=='saving' && (store.familyLink() || this.data.tab==='family')) return this.readFamily();
     if (status.cloud && !status.connected && !this.checking) {
       this.checking = true;
       store
@@ -71,12 +74,13 @@ Page({
       const available = jars.freeBudget(settings);
       const allJars = [...amounts.monthly, ...amounts.cycles];
       this.setData({
-        plan, ready:true, hasBudget:!!(state.profile || state.starter?.facts.spend),
+        plan, ready:true, activeFamily:!!store.familyLink(), hasBudget:!!(state.profile || state.starter?.facts.spend),
         groups:[...groups].sort((a,b)=>b[1]-a[1]).slice(0,5).map(([key,n])=>({
           key,amount:money(n/100),icon:require('../../lib/icons').picture(key,'expense',catalog),
         })),
         jars: {
           ...amounts,
+          monthly:amounts.monthly.map(j=>({...j,published:store.familyLink()?.jarKeys?.includes(j.key)||false})),
           available:available>0 ? money(available/100) : '',
           excess:available<0 ? money(-available/100) : '',
           over: allJars.filter((item) => item.over).length,

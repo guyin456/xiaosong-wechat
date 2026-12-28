@@ -419,11 +419,9 @@ Page({
     const row = this.monthRows.find((entry) => entry.key === key);
     if (row?.source === 'manual') {
       const options = ['修改手记', '查看对账'];
-      if (row.reportKind === 'expense') options.push('记到家庭账本');
       return wx.showActionSheet({ itemList: options, success: ({ tapIndex }) => {
         if (tapIndex === 0) this.openEntry({ currentTarget: { dataset: { id: row.manualId } } });
         else if (tapIndex === 1) wx.navigateTo({url: '/statements/index?check=1&month=' + row.date.slice(0,7)});
-        else if (tapIndex === 2) check.share(row);
       } });
     }
     if (!row) return;
@@ -432,7 +430,7 @@ Page({
       : [];
     const itemList = ['修改收支用途', '修改分类'];
     if (defs.length) itemList.push('调整钱罐');
-    if (row.reportKind === 'expense') itemList.push('记到家庭账本');
+    if (row.reportKind === 'expense' && !row.manualId && store.familyLink()) itemList.push('分享至家庭账本');
     if (row.manualId) itemList.push('修改手记');
     if (isQing(row) && row.reason === '记账明细与支付流水同日同额') {
       itemList.push('是同一笔，不重复计入', '是两笔，分别计入');
@@ -443,7 +441,7 @@ Page({
       success: (r) => {
         const selected = itemList[r.tapIndex];
         if (selected === '修改分类') return this.category(row);
-        if (selected === '记到家庭账本') return check.share(row);
+        if (selected === '分享至家庭账本') return check.share(row);
         if (selected === '修改手记') return this.openEntry({ currentTarget: { dataset: { id: row.manualId } } });
         if (selected === '是同一笔，不重复计入' || selected === '是两笔，分别计入') {
           return store.correct(key, 'chosenKind', selected === '是两笔，分别计入' ? row.kind : 'transfer')

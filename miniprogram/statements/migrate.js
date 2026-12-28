@@ -20,7 +20,7 @@ Page({
         this.setData({saved:{month:job.month},detail:[]});
       }
     });
-    this.setData({ target:store.status().cloud ? '微信私有账本' : '本机个人账本' });
+    this.setData({ target:store.status().cloud ? '个人账本' : '本机个人账本' });
   },
   onUnload() {
     this.alive = false;
@@ -38,7 +38,7 @@ Page({
   reset(message) {
     this.tab = this.tabs = this.lines = this.selected = this.preview = this.existing = this.token = null;
     this.setData({ ready:false, saved:null, filename:'', detail:[], summary:null, error:message || '',
-      target:store.status().cloud ? '微信私有账本' : '本机个人账本' });
+      target:store.status().cloud ? '个人账本' : '本机个人账本' });
   },
   async restore() {
     if (this.data.busy || this.data.job) return;

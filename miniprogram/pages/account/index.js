@@ -73,7 +73,7 @@ Page({
       const detail = key === 'planning' ? '每次智能对话会附上本账本已保存的工资、固定开支分类与金额、月预算和预留测算。不附家庭账本、原始流水或自定义项目名。新对话保留已保存资料，可随时关闭引用。'
         : key === 'memory' ? '只引用开启后本账本最近 4 轮问答，每条最多 280 字，供 DeepSeek 理解追问。聊天记录保存在此设备。关闭后再开启会重新开始。'
         : key === 'chat' ? '发送当次文字、必要测算、房租周期。询问消费时附最近账单月及上月分类汇总。不会自动附带历史对话或家庭流水。'
-        : '导入微信私有账本时，发送新交易中待分类的商户和摘要。隐藏常见号码，不发送原文件。';
+        : '导入个人账本时，发送新交易中待分类的商户和摘要。隐藏常见号码，不发送原文件。';
       const notice = ' 按调用量计费。按开放平台政策，除另有书面约定，输入与输出经加密及去标识化后可能用于模型训练。';
       if (!await ui.confirm('允许使用 DeepSeek？', detail + notice, '允许')) return;
     }
@@ -97,7 +97,7 @@ Page({
       const summary = budgetView.describe({ starter });
       const text = summary.rows.map(row => row.name + ' ' + row.value).join('\n');
       if (!await ui.confirm('从草稿保存收支', text + '\n\n仅保存工资、固定收支及生活费。' +
-        (state.connected ? '同步到微信私有账本。' : '仅在本机保存。') + '聊天不会补发。', '保存')) return;
+        (state.connected ? '同步到个人账本。' : '仅在本机保存。') + '聊天不会补发。', '保存')) return;
       if (scope !== store.agentScope() || !store.aiPreferences().planning) throw new Error('账本或授权已切换。');
       await store.saveAgent(null, store.agentState(), state.revision, scope, undefined, store.chatVersion(), starter);
       ui.toast('已保存收支资料');
@@ -111,7 +111,7 @@ Page({
       const state = store.status(), scope = store.agentScope();
       if (!state.starter || state.profile) return;
       if (!await ui.confirm('删除收支资料', '删除当前账本已记住的工资、固定收支和生活费，并清空本机会话及草稿。' +
-        (state.connected ? '微信私有账本也会同步删除这份资料。' : '') + '不会删除流水。', '删除')) return;
+        (state.connected ? '个人账本也会同步删除这份资料。' : '') + '不会删除流水。', '删除')) return;
       if (scope !== store.agentScope()) throw new Error('账本已切换。');
       await store.saveProfile(null, state.revision, null);
       store.clearChat();
@@ -157,9 +157,9 @@ Page({
   privacy() { wx.navigateTo({ url: '/pages/privacy/index' }); },
   login() {
     return this.run(async () => {
-      if (!await ui.confirm('连接微信私有账本', '使用微信身份创建或打开个人账号，同步规划、流水、手记和对账结果。记录连接时间和必要操作，用于账号管理。本机账本单独保留。', '连接')) return;
+      if (!await ui.confirm('连接个人账本', '使用微信身份创建或打开个人账号，同步规划、流水、手记和对账结果。记录连接时间和必要操作，用于账号管理。本机账本单独保留。', '连接')) return;
       await store.connect(true);
-      ui.toast('已连接微信私有账本');
+      ui.toast('已连接个人账本');
     });
   },
   offline() {
@@ -171,8 +171,9 @@ Page({
   },
   preferences(event) {
     if (this.data.locked || this.data.busy) return;
-    const page = event.currentTarget.dataset.page === 'fixed' ? 'fixed' : 'categories';
-    wx.navigateTo({ url:'/pages/' + page + '/index' });
+    const page = event.currentTarget.dataset.page;
+    if (['fixed','categories','overview','saving'].includes(page))
+      wx.navigateTo({url:page==='saving' ? '/pages/overview/index?scope=saving' : '/pages/'+page+'/index'});
   },
   migrate() { wx.navigateTo({ url:'/statements/migrate' }); },
   exportBills() { wx.navigateTo({url:'/statements/export'}); },

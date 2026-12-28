@@ -14,7 +14,7 @@ Page({
   async refresh() {
     const status = store.status();
     this.setData({ online: status.connected,  speech: store.speechAllowed(), ai: store.aiPreferences(),
-      locked: status.cloud && !status.connected, scopeName: status.cloud ? '微信私有账本' : '本机账本', info: null, log: [], stats: [] });
+      locked: status.cloud && !status.connected, scopeName: status.cloud ? '个人账本' : '本机账本', info: null, log: [], stats: [] });
     if (!cloudEnv) return;
     try {
       const info = await store.request('privacyInfo');

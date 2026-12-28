@@ -18,7 +18,7 @@
   </view>
   <view class="sheet slip">
     <view class="row">
-      <text class="caption">{{canSync && sharing ? '个人与家庭账本' : cloud ? '微信私有账本' : '本机账本'}}</text>
+      <text class="caption">{{kind==='expense' ? '支出金额' : kind==='income' ? '收入金额' : kind==='refund' ? '退款金额' : '金额'}}</text>
       <picker mode="date" value="{{date}}" end="{{today}}" data-key="date" bindchange="input">
         <view class="date">{{date === today ? '今天' : date}} <view class="chevron"></view></view>
       </picker>
@@ -67,15 +67,15 @@
     <button wx:else class="row option category" bindtap="category" disabled="{{busy}}">
       <text>分类</text><view class="row"><image wx:if="{{category && icon}}" class="cat-icon" src="{{icon}}"/><text>{{category || '自动分类'}}</text> <view class="chevron"></view></view>
     </button>
-    <button wx:if="{{canSync || (kind === 'expense' && !editing)}}" class="share row" disabled="{{busy}}" bindtap="toggle" role="checkbox" aria-checked="{{sharing}}">
-      <text>{{canSync ? '同步到家庭账本' : '也记到家庭账本'}}</text><view class="tick {{sharing ? 'on' : ''}}">{{sharing ? '✓' : ''}}</view>
+    <button wx:if="{{canSync}}" class="share row" disabled="{{busy}}" bindtap="toggle" role="checkbox" aria-checked="{{sharing}}">
+      <text>同步到家庭账本</text><view class="tick {{sharing ? 'on' : ''}}">{{sharing ? '✓' : ''}}</view>
     </button>
   </view>
   <view wx:if="{{personalJar || sharedJar}}" class="jar-targets">
     <view wx:if="{{personalJar}}">个人钱罐 · {{personalJar}}</view>
-    <view wx:if="{{sharedJar}}" class="family-target">家庭钱罐 · {{sharedJar}}</view>
+    <view wx:if="{{sharedJar}}" class="family-target">共同钱罐 · {{sharedJar}}</view>
   </view>
-  <view wx:if="{{canSync}}" class="hint footer">{{sharing ? '家人可见月份、金额、收支类型和基础分类，备注仅自己可见。' : linked ? '保存后移除这笔家庭记录。' : '仅自己可见'}}</view>
+  <view wx:if="{{canSync}}" class="hint footer">{{sharing ? '家人可见收支和匹配的钱罐，备注仅自己可见。' : linked ? '保存后移除这笔家庭记录。' : '仅自己可见'}}</view>
   <view wx:elif="{{editing || sharing && kind === 'expense'}}" class="hint footer">{{editing ? '只修改个人记录，原始流水和已共享记录不变。' : '先保存个人记录，再确认家庭开销。私人备注不共享。'}}</view>
   <view wx:if="{{error}}" class="warn">{{error}}</view>
   <button class="wide primary" bindtap="save" disabled="{{busy || disabled}}" loading="{{busy}}">{{sharing && canSync ? '保存并同步' : sharing && kind === 'expense' ? '保存并继续' : editing ? '保存修改' : '保存'}}</button>

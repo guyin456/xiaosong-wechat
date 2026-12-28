@@ -191,7 +191,8 @@ test('custom pictograms work across import, reports, sync, and legacy saves',asy
   await api().saveJournal({journal:old});
   await store.connect();
   assert.equal(store.notebook().catalog.icons['e:餐饮 / 午餐'],'heart');
-  assert.equal(new Set(icons.palette.map(i=>i.id)).size,39);
+  assert.ok(icons.palette.length>=65);
+  assert.equal(new Set(icons.palette.map(i=>i.id)).size,icons.palette.length);
   for (const item of icons.palette) assert.ok(existsSync(new URL('../miniprogram'+item.src,import.meta.url)));
   assert.throws(()=>journal.validate({...old,catalog:{...old.catalog,icons:{'e:餐饮':'../../bad'}}}));
 });
@@ -510,7 +511,7 @@ test('export page shares selected CSV and full backup separately, removes tempor
 });
 
 
-test('family shortcut shares just this entry without changing an opt-out, and refreshes the same month',async t=>{
+test('personal toggle shares only this entry without changing an opt-out, and refreshes family totals',async t=>{
   const {load,page,api}=fixture(t);
   const home=await api().familyCreate({});
   await api().familyPreference({id:home.id,enabled:false});
@@ -518,13 +519,10 @@ test('family shortcut shares just this entry without changing an opt-out, and re
   await store.connect();
   const familyPage=page('pages/family/index',{month:'2025-02'});
   await tick();
-  assert.equal(familyPage.data.canShare,true);
   assert.equal(store.cachedFamily().id,home.id);
-  let target;
-  wx.navigateTo=opts=>{target=opts;};
-  familyPage.sharedEntry();
-  const options=Object.fromEntries(new URLSearchParams(target.url.split('?')[1]));
-  const form=page('pages/entry/index',options);
+  const form=page('pages/entry/index',{date:'2025-02-01'});
+  assert.equal(form.data.sharing,false);
+  form.toggle();
   assert.equal(form.data.sharing,true);
   assert.equal(form.data.date,'2025-02-01');
   form.setData({amount:'22',note:'不公开'});
@@ -535,12 +533,17 @@ test('family shortcut shares just this entry without changing an opt-out, and re
   assert.doesNotMatch(JSON.stringify(familyPage.data.rows),/不公开/);
   assert.equal(store.notebook().rows.length,1);
   assert.equal(page('pages/entry/index').data.sharing,false);
-  familyPage.start(tap({kind:'expense'}));
-  familyPage.chooseName(tap({name:'日用'}));
-  familyPage.setData({draft:'10'});
-  await familyPage.save();
+  const personal=page('pages/entry/index',{date:'2025-02-10'});
+  personal.setData({amount:'10',category:'日用购物'});
+  await personal.save();
+  assert.equal((await api().familyGet()).items.length,1);
+  const later=page('pages/entry/index',{id:personal.id});
+  assert.equal(later.data.sharing,false);
+  later.toggle();
+  await later.save();
+  await familyPage.onShow();
   assert.equal(familyPage.data.paid,'¥32');
-  assert.equal(store.notebook().rows.length,1);
+  assert.equal(store.notebook().rows.length,2);
   store.device();
   assert.equal(store.cachedFamily(),null);
 });
@@ -866,4 +869,98 @@ test('legacy Qing refunds appear on cold start, can be filtered, detached or con
   assert.ok(!open(credit.key).data.original);
   assert.equal(reload.checkedLedger().rows.length,entries.length);
   list.onUnload();
+});
+
+test('first jar without a global cap, consent, multi-select, shared drill-down and savings from personal records',async t=>{
+  const {load,page,api}=fixture(t);
+  const book=await api().familyCreate({});
+  const store=load();
+  await store.connect();
+  const month='2025-03';
+  const screen=page('pages/overview/index',{month});
+  await tick();
+  assert.equal(screen.data.hasBudget,false);
+  screen.editJar(tap({}));
+  assert.equal(screen.data.jarEdit.canSync,true);
+  assert.equal(screen.data.jarEdit.publish,false);
+  screen.jarInput({...tap({field:'name'}),detail:{value:'日常'}});
+  screen.jarInput({...tap({field:'amount'}),detail:{value:'500'}});
+  for (const path of ['餐饮 / 买菜','交通出行 / 打车','餐饮 / 水果']) {
+    screen.focusGroup(tap({path:path.split(' / ')[0]}));
+    assert.ok(screen.data.jarEdit.children.find(c=>c.path===path));
+    screen.jarPick(tap({path}));
+  }
+  assert.equal(screen.data.jarEdit.main.find(c=>c.path==='餐饮').count,2);
+  screen.jarPublish();
+  wx.showModal=o=>o.success({confirm:false});
+  await screen.saveJar();
+  assert.equal((await api().familyGet()).views,undefined);
+  wx.showModal=o=>o.success({confirm:true});
+  await screen.saveJar();
+  assert.equal(screen.data.error,'');
+  assert.equal(screen.data.jars.allocation,'¥500');
+  const key=store.notebook().catalog.jars[0].key;
+  assert.equal(screen.data.jars.monthly.find(j=>j.key===key).published,true);
+  await screen.switchTab(tap({tab:'family'}));
+  assert.equal(screen.data.house.members[0].name,'日常');
+  screen.editJar(tap({}));
+  screen.setData({jarEdit:{...screen.data.jarEdit,name:'一起买菜',amount:'300'}});
+  screen.jarPick(tap({path:'餐饮 / 买菜'}));
+  await screen.saveJar();
+  assert.equal(screen.data.error,'');
+  for(const [kind,amount,category] of [['income','200','工资 / 月薪'],['expense','45','餐饮 / 买菜']]){
+    const form=page('pages/entry/index',{date:month+'-20'});
+    form.setData({kind,amount,category,note:'不公开的内容',channel:'cash'});
+    await form.save();
+    assert.equal(form.data.error,'');
+  }
+  const home=page('pages/family/index',{month});
+  await tick();
+  assert.equal(home.data.net,'¥155');
+  assert.equal(home.data.commonCount,1);
+  assert.equal(home.data.memberCount,1);
+  assert.match(home.data.rows[0].route,/一起买菜.*我的日常/);
+  const detail=page('pages/overview/index',{scope:'family',month,jar:home.data.rows[0].jar,book:book.id});
+  await tick();
+  assert.equal(detail.data.breakdown.label,'一起买菜');
+  assert.equal(detail.data.breakdown.entries.length,1);
+  assert.doesNotMatch(JSON.stringify(detail.data.house),/不公开的内容/);
+  home.start(tap({kind:'goal'}));
+  home.setData({itemName:'一起旅行',draft:'1200',opening:'55'});
+  await home.save();
+  assert.equal(home.data.error,'');
+  assert.equal(home.data.curve.amount,'¥210');
+  assert.equal(home.data.curve.end,'2026-02');
+  assert.equal((await api().familyGet()).goal.opening,5500);
+  await screen.switchTab(tap({tab:'jars'}));
+  screen.editJar(tap({key}));
+  screen.jarPublish();
+  await screen.saveJar();
+  assert.equal(screen.data.error,'');
+  await home.onShow();
+  assert.equal(home.data.memberCount,0);
+  assert.equal(home.data.net,'¥155');
+  assert.equal(home.data.curve.amount,'¥210');
+  assert.equal(store.notebook().catalog.jars.length,1);
+});
+
+test('category search retains parents, icons and private subcategories; nonmembers start with personal entry only',async t=>{
+  const {load,page}=fixture(t);
+  const store=load();
+  await store.connect();
+  await store.updateJournal(draft=>{draft.catalog={added:['e:休闲娱乐 / 陶艺课'],tags:{},hidden:[]};});
+  const pick=page('pages/categories/index',{pick:'1'});
+  pick.search({detail:{value:'陶艺'}});
+  assert.equal(pick.data.main,'休闲娱乐');
+  assert.deepEqual(pick.data.subs.map(s=>s.name),['陶艺课']);
+  pick.search({detail:{value:'打车'}});
+  assert.equal(pick.data.main,'交通出行');
+  assert.match(pick.data.subs[0].src,/taxi.svg$/);
+  pick.resetQuery();
+  assert.ok(pick.data.groups.length>=16);
+  assert.equal(page('pages/entry/index').data.canSync,false);
+  const jars=page('pages/overview/index');
+  assert.equal(jars.data.activeFamily,false);
+  jars.editJar(tap({}));
+  assert.equal(jars.data.jarEdit.canSync,false);
 });

@@ -12,7 +12,7 @@
   <view wx:if="{{error}}" class="warn">{{error}}</view>
   <block wx:if="{{adding}}">
     <view class="sheet form">
-      <view class="section-title">{{adding === 'icon' ? path : adding === 'sub' ? main + ' · 新增子分类' : '新增一级分类'}}</view>
+      <view class="section-title">{{adding === 'icon' ? path : adding === 'sub' ? main + ' · 新增二级分类' : '新增一级分类'}}</view>
       <view class="row name-row">
         <image src="{{preview}}" class="preview"/>
         <input wx:if="{{adding !== 'icon'}}" class="entry" maxlength="32" focus="{{true}}" placeholder="分类名称" value="{{value}}" bindinput="input" bindconfirm="add" confirm-type="done"/>
@@ -25,11 +25,16 @@
     <view class="actions"><button class="secondary" bindtap="start" disabled="{{busy}}">取消</button><button class="primary" bindtap="add" disabled="{{busy}}">{{adding === 'icon' ? '保存' : '添加'}}</button></view>
   </block>
   <block wx:else>
+    <view class="row search">
+      <view class="lens" aria-hidden="true"></view>
+      <input value="{{query}}" bindinput="search" placeholder="搜索分类，如买菜、打车" confirm-type="search" maxlength="66"/>
+      <button wx:if="{{query}}" class="link" bindtap="resetQuery">清除</button>
+    </view>
     <view class="section">
       <text class="section-title">一级分类</text>
       <button class="link" data-type="main" bindtap="start">＋ 新增</button>
     </view>
-    <view class="grid sheet">
+    <view class="grid sheet" wx:if="{{groups.length}}">
       <button wx:for="{{groups}}" wx:key="name" data-name="{{item.name}}" class="tile {{item.name === main ? 'active' : ''}} {{item.hidden ? 'muted' : ''}}" bindtap="select">
         <image src="{{item.src}}"/><view>{{item.name}}</view><text wx:if="{{item.hidden}}">已隐藏</text>
       </button>
@@ -40,7 +45,7 @@
           <image src="{{mainIcon}}"/><text>{{main}}</text><text class="edit-label">编辑</text>
         </button>
         <button wx:else class="link" bindtap="pick" data-path="{{main}}">只选{{main}} {{current === main ? '✓' : ''}}</button>
-        <button class="link new" wx:if="{{!mainHidden}}" data-type="sub" bindtap="start">＋ 子分类</button>
+        <button class="link new" wx:if="{{!mainHidden}}" data-type="sub" bindtap="start">＋ 二级分类</button>
       </view>
       <view class="grid" wx:if="{{subs.length}}">
         <button wx:for="{{subs}}" wx:key="path" class="tile {{item.path === current ? 'active' : ''}} {{item.hidden ? 'muted' : ''}}" bindtap="sub" data-path="{{item.path}}">
@@ -48,6 +53,6 @@
         </button>
       </view>
     </view>
-    <view wx:else class="hint">点管理可恢复分类</view>
+    <view wx:else class="hint">{{query ? '没有找到，试试新增分类' : '点管理可恢复分类'}}</view>
   </block>
 </view>

@@ -9,27 +9,36 @@ const {cash} = require('../../lib/ledger-view');
 const ui = require('../../lib/ui');
 const {cloudEnv} = require('../../config');
 
-function choices(shared, rows, catalog) {
-  const main = [], paths = [];
-  function add(path) {
-    if (!path.includes(' / ')) main.push({path,icon:require('../../lib/icons').picture(path,'expense',catalog)});
-    paths.push(path);
+const art=require('../../lib/icons');
+const {canonical}=require('../../lib/catalog');
+function choices(shared, rows, catalog, records) {
+  const tree=new Map();
+  const hidden=new Set(catalog?.hidden || []);
+  function add(path, keep=false) {
+    if (!path || !journal.validPath('e:'+path)) return;
+    if (!keep && (hidden.has('e:'+path) || hidden.has('e:'+categories.parent(path)))) return;
+    const value=shared && !keep && rules.isStandard(path) ? canonical(path) : path;
+    const root=categories.parent(value);
+    if (!tree.has(root)) tree.set(root,new Set());
+    if (root!==value) tree.get(root).add(value);
   }
-  if (shared) rules.sharedCategories.forEach(add);
-  else {
-    for (const group of categories.groups('expense',rows,catalog)) {
-      if (group.hidden) continue;
-      add(group.path);
-      for (const sub of group.children) if (!sub.hidden) add(sub.path);
-    }
-    // The imported path may predate a renamed built-in group.
-    const known = new Set(paths);
-    for (const row of rows) if (['expense','refund'].includes(row.reportKind) && row.categoryPath && !known.has(row.categoryPath)) {
-      const name = row.categoryPath;
-      if (!catalog?.hidden?.includes('e:'+name) && journal.validPath('e:'+name)) { add(name); known.add(name); }
-    }
+  for (const group of categories.groups('expense',rows,catalog)) {
+    add(group.path);
+    for (const sub of group.children) add(sub.path);
   }
-  return {main,paths};
+  for (const row of rows) if (['expense','refund'].includes(row.reportKind)) add(row.categoryPath);
+  for (const rule of records) for (const p of rule.paths) add(p,true);
+  const choice=path=>({path,name:path.split(' / ').pop(),icon:art.picture(path,'expense',catalog)});
+  return [...tree].map(([path,sub])=>({...choice(path),children:[...sub].map(choice)}));
+}
+
+function selection(tree,selected,focus) {
+  const group=tree.find(g=>g.path===focus) || tree[0];
+  const picked=new Set(selected);
+  const main=tree.map(({path,icon,children})=>({path,icon,
+    count:Number(picked.has(path))+children.filter(sub=>picked.has(sub.path)).length}));
+  return {main,anchor:'jar-group-'+Math.max(0,tree.indexOf(group)),focus:group?.path || '',selected,whole:picked.has(group?.path),
+    children:(group?.children||[]).map(sub=>({...sub,selected:picked.has(sub.path)}))};
 }
 
 module.exports = {
@@ -49,6 +58,11 @@ module.exports = {
       this.familyChecked = cloud || !cloudEnv || !wx.cloud;
       this.familyBook = remote || disk.local();
       this.paintFamily();
+      if (this.requestedJar && this.requestedBook===this.familyBook.id && this.data.tab==='family') {
+        const key=this.requestedJar;
+        this.requestedJar='';
+        if (this.familyDetails?.get(key)?.length) this.familyDetailsFor(key);
+      }
     } catch (error) {
       if (request===this.readId) this.setData({familyError:error.message || '家庭账本暂时不可用'});
     } finally { if (request===this.readId) this.setData({reading:false}); }
@@ -57,14 +71,14 @@ module.exports = {
     if (!this.familyBook || this.scope !== store.agentScope()) return;
     const {summary,details} = jars.household(this.familyBook,this.data.month);
     this.familyDetails = details;
-    this.setData({house:summary,breakdown:null});
+    this.setData({house:summary,breakdown:null,activeFamily:!!store.familyLink()});
   },
   familyDetailsFor(key) {
     const entries=this.familyDetails?.get(key);
     if (!entries?.length && key.startsWith('custom-')) return this.editJar({currentTarget:{dataset:{key}}});
     if (!entries?.length) return ui.toast('本月还没有这类支出');
     const label = key==='other' ? '未分罐' : key==='scheduled' ? '固定开销' :
-      this.familyBook.jars.find(r=>r.key===key)?.name;
+      this.familyBook.jars?.find(r=>r.key===key)?.name || this.data.house.members.find(r=>r.key===key)?.name;
     this.setData({breakdown:{key,label,entries:entries.slice(0,50),more:entries.length>50}});
     wx.pageScrollTo?.({scrollTop:0,duration:100});
   },
@@ -83,32 +97,43 @@ module.exports = {
     const shared = this.data.tab === 'family';
     if (this.data.saving || this.scope!==store.agentScope() || (shared && !this.familyBook)) return;
     const key=e.currentTarget.dataset.key || '';
-    const catalog=shared ? null : store.notebook().catalog;
+    const catalog=store.notebook().catalog;
     const records=shared ? this.familyBook.jars || [] : catalog?.jars || [];
     const info=records.find(r=>r.key===key);
     const custom=!key || key.startsWith('custom-');
     const defs=shared ? records : jars.definitions(jars.settingsFor(store.status(),records));
     const def=defs.find(r=>r.key===key);
     if (key && !def) return;
-    const {main,paths}=choices(shared,shared?[]:store.checkedLedger().rows,catalog);
+    const tree=choices(shared,store.checkedLedger().rows,catalog,records);
+    const link=store.familyLink();
+    const canSync=!shared && custom && !!link;
+    const publish=canSync && !!link.jarKeys?.includes(key);
     const selected=info?.paths || [];
     const available=shared ? 0 : jars.freeBudget(jars.settingsFor(store.status(),records))+(info?.cents || 0);
-    this.editContext={shared,records,defs,book:this.familyBook,revision:store.notebook().revision,
+    this.editContext={shared,records,defs,tree,familyId:link?.id,wasPublished:publish,book:this.familyBook,revision:store.notebook().revision,
       planRevision:store.status().revision,scope:this.scope};
     this.setData({error:'',editing:false,jarEdit:{key,shared,custom,name:def?.name || '',
-      amount:info?.cents ? String(info.cents/100):'',selected,
-      main:main.map(c=>({...c,selected:selected.includes(c.path)})),paths,available:cash(available)}});
+      amount:info?.cents ? String(info.cents/100):'',canSync,publish,
+      ...selection(tree,selected,categories.parent(selected[0]||'')),available:cash(available)}});
     wx.pageScrollTo?.({scrollTop:0,duration:100});
   },
   jarInput(e) {
     this.setData({jarEdit:{...this.data.jarEdit,[e.currentTarget.dataset.field]:e.detail.value},error:''});
   },
+  jarPublish() {
+    const edit=this.data.jarEdit;
+    if (!this.data.saving && edit.canSync) this.setData({jarEdit:{...edit,publish:!edit.publish}});
+  },
+  focusGroup(e) {
+    const edit=this.data.jarEdit;
+    this.setData({jarEdit:{...edit,...selection(this.editContext.tree,edit.selected,e.currentTarget.dataset.path)}});
+  },
   jarPick(e) {
     const edit=this.data.jarEdit;
-    const path=e.currentTarget.dataset.path || edit.paths[Number(e.detail.value)];
+    const path=e.currentTarget.dataset.path;
     if (!path || this.data.saving) return;
     const selected=edit.selected.includes(path) ? edit.selected.filter(p=>p!==path) : [...edit.selected,path];
-    this.setData({jarEdit:{...edit,selected,main:edit.main.map(c=>({...c,selected:selected.includes(c.path)}))},error:''});
+    this.setData({jarEdit:{...edit,...selection(this.editContext.tree,selected,categories.parent(path))},error:''});
   },
   cancelJar() {
     this.editContext=null;
@@ -119,7 +144,7 @@ module.exports = {
   async commitJar(remove) {
     const edit=this.data.jarEdit;
     if (!edit || this.data.saving) return;
-    const {shared,records,defs,book,revision,planRevision,scope}=this.editContext;
+    const {shared,records,defs,book,revision,planRevision,scope,familyId,wasPublished}=this.editContext;
     this.setData({saving:true,error:''});
     try {
       const key=edit.key || 'custom-'+ui.id();
@@ -134,6 +159,8 @@ module.exports = {
         if (!selected.length) throw new Error('请至少关联一个分类。');
         Object.assign(next,{name,cents:Math.round(Number(edit.amount)*100)});
       }
+      const published=shared ? selected.filter(path=>!rules.standard.has(path)) : [];
+      if (published.length) next.published=published;
       const others=records.filter(r=>r.key!==key);
       const conflict=others.find(r=>r.paths.some(p=>selected.includes(p)));
       if (conflict) {
@@ -147,7 +174,8 @@ module.exports = {
       if (shared) {
         if (this.familyBook?.id!==book.id || this.familyBook?.revision!==book.revision ||
           (store.familyLink() && store.familyLink().id!==book.id)) throw new Error('家庭账本已更新，请重新打开。');
-        const change={type:'jars',jars:rules.validate(updated)};
+        const change={type:'jars',jars:rules.validate(updated),allow:published};
+        if (published.length && !await ui.confirm('共享自定义分类？',published.join('、')+' 对另一半可见。已同步的同类支出会重新分配。','确认共享')) return;
         if (book.id) {
           const saved=await disk.receive(store.request,'familyChange',{id:book.id,revision:book.revision,change},book);
           if (scope!==store.agentScope() || saved?.id!==book.id || !saved.jars) throw new Error('家庭账本已变更，请刷新。');
@@ -167,10 +195,14 @@ module.exports = {
         if (planRevision!==state.revision) throw new Error('预算已变化，请重新打开。');
         const gap=jars.freeBudget(jars.settingsFor(state,updated));
         if (!remove && edit.custom && gap<0) throw new Error('超过可分配预算 '+cash(-gap)+'，请调低金额或增加每月预算。');
+        const refresh=familyId && (wasPublished || edit.publish || store.familyLink()?.jarKeys?.length);
+        if (edit.publish && !wasPublished && !await ui.confirm('同步「'+name+'」？','家人可见钱罐名称、月预算和已共享的支出。其他流水和分类设置仍仅自己可见。','同步')) return;
+        const sync=refresh ? {id:familyId,jar:key,share:!remove && !!edit.publish} : undefined;
         await store.updateJournal(draft=>{
           const catalog=draft.catalog || (draft.catalog=journal.emptyCatalog());
           catalog.jars=updated;
-        },revision,scope);
+        },revision,scope,sync);
+        if (sync) this.familyChecked=false;
       }
       this.cancelJar();
       this.render();

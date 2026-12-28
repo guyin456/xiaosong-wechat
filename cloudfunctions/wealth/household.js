@@ -1,5 +1,6 @@
 const crypto = require('node:crypto');
 const family = require('./family');
+const jarSync=require('./jar-sync');
 const { partition, pageKey, indexKey, SIZE } = require('./family-pages');
 const random = (bytes) => crypto.randomBytes(bytes).toString('hex');
 const member = (scope) => 'hm-' + scope;
@@ -9,7 +10,7 @@ const invalidInvite = '邀请码已使用、已过期或无效，请让另一半
 
 // This is only ever returned to the owner of the membership, never a partner.
 function preference(link) {
-  return link?.id ? {id:link.id, enabled:link.autoSync !== false, linked:link.linked || []} : null;
+  return link?.id ? {id:link.id, enabled:link.autoSync !== false, linked:link.linked || [], jarKeys:link.jarKeys||[],rules:link.rules||[],allowed:link.allowed||[]} : null;
 }
 
 // Commit both halves of a user-selected entry in the same journal transaction.
@@ -21,11 +22,28 @@ async function syncNote(tx, scope, target, previous, next, AppError) {
   const index = book?.members.indexOf(scope) ?? -1;
   if (index < 0) throw new AppError('已退出家庭，请刷新。','MEMBERSHIP');
   const side = index ? 'b' : 'a';
+  if (target.jar) {
+    if (target.note || typeof target.share!=='boolean' || typeof target.jar!=='string' ||
+        !/^(custom|fixed|repeat|living)-[\w-]{1,80}$/.test(target.jar) ||
+        (target.share && (!target.jar.startsWith('custom-') || !next.catalog?.jars?.some(r=>r.key===target.jar))))
+      throw new AppError('请选择自己的分类钱罐。');
+    if (JSON.stringify(previous?.rows||[])!==JSON.stringify(next.rows))
+      throw new AppError('钱罐设置不能同时更改流水。','CONFLICT');
+    const keys=new Set(link.jarKeys||[]);
+    if (target.share) keys.add(target.jar);
+    else keys.delete(target.jar);
+    link.jarKeys=[...keys];
+    jarSync.project(book,side,link,next);
+    book.revision++;
+    await tx.put(record(book.id),book);
+    await tx.put(member(scope),link);
+    return preference(link);
+  }
   const before = previous?.rows.find(r => r.id === target.note);
   const row = next.rows.find(r => r.id === target.note);
   const linked = new Set(link.linked || []);
   const updating = linked.has(target.note);
-  if ((updating && !before) || (!updating && (!row || before || target.share !== true)))
+  if ((updating && !before) || (!updating && (!row || (before && target.optIn!==true) || target.share !== true)))
     throw new AppError('这笔记录已变动，请返回刷新。','CONFLICT');
   if (!updating && target.defaultOn === true && link.autoSync === false)
     throw new AppError('其他设备已关闭默认同步，请取消勾选后保存。','CONFLICT');
@@ -68,6 +86,15 @@ async function syncNote(tx, scope, target, previous, next, AppError) {
     throw error;
   }
   link.linked = [...linked];
+  if (!linked.has(target.note) && link.pins) delete link.pins[target.note];
+  if (target.share && row?.kind==='expense' && next.catalog?.jars?.some(j=>j.key===target.pin))
+    link.pins={...link.pins,[target.note]:target.pin};
+  if (target.share && target.familyPath) {
+    if (!jarSync.sharedPaths(book).includes(target.familyPath))
+      throw new AppError('共同钱罐已变更，请重新打开后核对。','CONFLICT');
+    link.allowed=[...new Set([...(link.allowed||[]),target.familyPath])];
+  }
+  jarSync.project(book,side,link,next);
   book.revision++;
   await parts.flush();
   await tx.put(record(book.id),book);
@@ -90,6 +117,7 @@ function familyActions(storage, scope, budget, AppError) {
       pending: book.pending?.until > Date.now() ? book.pending.check : '',
       goal: book.goal,
       ...(book.jars && {jars:book.jars}),
+      ...(book.views && {views:book.views}),
       ...content,
     };
   }
@@ -116,8 +144,9 @@ function familyActions(storage, scope, budget, AppError) {
         throw new AppError('请从个人手记修改已同步的记录。');
       check(book.id === event.id && book.revision === event.revision, '另一台设备刚刚更新了账本，已重新读取，请核对后再操作。', 'CONFLICT');
       book.revision++;
-      const extra = await update(book, tx, view, parts);
+      const {afterRead,...extra} = await update(book, tx, view, parts) || {};
       const result = content || await parts.read(paged, paged && event.delta ? extra?.changed || 0 : 0);
+      if (afterRead) await afterRead();
       await parts.flush();
       await tx.put(record(book.id), book);
       return book.members.includes(scope) ? { ...present(book, result), sync:preference(link), ...extra } : null;
@@ -165,9 +194,9 @@ function familyActions(storage, scope, budget, AppError) {
         const parts = partition(book, tx);
         parts.init();
         const response = present(book, await parts.read(event.paged === true));
-        response.sync = preference({id:book.id});
+        response.sync = preference({id:book.id,rules:book.jars||[]});
         await parts.flush();
-        await tx.put(member(scope), { id: book.id });
+        await tx.put(member(scope), { id: book.id,rules:book.jars||[] });
         await tx.put(record(book.id), book);
         return response;
       });
@@ -177,7 +206,8 @@ function familyActions(storage, scope, budget, AppError) {
         try {
           if (event.change?.type === 'jars') {
             book.jars = validated({items:[]},event.change,view.self,view.paired).jars;
-            return {};
+            const changes=await jarSync.rebuild(tx,book,scope,event.change.allow,AppError);
+            return {sync:preference(changes.owner),afterRead:changes.flush};
           }
           const changed = await parts.change(event.change || {}, view.self, view.paired, validated);
           return { changed };
@@ -233,7 +263,7 @@ function familyActions(storage, scope, budget, AppError) {
           '申请人账号已变更，请重新邀请。');
         book.members.push(pending.scope);
         book.pending = null;
-        await tx.put(member(pending.scope), { id: book.id });
+        await tx.put(member(pending.scope), { id: book.id, rules:book.jars||[] });
       });
     },
     familyCancel(event) {
@@ -249,7 +279,7 @@ function familyActions(storage, scope, budget, AppError) {
         if (!last?.id) return null;
         const archived = await tx.get(record(last.id));
         check(archived && !archived.members.length, '没有可查看的归档。');
-        return { goal: archived.goal, ...(archived.jars && {jars:archived.jars}), ...await partition(archived, tx).read(event.paged === true),
+        return { goal: archived.goal, ...(archived.views && {views:archived.views}), ...(archived.jars && {jars:archived.jars}), ...await partition(archived, tx).read(event.paged === true),
           id: archived.id, revision: archived.revision, self: last.side, archived: true };
       });
     },

@@ -79,6 +79,7 @@ async function updateJournal(change, expectedRevision, expectedScope, family) {
         if (!connected || currentFamily?.id !== family.id) throw new Error('家庭已变更，请重新打开记账页。');
         const result = await request('saveFamilyNote',{journal:next,family});
         rememberFamily(result.family,scope);
+        if (family.jar) familySnapshot=null;
         saved = result.journal;
       } else if (connected) {
         // During the client rollout an older cloud function still syncs the base journal.

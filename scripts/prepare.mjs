@@ -14,7 +14,7 @@ async function output(path, value) {
     await writeFile(target, value);
   }
 }
-for (const name of ['plan', 'basic-plan', 'family', 'journal', 'personal', 'jar-rules']) {
+for (const name of ['plan', 'basic-plan', 'family', 'journal', 'personal', 'jar-rules', 'catalog']) {
   await output('cloudfunctions/wealth/' + name + '.js', await readFile(resolve(wxRoot, 'miniprogram/lib/' + name + '.js')));
 }
 if (process.argv.includes('--mini-only')) process.exit(0);

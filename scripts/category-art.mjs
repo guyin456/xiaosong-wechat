@@ -3,12 +3,38 @@ import {mkdirSync,writeFileSync} from 'node:fs';
 const output = new URL('../miniprogram/assets/categories/', import.meta.url);
 mkdirSync(output,{recursive:true});
 const palette = [
- ['fff0dc','914718','ffc56f'],['e1f2ed','246558','8ed1b8'],['f7e7ec','863957','ec9eae'],
- ['e6effb','345e8c','9dbfee'],['eee8fa','614792','bda9ed'],['f7efda','73501d','e5c477'],
- ['eaf1d8','506724','bed87a'],['fde9df','a84931','ffab88']
+ ['fff0d8','83481c','ffc778'],['e0f2e8','1b5846','8bd6b6'],['fce9e7','913f51','f4afa9'],
+ ['e5eff6','325d77','9dcee4'],['efeafa','5c467d','cab4ef'],['f9efdc','754d2c','ebc487'],
+ ['ecf1db','4a642d','b9d783'],['ffebdc','974525','ffa779']
 ];
 // The first path is the fill silhouette, the second contains small details.
 const drawings = {
+ taxi:[0,'M5 14L8 8H24L27 14V24H5ZM12 8V5H20V8Z','M5 15H27M9 19H11M21 19H23M8 24V27M24 24V27'],
+ bike:[6,'M12 21A5 5 0 1 1 2 21A5 5 0 1 1 12 21ZM30 21A5 5 0 1 1 20 21A5 5 0 1 1 30 21Z','M7 21L12 12H21L15 21H7M15 21L10 8M8 8H13M25 21L20 6H24'],
+ charge:[5,'M6 9H25V25Q25 27 23 27H8Q6 27 6 25ZM9 9V5H22V9Z','M17 12L12 19H19L15 24'],
+ ticket:[4,'M4 8H28V13A3 3 0 0 0 28 19V24H4V19A3 3 0 0 0 4 13Z','M20 9V11M20 15V17M20 21V23M10 13H16M10 17H14'],
+ luggage:[3,'M8 9H24Q26 9 26 11V24Q26 26 24 26H8Q6 26 6 24V11Q6 9 8 9Z','M12 9V5H20V9M10 26V28M22 26V28M12 14V21M20 14V21'],
+ bottle:[1,'M8 5H14V11Q18 14 18 18V27H4V18Q4 14 8 11ZM21 13H28V16Q28 22 24.5 22Q21 22 21 16Z','M4 18H18M4 23H18M24.5 22V27M21 27H28M8 8H14'],
+ camera:[4,'M4 10H10L12 6H20L22 10H28V26H4Z','M21 17A5 5 0 1 1 11 17A5 5 0 1 1 21 17M24 13H25'],
+ wifi:[3,'M19 24A3 3 0 1 1 13 24A3 3 0 1 1 19 24Z','M3 11Q16 0 29 11M7 15Q16 7 25 15M11 19Q16 14 21 19'],
+ headset:[4,'M6 15H10V26H6Q3 26 3 23V18Q3 15 6 15ZM26 15H22V26H26Q29 26 29 23V18Q29 15 26 15Z','M5 15Q5 5 16 5Q27 5 27 15'],
+ tooth:[3,'M16 7C3 0 3 13 6 18C8 29 12 30 13 24Q16 15 19 24C20 30 24 29 26 18C29 13 29 0 16 7Z','M10 12Q10 9 13 10'],
+ scissors:[7,'M13 22A4.5 4.5 0 1 1 4 22A4.5 4.5 0 1 1 13 22ZM28 22A4.5 4.5 0 1 1 19 22A4.5 4.5 0 1 1 28 22Z','M12 19L25 5M20 19L7 5'],
+ lotion:[2,'M7 12H25V25Q25 27 23 27H9Q7 27 7 25ZM12 12V8H20V12Z','M16 8V4H24V6M10 4H16M7 17H19V22H7'],
+ lipstick:[2,'M8 15H23V27H8ZM11 15V8L20 4V15Z','M9 19H22M11 11L20 7'],
+ shield:[1,'M16 4Q22 8 27 8V15Q27 23 16 28Q5 23 5 15V8Q10 8 16 4Z','M11 15L15 19L22 12'],
+ milk:[0,'M9 12H23V25Q23 28 20 28H12Q9 28 9 25ZM8 8H24V12H8Z','M12 8Q12 3 16 3Q20 3 20 8M9 17H15M9 21H13'],
+ parcel:[5,'M4 10L16 4L28 10V23L16 28L4 23Z','M4 10L16 16L28 10M16 16V28M10 7L22 13V18'],
+ lamp:[0,'M12 5H20L26 18H6Z','M16 18V26M10 26H22M22 18V22'],
+ hat:[3,'M3 12L16 5L29 12L16 19ZM8 15V22Q16 28 24 22V15','M28 13V22M27 22H29'],
+ bed:[4,'M4 15H25Q28 15 28 19V23H4ZM6 10H13Q15 10 15 15H6Z','M4 7V27M28 21V27M4 19H28'],
+ shoe:[7,'M5 10L11 8Q12 17 18 10L27 18Q29 20 28 25H4Z','M5 21H28M20 13L17 16M23 15L20 18'],
+ pot:[7,'M6 13H26V21Q26 26 21 26H11Q6 26 6 21ZM5 13Q16 2 27 13Z','M13 7V5H19V7M3 17H6M26 17H29M10 17V20'],
+ repair:[3,'M19 5Q28 3 28 12L23 9L19 13L23 18Q20 20 17 18L9 27Q4 30 4 24L13 14Q10 7 15 5L16 10L20 9Z','M8 24L9 23'],
+ tea:[0,'M7 11H25L22 27H10ZM5 8H27V11H5Z','M18 8L21 3H25M9 16H23M13 21H14M18 23H19'],
+ pie:[1,'M14 6A11 11 0 1 0 26 18H14ZM18 3V14H29Q28 5 18 3Z','M14 18L21 25'],
+ jar:[0,'M9 9H23Q27 11 27 16V24Q27 28 23 28H9Q5 28 5 24V16Q5 11 9 9ZM8 4H24V9H8Z','M12 15L16 19L20 15M13 20H19M16 19V24M9 14V18'],
+ duo:[2,'M17 10A5 5 0 1 1 7 10A5 5 0 1 1 17 10ZM3 26Q3 17 12 17Q21 17 21 26Z','M21 7Q28 10 21 15M23 18Q29 19 29 26H25'],
  bowl:[0,'M4 15H28Q26 26 16 26Q6 26 4 15Z','M11 27H21M10 11Q8 9 11 6M16 11Q14 9 17 5M22 11Q20 9 23 6M8 19H15'],
  toast:[5,'M7 14C0 6 13 3 16 7C22 3 32 9 25 14V25Q25 27 23 27H9Q7 27 7 25Z','M12 17L16 13L20 17L16 21ZM10 23H12'],
  rice:[0,'M5 15H27Q26 25 16 25Q6 25 5 15Z','M7 14Q8 9 12 10Q15 4 20 10Q25 9 25 14M12 27H20M21 9L25 4M24 11L29 7'],
@@ -51,6 +77,6 @@ const drawings = {
 };
 for (const [name,[color,body,detail]] of Object.entries(drawings)) {
   const [bg,line,fill] = palette[color];
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44" width="88" height="88"><rect width="44" height="44" rx="15" fill="#'+bg+'"/><g transform="translate(6 6)" stroke="#'+line+'" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path fill="#'+fill+'" d="'+body+'"/>'+(detail?'<path fill="none" d="'+detail+'"/>':'')+'</g></svg>';
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44" width="88" height="88"><rect width="44" height="44" rx="16" fill="#'+bg+'"/><g transform="translate(6 6)" stroke="#'+line+'" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path fill="#'+fill+'" d="'+body+'"/>'+(detail?'<path fill="none" d="'+detail+'"/>':'')+'</g></svg>';
   writeFileSync(new URL(name+'.svg',output),svg);
 }

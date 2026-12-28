@@ -1,5 +1,5 @@
 <view wx:if="{{locked}}" class="page">
-  <view class="sheet"><view class="section-title">微信私有账本</view>
+  <view class="sheet"><view class="section-title">个人账本</view>
     <view class="row-note">{{lockError || '正在验证微信身份…'}}</view>
     <block wx:if="{{lockError}}">
       <button class="primary wide" bindtap="reconnect">重新连接</button>
@@ -42,10 +42,10 @@
     <text>{{isCurrent ? '本月' : month}}有 {{pending}} 笔待核对</text><view class="chevron"></view>
   </button>
   <view class="row destinations">
-    <button class="destination" data-to="summary" bindtap="navigate"><view class="nav-pie" aria-hidden="true"></view>收支统计</button>
-    <button class="destination" data-to="jars" bindtap="navigate"><view class="nav-jar" aria-hidden="true"></view>我的钱罐</button>
+    <button class="destination" data-to="summary" bindtap="navigate"><image class="nav-icon" src="/assets/categories/pie.svg" aria-hidden="true"/>收支统计</button>
+    <button class="destination" data-to="jars" bindtap="navigate"><image class="nav-icon" src="/assets/categories/jar.svg" aria-hidden="true"/>我的钱罐</button>
     <button class="destination" data-to="family" bindtap="navigate">
-      <view class="rings" aria-hidden="true"><view></view><view></view></view>家庭账本
+      <image class="nav-icon" src="/assets/categories/duo.svg" aria-hidden="true"/>家庭账本
     </button>
     <button class="destination" data-to="assistant" bindtap="navigate">
       <image class="avatar" src="/assets/squirrel.png" aria-hidden="true"/>问小松

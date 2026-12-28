@@ -246,11 +246,6 @@
 .pair .amount { overflow-wrap:anywhere; }
 
 .page .scope-switch button { font-size:26rpx; padding:16rpx 0; }
-.book-comparison { margin:0 0 22rpx; }
-.book-comparison .hint { margin:8rpx 2rpx 0; font-size:23rpx; }
-.page .book-comparison button { text-align:left; padding:18rpx 24rpx; background:#fff; border:2rpx solid transparent; border-radius:22rpx; font-size:24rpx; color:var(--muted); }
-.book-comparison .pair .amount { font-size:33rpx; color:var(--ink); }
-.page .book-comparison button.current { background:#f9ebdf; border-color:#e9c9b5; color:var(--rust); }
 .page .jar-bind { grid-column:1/-1; width:100%; min-height:66rpx; text-align:left; border-top:1rpx solid var(--line); margin-top:16rpx; padding-top:12rpx; font-size:24rpx; color:var(--rust); }
 .jar-bind > text:first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .bind-tip { white-space:nowrap; font-weight:600; }
@@ -269,3 +264,14 @@
 .page .category-grid button.chosen { border-color:#a65836; background:var(--peach); }
 .picked { display:flex; flex-wrap:wrap; gap:10rpx; }
 .page .picked button { padding:8rpx 18rpx; font-size:25rpx; border-radius:24rpx; background:var(--berry); color:#fff; overflow-wrap:anywhere; }
+.jar-owner, .publish .pill.on { color:#256653; background:#e3f2eb; }
+.jar-owner { justify-self:start; align-self:flex-start; grid-column:1/-1; }
+.jar-owner, .publish .pill { padding:6rpx 16rpx; border-radius:30rpx; font-size:22rpx; display:inline-block; margin-bottom:12rpx; }
+.publish .pill { white-space:nowrap; color:var(--muted); background:var(--paper); }
+.page button.publish, .page button.whole { text-align:left; width:100%; padding:24rpx 0 14rpx; border-top:1rpx solid var(--line); font-weight:600; }
+.page button.publish .hint { font-weight:400; }
+.category-strip { margin:26rpx 0; white-space:nowrap; width:100%; }
+.page .category-strip button { position:relative; vertical-align:top; display:inline-flex; align-items:center; flex-direction:column; font-size:24rpx; gap:6rpx; min-width:116rpx; padding:12rpx; border-radius:20rpx; }
+.page .category-strip .current { background:#e1f0e9; color:#225a49; font-weight:650; }
+.category-strip .badge { position:absolute; right:4rpx; top:4rpx; border-radius:30rpx; padding:0 8rpx; font-size:20rpx; color:white; background:#275d4c; }
+.member-note { margin:-8rpx 0 22rpx; }

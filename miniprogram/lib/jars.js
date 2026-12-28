@@ -18,12 +18,13 @@ function monthOffset(month, offset) {
   return date.toISOString().slice(0, 7);
 }
 
-// The partial plan has no salary or balance requirement. Project only real fixed
-// costs and the explicitly supplied spending limit into the jar view.
+// Without a total spending cap, show the sum of fixed costs and explicit jars.
 function settingsFor(state, jarRules=[]) {
   if (state.profile) return {...state.profile.settings,jarRules};
   const rows = require('./fixed').list(state);
-  const spend = Math.max(state.starter?.facts.spend || 0, rows.reduce((n,r)=>n+r.monthly,0)/100);
+  const fixedTotal=rows.reduce((n,r)=>n+r.monthly,0);
+  const assigned=jarRules.reduce((n,r)=>n+(r.cents || 0),0);
+  const spend=state.starter?.facts.spend || (fixedTotal+assigned)/100;
   if (!spend && !jarRules.some(r=>r.cents)) return null;
   const recurring = rows.map(r=>{
     const averaged = !r.anchor && r.interval > 1;
@@ -239,41 +240,56 @@ function display(settings, month, rows, overrides) {
 
 // A fixed payment replaces its hold in family.report. Keep that payment
 // separate from daily jars so it cannot consume both budgets.
-function household(book,month) {
+function household(book,month,stats) {
   const family = require('./family');
-  const stats = family.report(book,month);
+  stats=stats||family.report(book,month);
   const rules = book.jars || [];
-  const byCategory = new Map();
-  const buckets = rules.map((r,i)=>{
-    const item={...r,spent:0,entries:[],tone:['clay','gold','plum'][i%3]};
-    for (const path of r.paths) byCategory.set(path,item);
-    return item;
-  });
+  const buckets=rules.map((r,i)=>({...r,spent:0,entries:[],tone:['clay','gold','plum'][i%3]}));
+  const members=[book.self || 'a',family.other(book.self || 'a')].flatMap((side,i)=>
+    (book.views?.[side]?.jars||[]).map(j=>({...j,key:'member-'+side+'-'+j.key,
+      owner:i?'另一半':'我',tone:i?'gold':'rose',spent:0,entries:[]})));
   const rest={key:'other',name:'未分罐',spent:0,entries:[]};
   const fixed={key:'scheduled',name:'固定开销',spent:0,entries:[]};
+  const byKey=new Map([...buckets,...members].map(b=>[b.key,b]));
+  const origins=new Map(book.items.map(r=>[r.id,r]));
+  const routes=new Map(),routeKeys=new Map();
   for (const row of stats.expenses) {
     const scheduled = row.kind === 'fixed' || row.fixedRefund;
     const category = family.categoryOf(row);
-    const bucket = scheduled ? fixed : byCategory.get(category) || rest;
-    if (row.payment) bucket.spent += row.amount;
+    const original=origins.get(row.refundOf) || row.payment || row;
+    const owner=original.author || original.payer;
+    const view=book.views?.[owner];
+    const common=byKey.get(view?.joint?.[original.id]) || buckets.find(b=>b.paths.includes(category));
+    const member=byKey.get('member-'+owner+'-'+view?.own?.[original.id]);
+    const bucket=scheduled ? fixed : common || rest;
     const side=row.payment?.payer;
-    bucket.entries.push({id:row.id,name:row.name,
+    const line={id:row.id,name:row.name,
       note:!side ? '待付预留' : (side===book.self ? '我' : '另一半') + (row.kind==='refund'?'收到退款':'支付') +
         (scheduled || row.name===category ? '' : ' · '+category),
-      amount:asMoney(row.amount)});
+      amount:asMoney(row.amount)};
+    if (row.payment) bucket.spent+=row.amount;
+    bucket.entries.push(line);
+    // Member cards are an independent view of shared transactions, never an additive subtotal.
+    if (member && row.payment) {
+      member.spent+=row.amount;
+      member.entries.push(line);
+    }
+    if (bucket!==rest || member) routeKeys.set(row.id,bucket!==rest?bucket.key:member.key);
+    routes.set(row.id,[bucket!==rest && bucket.name,member && member.owner+'的'+member.name].filter(Boolean).join(' · '));
   }
   const allocation=rules.reduce((n,r)=>n+r.cents,0);
   const actual=buckets.reduce((n,r)=>n+r.spent,0);
-  const details = new Map([...buckets,rest,fixed].map(b=>[b.key,b.entries.reverse()]));
-  return {details,summary:{
+  const details=new Map([...buckets,...members,rest,fixed].map(b=>[b.key,b.entries.reverse()]));
+  const card=b=>({
+    key:b.key,name:b.name,linkText:b.paths?.join('、') || '',owner:b.owner || '',count:b.entries.length,tone:b.tone,
+    allocation:asMoney(b.cents),spent:asMoney(b.spent),over:b.spent>b.cents,
+    balance:asMoney(Math.abs(b.cents-b.spent)),fill:Math.round(100*Math.min(1,Math.max(0,1-b.spent/b.cents))),
+  });
+  return {details,routes,routeKeys,summary:{
     remote:!!book.id, paired:!!book.paired, paid:asMoney(stats.paid),held:asMoney(stats.held),
     allocation:asMoney(allocation),spent:asMoney(actual),other:asMoney(rest.spent),
     fixed:asMoney(fixed.spent),otherCount:rest.entries.length,fixedCount:fixed.entries.length,
-    monthly:buckets.map(b=>({
-      key:b.key,name:b.name,linkText:b.paths.join('、'),count:b.entries.length,tone:b.tone,
-      allocation:asMoney(b.cents),spent:asMoney(b.spent),over:b.spent>b.cents,
-      balance:asMoney(Math.abs(b.cents-b.spent)),fill:Math.round(100*Math.min(1,Math.max(0,1-b.spent/b.cents))),
-    })),
+    monthly:buckets.map(card),members:members.map(card),
   }};
 }
 module.exports = { freeBudget, household, settingsFor, budgetChange, definitions, assignments, snapshot, display };
