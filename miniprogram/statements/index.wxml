@@ -9,19 +9,41 @@
   </block>
   <block wx:else>
     <block wx:if="{{months.length}}">
+      <block wx:if="{{mode === '统计'}}">
+        <view class="title-row">
+          <picker mode="date" fields="{{annual ? 'year' : 'month'}}" value="{{month + '-01'}}" bindchange="periodChange" disabled="{{busy}}">
+            <view class="month-button">{{monthLabel}}<view class="chevron"></view></view>
+          </picker>
+          <view class="switcher cadence">
+            <button class="{{!annual ? 'selected' : ''}}" data-type="month" bindtap="periodType">月报</button>
+            <button class="{{annual ? 'selected' : ''}}" data-type="year" bindtap="periodType">年报</button>
+          </view>
+        </view>
+        <view class="hero report-card">
+          <view class="row hero-caption"><text>净支出 · {{summary.count}} 笔收支</text><text>{{summary.comparison}}</text></view>
+          <view class="hero-amount {{net.length > 11 ? 'compact' : ''}}">{{net}}</view>
+          <view class="hero-caption">支出 {{spent}}　退款 {{refunded}}</view>
+          <view class="hero-footer">
+            <view>收入<view class="amount">{{income}}</view></view>
+            <view>结余<view class="amount">{{summary.balance}}</view></view>
+          </view>
+        </view>
+      </block>
+      <block wx:else>
       <view class="title-row">
         <picker range="{{months}}" value="{{monthIndex}}" bindchange="month" disabled="{{busy}}">
           <view class="month-button">{{monthLabel}}<view class="chevron"></view></view>
         </picker>
-        <button class="link" bindtap="pick" disabled="{{busy}}" loading="{{busy}}">导入对账</button>
+        <button class="link" bindtap="migrate" disabled="{{busy}}" loading="{{busy}}">账单导入</button>
       </view>
       <view class="hero compact-summary">
-        <view><view class="hero-caption">净支出</view><view class="amount">{{net}}</view></view>
+        <view bindtap="mode" data-mode="统计" role="button"><view class="hero-caption">净支出 <view class="chevron"></view></view><view class="amount">{{net}}</view></view>
         <view><view class="hero-caption">收入</view><view class="amount">{{income}}</view></view>
         <view wx:if="{{hasRefund && mode !== '对账'}}" class="hero-caption breakdown">支出 {{spent}} · 退款 {{refunded}}</view>
         <view wx:if="{{mode === '对账'}}" class="hero-caption breakdown">已配对 {{check.matched}} 笔 · 待核对 {{check.pending}} 笔{{check.duplicates ? ' · 已排重 ' + check.duplicates + ' 笔' : ''}}</view>
       </view>
-      <button wx:if="{{review && mode !== '对账'}}" class="row review-row" bindtap="reviewRows">
+      </block>
+      <button wx:if="{{review && !annual && mode !== '对账'}}" class="row review-row" bindtap="reviewRows">
         <text>{{review}} 笔待核对</text><view class="chevron"></view>
       </button>
     </block>
@@ -30,7 +52,7 @@
       <view class="hint">从微信聊天选择微信、支付宝或银行账单。</view>
       <view class="actions">
         <button class="primary" bindtap="openEntry" disabled="{{busy}}">记一笔</button>
-        <button class="secondary" bindtap="pick" disabled="{{busy}}">导入对账</button>
+        <button class="secondary" bindtap="migrate" disabled="{{busy}}">账单导入</button>
       </view>
     </view>
     <view wx:if="{{status}}" class="notice">{{status}}</view>
@@ -42,6 +64,16 @@
     </view>
     <block wx:if="{{mode === '对账'}}"><include src="./check.wxml"/></block>
     <block wx:elif="{{mode === '统计'}}">
+      <block wx:if="{{annual}}">
+        <view class="section"><text class="section-title">各月净支出</text><text class="hint">点月份看月报</text></view>
+        <view class="sheet month-grid">
+          <button class="period-cell" wx:for="{{summary.months}}" wx:key="key" data-key="{{item.key}}" bindtap="monthReport">
+            <view class="hint">{{item.label}}</view>
+            <view class="amount {{item.net < 0 ? 'credit' : ''}}">{{item.value}}</view>
+            <view class="cat-track"><view class="cat-fill {{item.net < 0 ? 'refund-bar' : ''}}" style="width:{{item.width}}%"></view></view>
+          </button>
+        </view>
+      </block>
       <view class="row stats-kind">
         <text class="section-title">{{incomeStats ? '收入分类' : '支出分类'}}</text>
         <button class="link" bindtap="statsKind" data-kind="{{incomeStats ? 'expense' : 'income'}}">{{incomeStats ? '看支出' : '看收入'}}</button>
@@ -55,18 +87,20 @@
           <view class="cat-track"><view class="cat-fill {{item.refund ? 'refund-bar' : ''}}" style="width:{{item.width}}%"></view></view>
         </button>
       </view>
-      <view wx:else class="sheet hint">这个月还没有已确认的{{incomeStats ? '收入' : '消费或退款'}}。</view>
+      <view wx:else class="sheet hint">{{annual ? '这一年' : '这个月'}}还没有已确认的{{incomeStats ? '收入' : '消费或退款'}}。</view>
+      <block wx:if="{{!annual}}">
       <view class="section"><text class="section-title">每日净支出</text></view>
       <view class="sheet calendar">
       <view wx:for="{{weekdays}}" wx:key="*this" class="weekday">{{item}}</view>
       <block wx:for="{{calendar}}" wx:key="key">
         <view wx:if="{{!item.day}}" class="day-space"></view>
         <button wx:else class="day-cell {{item.active ? 'has-bill' : 'inactive'}} {{item.refund ? 'refund-day' : ''}}"
-          aria-label="{{item.label}}" disabled="{{!item.active}}" data-kind="day" data-key="{{item.key}}" bindtap="drill">
+          aria-label="{{item.label}}" disabled="{{!item.active}}" style="{{item.active && !item.refund ? 'background:rgba(239,149,79,' + (0.10 + item.intensity * 0.004) + ')' : ''}}" data-kind="day" data-key="{{item.key}}" bindtap="drill">
           <text>{{item.day}}</text><text class="day-money">{{item.value}}</text>
         </button>
       </block>
       </view>
+      </block>
     </block>
     <block wx:else>
       <input wx:if="{{!scope}}" class="search" confirm-type="search" bindinput="search" value="{{keyword}}" placeholder="搜索商户、分类或日期"/>

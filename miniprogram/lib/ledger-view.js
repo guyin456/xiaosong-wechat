@@ -27,21 +27,16 @@ function line(row) {
   };
 }
 
-function dashboard(result, today) {
-  const month = today.slice(0,7);
+function dashboard(result, today, month = today.slice(0,7)) {
   const rows = result.rows.filter(row => row.date.startsWith(month));
   const { income, net } = totals(rows);
-  let pendingMonth = '', pending = 0;
-  function count(row) {
-    const m = row.date.slice(0,7);
-    if (m > pendingMonth) { pendingMonth = m; pending = 0; }
-    if (m === pendingMonth) pending++;
-  }
+  let pending = 0;
+  function count(row) { if (row.date.startsWith(month)) pending++; }
   result.reviews.forEach(count);
   for (const item of result.cases) if (item.state === 'check') count(item.row);
   // Only the five rows shown on the home screen need ordering.
   const top = [];
-  for (const row of result.rows) {
+  for (const row of rows) {
     if (!['expense','income','refund'].includes(row.reportKind)) continue;
     const stamp = row.date + (row.source === 'manual' ? '24' : row.time || '');
     if (top.length === 5 && stamp < top[4].stamp) continue;
@@ -55,7 +50,9 @@ function dashboard(result, today) {
     return { ...item, editId:row.source === 'manual' ? row.manualId : '',
       note:[day, item.source, item.credit ? item.kind : ''].filter(Boolean).join(' · ') };
   });
-  return { month, monthName:Number(month.slice(5)) + ' 月', net, income, recent,
-    hasBills:!!result.rows.length, pendingMonth, pending };
+  const currentMonth = today.slice(0,7);
+  return { month, today, isCurrent:month === currentMonth,
+    monthName:month.slice(0,4) + ' 年 ' + Number(month.slice(5)) + ' 月', net, income, recent,
+    hasBills:!!result.rows.length, hasMonth:!!rows.length, pendingMonth:month, pending };
 }
 module.exports = { dashboard, totals, line, cash };

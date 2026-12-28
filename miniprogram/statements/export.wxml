@@ -1,0 +1,19 @@
+<view class="page">
+  <view class="sheet">
+    <view class="switcher">
+      <button wx:for="{{ranges}}" wx:key="*this" class="{{index === itemIndex ? 'selected' : ''}}" wx:for-index="itemIndex" data-index="{{itemIndex}}" bindtap="range" disabled="{{busy || !ready}}">{{item}}</button>
+    </view>
+    <picker wx:if="{{index !== 2}}" mode="date" fields="{{index === 1 ? 'year' : 'month'}}" value="{{month + '-01'}}" bindchange="date" disabled="{{busy}}">
+      <view class="month-button">{{period}}<view class="chevron"></view></view>
+    </picker>
+    <view class="section-title">{{ready ? count + ' 笔已确认收支' : '核对导出范围'}}</view>
+    <view class="row-note">CSV 可用 Excel 打开。包含支出、退款和收入，已配对的手记只算一笔。</view>
+    <button class="primary wide" bindtap="send" disabled="{{busy || !count}}" loading="{{busy}}">导出 CSV</button>
+  </view>
+  <view class="sheet list-sheet">
+    <button class="menu-row" data-full="1" bindtap="send" disabled="{{busy || !ready}}">
+      <view>导出完整备份<view class="row-note">个人账本与规划 · JSON，供恢复使用</view></view><view class="chevron"></view>
+    </button>
+  </view>
+  <view wx:if="{{error}}" class="warn">{{error}}</view>
+</view>

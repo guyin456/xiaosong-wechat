@@ -38,20 +38,23 @@ function read(filePath, encoding) {
     }),
   );
 }
-const statementFiles = () => files(['csv', 'tsv', 'xlsx', 'xls', 'pdf', 'zip', 'json'], 6);
+const statementFiles = () => files(['csv', 'tsv', 'xlsx', 'xls', 'pdf', 'zip'], 6);
 const id = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-async function shareBackup(label, data) {
-  if (!wx.shareFileMessage) throw new Error('微信版本不支持分享备份。');
+function shareBackup(label, data) {
+  return shareFile(label,'json',JSON.stringify(data));
+}
+async function shareFile(label,ext,data) {
+  if (!wx.shareFileMessage) throw new Error('微信版本不支持分享文件。');
   const fs = wx.getFileSystemManager(),
-    fileName = label + '-' + new Date().toISOString().slice(0, 10) + '.json',
-    filePath = wx.env.USER_DATA_PATH + '/' + id() + '.json';
+    fileName = label + '-' + new Date().toISOString().slice(0, 10) + '.' + ext,
+    filePath = wx.env.USER_DATA_PATH + '/' + id() + '.' + ext;
   await new Promise((resolve, reject) =>
     fs.writeFile({
       filePath,
-      data: JSON.stringify(data),
+      data,
       encoding: 'utf8',
       success: resolve,
-      fail: () => reject(new Error('手机空间不足，备份文件写入失败。')),
+      fail: () => reject(new Error('手机空间不足，文件写入失败。')),
     }),
   );
   try {
@@ -68,4 +71,4 @@ async function shareBackup(label, data) {
     fs.unlink({ filePath, fail: () => {} });
   }
 }
-module.exports = { shareBackup, toast, message, confirm, files, statementFiles, read, id };
+module.exports = { shareFile, shareBackup, toast, message, confirm, files, statementFiles, read, id };

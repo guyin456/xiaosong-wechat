@@ -15,7 +15,8 @@
       "root": "statements",
       "pages": [
         "index",
-        "migrate"
+        "migrate",
+        "export"
       ]
     }
   ],

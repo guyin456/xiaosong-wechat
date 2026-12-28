@@ -106,7 +106,8 @@ test('home and statement totals agree on income, net expenses and refunds and ex
   assert.equal(dashboard.data.net,ledger.data.net);
   assert.equal(dashboard.data.income,ledger.data.income);
   assert.equal(dashboard.data.pending,1);
-  assert.equal(dashboard.data.recent.length,4);
+  assert.equal(dashboard.data.recent.length,3);
+  assert.ok(dashboard.data.recent.every(row=>row.date.startsWith(date.slice(0,7))));
   assert.equal(dashboard.data.recent.filter(e=>e.label==='午餐').length,1);
   dashboard.navigate(tap({to:'day',day:date}));
   assert.equal(followLink().data.scopeAmount,'¥32');
@@ -188,4 +189,67 @@ test('direct household expenses stay separate and actual payments replace the re
   assert.equal(f.data.total,'¥4,387.40');
   assert.equal(f.data.openFixed.length,0);
   assert.equal(store.checkedLedger().rows.length,0);
+});
+
+test('month selection follows the home ledger, annual reports drill into full-year categories and individual months',async()=>{
+  store.clearLocal();
+  const rows = [
+    ['2024-12-02','expense',100],['2025-01-01','expense',710],['2025-02-02','expense',505],
+    ['2025-04-04','refund',220],['2025-06-20','income',500000],['2025-06-22','transfer',2000],
+    ['2025-06-22','review',1100],['2025-06-22','expense',1030],
+  ].map(([date,kind,cents],i)=>({date,kind,cents,source:'wechat',key:'wechat:period'+i,
+    time:'10:00:00',category:'餐饮',merchant:'测试'+i}));
+  await store.importEntries(rows);
+  const main=openPage(home);
+  main.pickMonth({detail:{value:'2025-01'}});
+  assert.equal(main.data.pending,0);
+  assert.equal(main.data.net,'¥7.10');
+  assert.equal(main.data.recent.length,1);
+  main.navigate(tap({to:'bills'}));
+  assert.equal(followLink().data.month,'2025-01');
+  main.navigate(tap({to:'summary'}));
+  const stat=followLink();
+  assert.equal(stat.data.mode,'统计');
+  assert.equal(stat.data.summary.comparison,'较上月多 ¥6.10');
+  stat.periodType(tap({type:'year'}));
+  assert.equal(stat.data.summary.months.length,12);
+  assert.equal(stat.data.summary.months[3].net,-220);
+  assert.equal(stat.data.net,'¥20.25');
+  assert.equal(stat.data.summary.count,5);
+  assert.equal(stat.data.summary.balance,'¥4,979.75');
+  assert.equal(stat.data.summary.comparison,'较上年多 ¥19.25');
+  stat.drill(tap({kind:'category',key:'餐饮'}));
+  const detail=followLink();
+  assert.equal(detail.data.count,4);
+  assert.equal(detail.data.scopeAmount,stat.data.net);
+  stat.periodChange({detail:{value:'2024'}});
+  assert.equal(stat.data.net,'¥1');
+  stat.periodChange({detail:{value:'2025'}});
+  stat.monthReport(tap({key:'2025-06'}));
+  assert.equal(stat.data.annual,false);
+  assert.equal(stat.data.net,'¥10.30');
+  assert.equal(stat.data.income,'¥5,000');
+  main.pickMonth({detail:{value:'2025-03'}});
+  assert.equal(main.data.recent.length,0);
+  main.navigate(tap({to:'summary'}));
+  assert.equal(followLink().data.net,'¥0');
+  main.thisMonth();
+  assert.equal(main.data.month,CashPlan.today().slice(0,7));
+});
+
+test('CSV follows the net ledger, escapes spreadsheet formulas and preserves cents and the chosen date',async()=>{
+  const {csv,confirmed}=require('../miniprogram/statements/csv');
+  const qing=require('../miniprogram/statements/qing');
+  const records=['income','refund','expense','review','transfer','duplicate'].map((reportKind,i)=>({
+    reportKind,categoryPath:'餐饮 / 咖啡',date:'2025-06-20',source:'manual',channel:'cash',time:'',
+    note:' =test,"line"',cents:1001+i
+  }));
+  assert.equal(confirmed(records,'2024').length,0);
+  const text=csv(confirmed(records,'2025-06'));
+  assert.equal(text[0],'\ufeff');
+  assert.ok(text.includes('"\' =test,""line"""'));
+  const [tab]=await qing.read({name:'账单.csv',size:500},()=>Buffer.from(text));
+  const lines=qing.parse(tab,tab.head.map,false);
+  assert.deepEqual(lines.map(r=>r.entry?.cents),[1001,1002,1003]);
+  assert.equal(lines[0].date,'2025-06-20');
 });

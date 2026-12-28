@@ -2,7 +2,7 @@
   <view class="sheet hero">
     <view class="eyebrow">当前使用</view>
     <view class="screen-heading">{{scopeName}}</view>
-    <view class="row-note">{{locked ? '尚未验证身份，已隐藏缓存' : online ? '已连接 · 个人数据不自动与家人共享' : '本机个人数据独立保存，不自动合并'}}</view>
+    <view class="row-note">{{locked ? '尚未验证身份，已隐藏缓存' : online ? '已连接 · 在记账页选择是否同步' : '本机个人数据独立保存，不自动合并'}}</view>
     <view class="badges"><text>{{ai.chat ? '智能对话已开' : '本机基础规划'}}</text><text>{{ai.memory ? '可引用最近 4 轮' : '不附历史对话'}}</text><text wx:if="{{ai.planning}}">专属规划</text></view>
   </view>
   <view wx:if="{{error}}" class="warn" role="alert">{{error}}</view>
@@ -16,7 +16,7 @@
     <view class="subject">个人账本</view>
     <view class="row-note">连接后，用微信身份生成账号标识。云端保存个人规划、固定开销、流水、手记、分类和对账结果，直至注销。无需手机号、头像或通讯录。新写入的财务数据{{info.encrypted === true ? '由云函数加密保存' : '的加密状态待核对'}}。服务管理员可管理云端和密钥。</view>
     <view class="subject">家庭共享</view>
-    <view class="row-note">双方可见家庭目标、存入、开销及主动填写的收入。停止共享后，双方各自保留只读归档，可单独删除自己的访问权限。</view>
+    <view class="row-note">微信个人账本开启家庭后，新手记默认同步月份、基础分类、收支类型、金额和记账人，可逐笔取消或在家庭管理中关闭。已同步的手记修改和删除会同步生效。私人备注、旧账和批量导入不自动共享。停止共享后，双方各自保留只读归档，可单独删除自己的访问权限。</view>
     <view class="subject">智能助手与语音</view>
     <view class="row-note">基础规划在本机运行。授权后 DeepSeek 会收到本次文字和必要的个人测算、消费分类汇总。本机每个账本最多保留 40 条消息。账本云数据库不保存聊天原文。连续对话只引用开启后最近 4 轮。专属规划单独授权，智能对话会附上工资、固定开支分类、金额和月预算测算。确认保存的收支资料可同步到微信私有账本，清空聊天后仍保留。分类另行授权，会发送待分类商户和摘要。过滤常见号码，仍请避免输入姓名、地址等隐私。除另有书面约定，按 DeepSeek 开放平台政策，输入与输出经加密、去标识化后可能用于训练。录音经同意发送到微信云函数转写。</view>
     <view class="subject">附件和备份</view>

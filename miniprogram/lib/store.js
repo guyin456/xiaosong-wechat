@@ -45,8 +45,12 @@ function checkedLedger() {
   checked = result;
   return result;
 }
-let writingNotes = false;
-async function updateJournal(change, expectedRevision, expectedScope) {
+let writingNotes = false, currentFamily = null;
+function familyLink() { return connected ? currentFamily : null; }
+function rememberFamily(link, owner) {
+  if (connected && owner === active) currentFamily = link || null;
+}
+async function updateJournal(change, expectedRevision, expectedScope, family) {
   if (writingNotes) throw new Error('正在保存，请稍候。');
   writingNotes = true;
   try {
@@ -62,7 +66,12 @@ async function updateJournal(change, expectedRevision, expectedScope) {
     const next = journal.validate(change(draft) || draft);
     let saved;
     try {
-      if (connected) {
+      if (family) {
+        if (!connected || currentFamily?.id !== family.id) throw new Error('家庭已变更，请重新打开记账页。');
+        const result = await request('saveFamilyNote',{journal:next,family});
+        rememberFamily(result.family,scope);
+        saved = result.journal;
+      } else if (connected) {
         // During the client rollout an older cloud function still syncs the base journal.
         const { catalog, ...base } = next;
         saved = await request('saveJournal', { journal:catalogSync ? next : base });
@@ -71,7 +80,7 @@ async function updateJournal(change, expectedRevision, expectedScope) {
         if (catalog && !saved.catalog) saved = { ...saved, catalog };
       } else saved = { ...next, revision: old.revision + 1 };
     } catch (error) {
-      if (error.code === 'CONFLICT') await connect();
+      if (error.code === 'CONFLICT' || error.code === 'MEMBERSHIP') await connect(false,scope.slice(3));
       throw error;
     }
     if (scope !== active) throw new Error('已保存到原账本，请重新打开。');
@@ -316,6 +325,7 @@ async function connect(enroll = false, expected = '') {
     if (JSON.stringify(cached) !== JSON.stringify(snapshot)) write(scope + '-profile',snapshot);
     if (read(scope + '-uid','') !== actor) write(scope + '-uid',actor);
     if (read('last-account','') !== scope) write('last-account',scope);
+    currentFamily = info?.family || null;
     chatVersion++;
   } catch (e) {
     ({ active, snapshot, connected, actor, catalogSync } = previous);
@@ -342,6 +352,7 @@ function purge(scope) {
   wx.removeStorageSync('squirrel-channel-' + scope);
 }
 function device() {
+  currentFamily = null;
   background = reconnecting = checked = openedRows = null;
   syncMessage = '';
   generation++;
@@ -494,7 +505,7 @@ async function classifyNew(keys, scope, onProgress) {
 async function importEntries(incoming, onProgress, migrationOptions) {
   await ensureOnline();
   await waitForBills();
-  if (migration.status() && migration.status().state !== 'done') throw new Error('小青账迁移尚未完成，请完成后再导入其他账单。');
+  if (migration.status() && migration.status().state !== 'done') throw new Error('上次导入尚未完成，请完成后再导入其他账单。');
   return importRows(incoming, onProgress, migrationOptions);
 }
 async function importRows(incoming, onProgress, migration) {
@@ -586,7 +597,7 @@ module.exports = {
   notebook,
   checkedLedger,
   catalogLocalOnly: () => connected && !catalogSync,
-  updateJournal,
+  updateJournal, familyLink, rememberFamily,
   mergeJournal,
   jarChoices,
   chooseJar,

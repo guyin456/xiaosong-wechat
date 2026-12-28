@@ -20,13 +20,14 @@
     <button class="row option category" bindtap="category" disabled="{{busy}}">
       <text>分类</text><view class="row"><image wx:if="{{category && icon}}" class="cat-icon" src="{{icon}}"/><text>{{category || '自动分类'}}</text> <view class="chevron"></view></view>
     </button>
-    <button wx:if="{{kind === 'expense' && !editing}}" class="share row" bindtap="toggle" role="checkbox" aria-checked="{{sharing}}">
-      <text>也记到家庭账本</text><view class="tick {{sharing ? 'on' : ''}}">{{sharing ? '✓' : ''}}</view>
+    <button wx:if="{{canSync || (kind === 'expense' && !editing)}}" class="share row" disabled="{{busy}}" bindtap="toggle" role="checkbox" aria-checked="{{sharing}}">
+      <text>{{canSync ? '同步到家庭账本' : '也记到家庭账本'}}</text><view class="tick {{sharing ? 'on' : ''}}">{{sharing ? '✓' : ''}}</view>
     </button>
   </view>
-  <view wx:if="{{editing || sharing && kind === 'expense'}}" class="hint footer">{{editing ? '只修改个人记录，原始流水和已共享记录不变。' : '先保存个人记录，再确认家庭开销。私人备注不共享。'}}</view>
+  <view wx:if="{{canSync}}" class="hint footer">{{sharing ? '家人可见月份、金额、收支类型和基础分类，备注仅自己可见。' : linked ? '保存后移除这笔家庭记录。' : '仅自己可见'}}</view>
+  <view wx:elif="{{editing || sharing && kind === 'expense'}}" class="hint footer">{{editing ? '只修改个人记录，原始流水和已共享记录不变。' : '先保存个人记录，再确认家庭开销。私人备注不共享。'}}</view>
   <view wx:if="{{error}}" class="warn">{{error}}</view>
-  <button class="wide primary" bindtap="save" disabled="{{busy || disabled}}" loading="{{busy}}">{{sharing && kind === 'expense' ? '保存并继续' : editing ? '保存修改' : '保存'}}</button>
+  <button class="wide primary" bindtap="save" disabled="{{busy || disabled}}" loading="{{busy}}">{{sharing && canSync ? '保存并同步' : sharing && kind === 'expense' ? '保存并继续' : editing ? '保存修改' : '保存'}}</button>
   <button class="wide link" wx:if="{{adjusted}}" bindtap="resetBill" disabled="{{busy}}">恢复导入值</button>
   <button class="wide link remove" wx:if="{{editing}}" bindtap="remove" disabled="{{busy}}">{{imported ? '删除流水' : '删除手记'}}</button>
 </view>

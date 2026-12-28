@@ -42,7 +42,11 @@ Page({
     const channel = this.data.channels.some((item) => item.key === last) ? last : 'wechat';
     const date = CashPlan.validDay(options.date || '') ? options.date : today;
     this.id = this.old?.id || 'm' + ui.id();
-    const fields = { today, date, channel, cloud: store.status().cloud };
+    this.family = store.familyLink();
+    this.linked = !!this.family?.linked.includes(this.id);
+    const fields = { today, date, channel, cloud: store.status().cloud,
+      canSync:!!this.family && (!this.old || this.linked), linked:this.linked,
+      sharing:this.linked || (!this.old && !!this.family?.enabled) };
     if (this.old) {
       const { note, cents, kind, channel, category, date } = this.old;
       Object.assign(fields, { editing: true, note, amount: String(cents / 100), kind, channel, category, date });
@@ -84,7 +88,20 @@ Page({
       if (before === this.revision) this.revision = revision;
     });
   },
-  toggle() { this.setData({ sharing: !this.data.sharing }); },
+  toggle() { this.override = true; this.setData({ sharing: !this.data.sharing }); },
+  syncTarget(row) {
+    if (!this.family || (!this.data.sharing && !this.linked)) return;
+    const target = {id:this.family.id,note:this.id,share:!!row && this.data.sharing,
+      defaultOn:!this.old && !this.override};
+    if (target.share && !this.old && row.kind === 'expense') {
+      // A payment may have been shared before its matching hand entry existed.
+      const book = store.notebook();
+      const candidates = require('../../lib/reconcile').reconcile(store.ledger(),{...book,rows:[...book.rows,row]});
+      const match = candidates.cases.find(item=>item.row.id === row.id);
+      if (match?.bill) target.alternate = familyKey(match.bill.key);
+    }
+    return target;
+  },
   async changeBill(action, cents) {
     if (this.data.busy || !this.bill) return;
     const {key,manualId} = this.bill;
@@ -121,12 +138,12 @@ Page({
   async remove() {
     if (this.bill) return this.changeBill('delete');
     if (this.data.busy || !this.old) return;
-    if (!(await ui.confirm('删除这笔手记？', '保留导入的原始流水和已经记入家庭的记录。', '删除'))) return;
+    if (!(await ui.confirm('删除这笔手记？', this.linked ? '对应的家庭记录会一起删除。原始支付流水保留。' : '保留导入的原始流水和已经记入家庭的记录。', '删除'))) return;
     this.setData({ busy: true });
     try {
       await store.updateJournal((draft) => {
         draft.rows = draft.rows.filter((row) => row.id !== this.id);
-      }, this.revision, this.scope);
+      }, this.revision, this.scope, this.syncTarget(null));
       wx.navigateBack();
     } catch (error) { this.setData({ busy: false, error: error.message }); }
   },
@@ -141,6 +158,7 @@ Page({
     const category = kind === 'income' ? '其他' : categories.base(this.data.category,note);
     const row = { id: this.id, date, cents, note: note.trim(), kind, channel, category };
     const old = this.old;
+    if (this.linked && !sharing && !await ui.confirm('改为仅自己可见？','这笔记录会从家庭账本移除，个人账本保留。','继续')) return;
     if (old && old.cents === cents && old.kind === kind && old.date === date && old.channel === channel) {
       if (old.link) row.link = old.link;
       if (old.separate) row.separate = true;
@@ -152,7 +170,7 @@ Page({
         else draft.rows.push(row);
         if (!old || this.picked || categories.prefix(old.kind) !== categories.prefix(kind))
           categories.tag(draft, 'manual:' + row.id, kind, this.data.category);
-      }, this.revision, this.scope);
+      }, this.revision, this.scope, this.syncTarget(row));
     } catch (error) {
       this.setData({ busy: false, error: error.message });
       return;
@@ -160,7 +178,7 @@ Page({
     try { wx.setStorageSync(preference(this.scope), channel); } catch {}
     const event = this.getOpenerEventChannel?.();
     event?.emit?.('saved', date.slice(0,7));
-    if (sharing && kind === 'expense') {
+    if (!this.family && sharing && kind === 'expense') {
       const match = store.checkedLedger().cases.find((item) => item.row.id === row.id);
       const entry = { key: familyKey('manual:' + row.id), month: date.slice(0,7),
         alternate: match?.bill ? familyKey(match.bill.key) : '',
@@ -170,7 +188,7 @@ Page({
         success:result => result.eventChannel.emit('expense',entry),
         fail:() => this.setData({ saved:false, disabled:true, busy:false, error:'个人记录已保存，可在全部账单中再次共享。' }) });
     } else {
-      wx.navigateBack({ success: () => ui.toast('已保存') });
+      wx.navigateBack({ success: () => ui.toast(this.family && sharing ? '已同步到家庭账本' : '已保存') });
     }
   },
   onShow() {

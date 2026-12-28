@@ -1,0 +1,3 @@
+.sheet+.sheet {margin-top:22rpx}
+.month-button {margin-bottom:22rpx}
+.section-title+.row-note {margin-top:12rpx}

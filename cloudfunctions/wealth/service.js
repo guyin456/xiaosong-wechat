@@ -3,7 +3,7 @@ const engine = require('./engine');
 const journal = require('./journal');
 const { interpret } = require('./basic-plan');
 const { turn } = require('./dialog');
-const { familyActions } = require('./household');
+const { familyActions, preference, syncNote } = require('./household');
 const { financeModel, classifyWithModel, complete, verify, MODEL, redactText } = require('./model');
 const { CashPlan: plan, PayrollTax: tax, CashBills: bills } = engine;
 const assessment = require('./plan').assessment;
@@ -63,7 +63,7 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
     model = { ...financeModel(env), deadline: Date.now() + 2470 };
   const base = require('./vault').vault(raw, env);
   const identity = require('./identity').identity(base, scope, env, AppError);
-  const personal = ['savePlan','saveJournal','importBills','classifyBills','correct','fileStart','fileFinish','filePart','fileBatch'].includes(action);
+  const personal = ['savePlan','saveJournal','saveFamilyNote','familyPreference','importBills','classifyBills','correct','fileStart','fileFinish','filePart','fileBatch'].includes(action);
   const storage = {
     ...base,
     transaction: work => base.transaction(async tx => {
@@ -171,10 +171,10 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
       const uid = await identity.touch('session', event);
       const session = { scope, uid, aiEnabled: !!model.key, catalogSync:true };
       if (event.sync === 1 && storage.countBills) {
-        const [page, notes, count, updates] = await Promise.all([
-          getPlan(), api.getJournal(), storage.countBills(prefix).catch(() => null), storage.get(updateId),
+        const [page, notes, count, updates, household] = await Promise.all([
+          getPlan(), api.getJournal(), storage.countBills(prefix).catch(() => null), storage.get(updateId), storage.get('hm-'+scope),
         ]);
-        session.startup = {page,notes,count,version:updates?.version || 0,changes:updates?.changes || []};
+        session.startup = {page,notes,count,family:preference(household),version:updates?.version || 0,changes:updates?.changes || []};
       }
       return session;
     },
@@ -200,7 +200,11 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
       const saved = await storage.get(scope + '-journal');
       return saved ? journal.validate(saved) : journal.empty();
     },
-    async saveJournal(event) {
+    saveFamilyNote(event) {
+      if (!actor || !event.family?.note) throw new AppError('请重新连接微信账本。','AUTH');
+      return api.saveJournal(event, true);
+    },
+    async saveJournal(event, share = false) {
       let next;
       try { next = journal.validate(event.journal); }
       catch (error) { throw new AppError(error.message); }
@@ -215,8 +219,9 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
         if (current?.catalog?.icons && !next.catalog?.icons) next.catalog.icons = current.catalog.icons;
         next = journal.validate(next);
         const result = { ...next, revision: next.revision + 1 };
+        const family = share && await syncNote(tx,scope,event.family,current,result,AppError);
         await tx.put(key, result);
-        return result;
+        return share ? { journal:result, family } : result;
       });
     },
     async agentTurn(event) {

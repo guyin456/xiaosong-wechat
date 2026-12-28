@@ -14,12 +14,18 @@
   </view>
   <view wx:if="{{!ready && busy}}" class="hint">正在打开家庭账本…</view>
   <block wx:if="{{ready}}">
+    <button wx:if="{{remote && !personalCloud && !archive && !manage}}" class="link wide" bindtap="connectPersonal">连接微信账本，同步新手记 <view class="chevron"></view></button>
     <view wx:if="{{archive}}" class="notice">历史家庭账本 · 只读
       <view class="row"><button class="link" bindtap="backup" disabled="{{busy}}">导出备份</button><button class="link" bindtap="forget" disabled="{{busy}}">删除我的归档</button></view>
     </view>
     <view wx:elif="{{manage || pending || challenge}}" class="sheet sharing">
       <view class="section-title">{{paired ? '两个人的账本' : remote ? '邀请另一半' : '一起记，一起存'}}</view>
-      <view class="row-note">{{remote ? '双方可见家庭记录，个人账本和聊天仍独立。' : '本机记录仅保存在此设备。创建后可邀请另一半。'}}</view>
+      <view class="row-note">{{remote ? '双方可见家庭记录。个人备注和聊天仅自己可见。' : '本机记录仅保存在此设备。创建后可邀请另一半。'}}</view>
+      <button wx:if="{{remote && personalCloud}}" class="menu-row" bindtap="preference" disabled="{{busy}}" role="switch" aria-checked="{{autoSync}}">
+        <view>新手记默认同步<view class="row-note">只对我生效，可逐笔取消。历史和导入记录不共享。</view></view>
+        <text class="sync-state {{autoSync ? 'enabled' : ''}}">{{autoSync ? '已开' : '已关'}}</text>
+      </button>
+      <button wx:elif="{{remote}}" class="link wide" bindtap="connectPersonal">连接微信个人账本后同步新手记 <view class="chevron"></view></button>
       <block wx:if="{{pending}}">
         <view class="pass">{{pending}}</view><view class="hint">有人申请加入，请与另一半核对以上安全码。</view>
         <view class="actions"><button class="secondary" bindtap="cancel" disabled="{{busy}}">拒绝</button><button class="primary" bindtap="approve" disabled="{{busy}}">核对后加入</button></view>
@@ -101,7 +107,8 @@
           <view class="amount">{{item.value}}</view>
         </view>
       </view>
-      <view class="row actual"><text>已付 {{paid}}</text><text>待付预留 {{held}}</text></view>
+      <view class="row actual"><text>净付 {{paid}}</text><text>待付预留 {{held}}</text></view>
+      <view wx:if="{{members[0].received || members[1].received}}" class="row-note">实际到账　我 {{members[0].received || '¥0'}} · 另一半 {{members[1].received || '¥0'}}</view>
       <view wx:if="{{forecast}}" class="row-note">预计结余 {{forecast}}</view>
     </view>
     <view class="section"><text class="section-title">本月明细</text>

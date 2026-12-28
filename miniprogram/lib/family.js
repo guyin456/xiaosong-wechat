@@ -1,4 +1,4 @@
-const types = ['income', 'fixed', 'expense', 'payment', 'deposit'];
+const types = ['income', 'fixed', 'expense', 'payment', 'deposit', 'receipt', 'refund'];
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
 const validKey = (key) => typeof key === 'string' && /^[a-zA-Z0-9_-]{6,64}$/.test(key);
 const validName = (name) => typeof name === 'string' && name.trim().length > 0 && name.length <= 32;
@@ -72,8 +72,8 @@ function change(book, action, self, paired) {
   } else {
     if (!validName(name)) throw new Error('请填写不超过 32 个字的名称。');
     entry.name = name.trim();
-    if (kind === 'expense') entry.owner = 'joint';
-    if (kind === 'income' || kind === 'deposit') {
+    if (kind === 'expense' || kind === 'refund') entry.owner = 'joint';
+    if (kind === 'income' || kind === 'deposit' || kind === 'receipt') {
       if (owner === 'joint') throw new Error('请选择家庭成员。');
       entry.payer = owner;
     }
@@ -88,7 +88,7 @@ function change(book, action, self, paired) {
   if (paired && entry.owner === other(self) && kind !== 'payment')
     throw new Error('请由另一半记录自己的收入、固定开销和存入。');
   if (action.source) {
-    if (!['expense', 'payment'].includes(kind) || !validKey(action.source)) throw new Error('流水标识无效。');
+    if (!['expense', 'payment', 'receipt', 'refund'].includes(kind) || !validKey(action.source)) throw new Error('流水标识无效。');
     if (items.some((row) => row.source === action.source)) throw new Error('这笔流水已经记入家庭账本。');
     entry.source = action.source;
   }
@@ -102,12 +102,20 @@ function report(book, month) {
   const groups = { joint: 0, a: 0, b: 0 };
   const paidBy = { a: 0, b: 0 };
   const incomes = { a: null, b: null };
+  const receipts = { a: 0, b: 0 };
   const deposits = { a: 0, b: 0 };
   const expenses = [];
   let held = 0;
   for (const row of rows) {
     if (row.kind === 'income') incomes[row.owner] = row.cents;
+    if (row.kind === 'receipt') receipts[row.owner] += row.cents;
     if (row.kind === 'deposit') deposits[row.owner] += row.cents;
+    if (row.kind === 'refund') {
+      paidBy[row.payer] -= row.cents;
+      groups.joint -= row.cents;
+      expenses.push({ ...row, amount:-row.cents, payment:row });
+      continue;
+    }
     if (!['fixed', 'expense'].includes(row.kind)) continue;
     const payment = row.kind === 'expense' ? row : payments.get(row.id);
     const amount = payment ? payment.cents : row.cents;
@@ -120,10 +128,10 @@ function report(book, month) {
   const saved = book.items.reduce((sum, row) =>
     sum + (row.kind === 'deposit' && row.month <= month ? row.cents : 0), 0);
   return {
-    expenses, incomes, deposits, groups, paidBy, total, held, saved,
+    expenses, incomes, receipts, deposits, groups, paidBy, total, held, saved,
     paid: total - held,
     forecast: incomes.a == null || incomes.b == null ? null : incomes.a + incomes.b - total,
-    records: rows.filter((row) => ['income', 'deposit'].includes(row.kind)),
+    records: rows.filter((row) => ['income', 'deposit', 'receipt'].includes(row.kind)),
   };
 }
 

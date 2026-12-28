@@ -127,6 +127,10 @@ function partition(book, tx) {
     }
     return { pages, page, count: book.count ?? book.items.length, items: await load(page) };
   }
-  return { init, change, flush, read };
+  async function hasSource(source) {
+    init();
+    return !!(await lookup('s'+source));
+  }
+  return { init, change, flush, read, hasSource };
 }
 module.exports = { partition, pageKey, indexKey, SIZE };

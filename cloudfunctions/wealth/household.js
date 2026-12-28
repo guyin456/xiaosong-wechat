@@ -7,6 +7,66 @@ const invite = (code) => 'hi-' + crypto.createHash('sha256').update(code).digest
 const record = (id) => 'hf-' + id;
 const invalidInvite = '邀请码已使用、已过期或无效，请让另一半重新生成。';
 
+// This is only ever returned to the owner of the membership, never a partner.
+function preference(link) {
+  return link?.id ? {id:link.id, enabled:link.autoSync !== false, linked:link.linked || []} : null;
+}
+
+// Commit both halves of a user-selected entry in the same journal transaction.
+// Never infer sharing from a backup, a historical import or a previous household.
+async function syncNote(tx, scope, target, previous, next, AppError) {
+  const link = await tx.get(member(scope));
+  if (!link?.id || link.id !== target?.id) throw new AppError('家庭已变更，请刷新或取消同步。','MEMBERSHIP');
+  const book = await tx.get(record(link.id));
+  const index = book?.members.indexOf(scope) ?? -1;
+  if (index < 0) throw new AppError('已退出家庭，请刷新。','MEMBERSHIP');
+  const side = index ? 'b' : 'a';
+  const before = previous?.rows.find(r => r.id === target.note);
+  const row = next.rows.find(r => r.id === target.note);
+  const linked = new Set(link.linked || []);
+  const updating = linked.has(target.note);
+  if ((updating && !before) || (!updating && (!row || before || target.share !== true)))
+    throw new AppError('这笔记录已变动，请返回刷新。','CONFLICT');
+  if (!updating && target.defaultOn === true && link.autoSync === false)
+    throw new AppError('其他设备已关闭默认同步，请取消勾选后保存。','CONFLICT');
+  const parts = partition(book,tx);
+  const id = 'auto_' + target.note, source = 'manual_' + target.note;
+  const apply = action => parts.change(action, side, book.members.length === 2, family.change);
+  try {
+    if (updating) {
+      await apply({type:'remove',id,month:before.date.slice(0,7)});
+      linked.delete(target.note);
+    }
+    if (row && target.share === true) {
+      if (target.alternate && await parts.hasSource(target.alternate))
+        throw new AppError('对应流水已入家庭账本，请取消同步后保存。');
+      const month = row.date.slice(0,7);
+      const name = row.kind === 'income' ? '实际收入' : row.category === '待分类' ? '日常开销' : row.category;
+      const kind = row.kind === 'income' ? 'receipt' : row.kind;
+      // A single matching rent/utilities rule can be settled without a second expense.
+      parts.init();
+      const fixed = kind === 'expense' ? book.rules.filter(r => r.kind === 'fixed' &&
+        r.name === name && (r.owner === side || r.owner === 'joint') &&
+        r.month <= month && (!r.until || r.until > month)) : [];
+      if (fixed.length > 1) throw new AppError('同名固定开销有多项，请取消同步后在家庭账本选一项记实付。');
+      await apply({type:'add',id,source,month,name,cents:row.cents,owner:side,payer:side,
+        kind:fixed.length ? 'payment' : kind,fixedId:fixed[0]?.id});
+      linked.add(row.id);
+    }
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    if (/^(这笔|已有|这项|请让|这个月)/.test(error.message))
+      throw new AppError(error.message + ' 请核对家庭账本或取消同步。');
+    throw error;
+  }
+  link.linked = [...linked];
+  book.revision++;
+  await parts.flush();
+  await tx.put(record(book.id),book);
+  await tx.put(member(scope),link);
+  return preference(link);
+}
+
 function familyActions(storage, scope, budget, AppError) {
   function check(value, message, code) {
     if (!value) throw new AppError(message, code);
@@ -42,18 +102,30 @@ function familyActions(storage, scope, budget, AppError) {
       const paged = event.paged === true;
       const content = changing ? null : await parts.read(paged);
       const view = present(book, content);
-      if (!update) return view;
+      if (!update) return {...view, sync:preference(link)};
+      if (changing && (link.linked || []).some(note=>'auto_'+note === event.change?.id))
+        throw new AppError('请从个人手记修改已同步的记录。');
       check(book.id === event.id && book.revision === event.revision, '另一台设备刚刚更新了账本，已重新读取，请核对后再操作。', 'CONFLICT');
       book.revision++;
       const extra = await update(book, tx, view, parts);
       const result = content || await parts.read(paged, paged && event.delta ? extra?.changed || 0 : 0);
       await parts.flush();
       await tx.put(record(book.id), book);
-      return book.members.includes(scope) ? { ...present(book, result), ...extra } : null;
+      return book.members.includes(scope) ? { ...present(book, result), sync:preference(link), ...extra } : null;
     });
   }
   return {
     familyGet(event = {}) { return operate(event); },
+    familyPreference(event) {
+      return storage.transaction(async tx => {
+        const link = await tx.get(member(scope));
+        check(link?.id && link.id === event.id && typeof event.enabled === 'boolean',
+          '家庭已变更，请刷新。','MEMBERSHIP');
+        link.autoSync = event.enabled;
+        await tx.put(member(scope),link);
+        return preference(link);
+      });
+    },
     async familyPage(event) {
       return storage.transaction(async (tx) => {
         const link = await tx.get(event.archived === true ? 'ha-' + scope : member(scope));
@@ -83,6 +155,7 @@ function familyActions(storage, scope, budget, AppError) {
         const parts = partition(book, tx);
         parts.init();
         const response = present(book, await parts.read(event.paged === true));
+        response.sync = preference({id:book.id});
         await parts.flush();
         await tx.put(member(scope), { id: book.id });
         await tx.put(record(book.id), book);
@@ -209,4 +282,4 @@ function familyActions(storage, scope, budget, AppError) {
     },
   };
 }
-module.exports = { familyActions };
+module.exports = { familyActions, preference, syncNote };

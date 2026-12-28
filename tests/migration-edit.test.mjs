@@ -364,3 +364,146 @@ test('an interrupted refresh keeps the last complete ledger until a successful r
   await load().ensureOnline();
   assert.deepEqual(calls,['session']);
 });
+
+test('new entries sync by default without exposing notes or custom labels, edits, unshare and delete follow',async t=>{
+  const {load,page,api,calls}=fixture(t);
+  const first=load();
+  await first.connect();
+  const home=await api().familyCreate({});
+  calls.length=0;
+  const store=load();
+  await store.ensureOnline();
+  assert.deepEqual(calls,['session']);
+  assert.equal(store.familyLink().id,home.id);
+  const entry=page('pages/entry/index');
+  assert.equal(entry.data.sharing,true);
+  entry.setData({amount:'58.80',date:'2025-03-20',category:'餐饮 / 私有标签',note:'不公开的备注'});
+  await entry.save();
+  assert.equal(entry.data.error,'');
+  const key=entry.id;
+  assert.deepEqual(calls,['session','saveFamilyNote']);
+  const get=()=>api().familyGet({});
+  let book=await get();
+  assert.equal(book.items.length,1);
+  assert.equal(book.items[0].name,'餐饮');
+  assert.equal(book.items[0].cents,5880);
+  assert.doesNotMatch(JSON.stringify(book),/不公开|私有标签/);
+  const edit=page('pages/entry/index',{id:key});
+  assert.equal(edit.data.linked,true);
+  edit.setData({amount:'60',date:'2025-04-15'});
+  await edit.save();
+  book=await get();
+  assert.equal(book.items.length,1);
+  assert.equal(family.report(book,'2025-03').total,0);
+  assert.equal(family.report(book,'2025-04').total,6000);
+  const unshare=page('pages/entry/index',{id:key});
+  unshare.toggle();
+  await unshare.save();
+  assert.equal((await get()).items.length,0);
+  assert.equal(store.notebook().rows.length,1);
+  const other=page('pages/entry/index');
+  other.setData({amount:'12',date:'2025-04-25'});
+  await other.save();
+  const remove=page('pages/entry/index',{id:other.id});
+  await remove.remove();
+  assert.equal((await get()).items.length,0);
+  assert.equal(store.notebook().rows.length,1);
+  await store.importEntries(rows(3));
+  assert.equal((await get()).items.length,0);
+  const privateEntry=page('pages/entry/index');
+  privateEntry.toggle();
+  privateEntry.setData({amount:'100'});
+  await privateEntry.save();
+  assert.equal((await get()).items.length,0);
+  await api().familyPreference({id:home.id,enabled:false});
+  const cold=load();await cold.ensureOnline();
+  assert.equal(page('pages/entry/index').data.sharing,false);
+  cold.device();
+  assert.equal(cold.familyLink(),null);
+});
+
+test('one-time receipts do not repeat, refunds offset spending and rent replaces the monthly hold once',async t=>{
+  const {load,page,api}=fixture(t);
+  await api().familyCreate({initial:{items:[
+    {kind:'income',id:'incomeA1',month:'2025-01',name:'月工资',cents:500000,owner:'a',payer:'a'},
+    {kind:'income',id:'incomeB1',month:'2025-01',name:'月工资',cents:400000,owner:'b',payer:'b'},
+    {kind:'fixed',id:'fixedrent',month:'2025-01',name:'房租',cents:150000,owner:'joint',payer:'a'},
+  ]}});
+  const store=load();
+  await store.connect();
+  async function add(kind,amount,category) {
+    const entry=page('pages/entry/index');
+    entry.setData({kind,amount,category,date:'2025-04-15'});
+    await entry.save();
+    return entry;
+  }
+  for (const values of [['income','5000','工资'],['expense','1460','住房水电 / 房租'],['refund','60','餐饮']]) {
+    assert.equal((await add(...values)).data.error,'');
+  }
+  const book=await api().familyGet({});
+  const april=family.report(book,'2025-04');
+  assert.equal(april.receipts.a,500000);
+  assert.equal(april.paid,140000);
+  assert.equal(april.held,0);
+  assert.equal(april.forecast,760000);
+  assert.equal(family.report(book,'2025-05').receipts.a,0);
+  assert.equal(family.report(book,'2025-05').held,150000);
+  const failed=await add('expense','1000','住房水电 / 房租');
+  assert.ok(failed.data.error);
+  assert.equal(store.notebook().rows.length,3);
+  assert.equal((await api().getJournal()).rows.length,3);
+  assert.equal((await api().familyGet()).items.length,6);
+});
+
+test('new family never inherits an old household draft or retroactively shares existing notes', async t=>{
+  const {load,page,api}=fixture(t);
+  const store=load();
+  await store.connect();
+  const draft=page('pages/entry/index');
+  draft.setData({amount:'12'}); await draft.save();
+  const book=await api().familyCreate({});
+  await store.connect();
+  const stale=page('pages/entry/index');
+  stale.setData({amount:'42'});
+  await api().familyLeave({id:book.id,revision:book.revision});
+  await api().familyCreate({});
+  await stale.save();
+  assert.ok(stale.data.error);
+  assert.equal((await api().familyGet()).items.length,0);
+  assert.equal((await api().getJournal()).rows.length,1);
+});
+
+test('export page shares selected CSV and full backup separately, removes temporary files and restores JSON',async t=>{
+  const {load,page}=fixture(t);
+  const store=load();
+  await store.importEntries(rows(2));
+  await store.updateJournal(d=>{d.rows.push({id:'mbackup1',date:'2025-02-10',kind:'income',
+    channel:'cash',cents:235700,note:'测试',category:'其他'});});
+  const files=new Map(),sent=[];
+  wx.env={USER_DATA_PATH:'test'};
+  wx.getFileSystemManager=()=>({
+    writeFile({filePath,data,success}){files.set(filePath,data);success();},
+    unlink({filePath}){files.delete(filePath);},
+    readFile({filePath,success}){success({data:files.get(filePath)});},
+  });
+  wx.shareFileMessage=({filePath,fileName,success})=>{sent.push({fileName,data:files.get(filePath)});success();};
+  const screen=page('statements/export',{month:'2025-02'});
+  await tick();
+  assert.equal(screen.data.count,3);
+  screen.range(tap({index:0}));
+  assert.equal(screen.data.count,1);
+  await screen.send(tap({}));
+  await screen.send(tap({full:1}));
+  assert.equal(files.size,0);
+  assert.match(sent[0].fileName,/2025-02.*\.csv$/);
+  assert.match(sent[0].data,/2357\.00/);
+  assert.doesNotMatch(sent[0].data,/2026/);
+  assert.equal(JSON.parse(sent[1].data).bills.entries.length,2);
+  store.clearLocal();
+  files.set('test',sent[1].data);
+  wx.chooseMessageFile=({success})=>success({tempFiles:[{path:'test',size:1000}]});
+  const restore=page('statements/migrate');
+  await restore.restore();
+  assert.equal(restore.data.error,'');
+  assert.equal(store.checkedLedger().rows.length,3);
+});

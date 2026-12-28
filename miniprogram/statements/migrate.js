@@ -41,17 +41,66 @@ Page({
     this.setData({ ready:false, saved:null, filename:'', detail:[], summary:null, error:message || '',
       target:store.status().cloud ? '微信私有账本' : '本机个人账本' });
   },
+  async payments() {
+    if (this.data.busy || this.data.job) return;
+    this.setData({busy:true,error:''});
+    try {
+      const files = await ui.statementFiles();
+      if (!files.length || !this.alive || this.scope !== store.agentScope()) return;
+      wx.navigateTo({url:'/statements/index',
+        success:r=>r.eventChannel.emit('statements',files),
+        fail:()=>this.setData({error:'无法打开对账，请重试。'})});
+    } catch (e) { this.setData({error:e.message}); }
+    finally { this.setData({busy:false}); }
+  },
+  async restore() {
+    if (this.data.busy || this.data.job) return;
+    this.setData({busy:true,error:''});
+    try {
+      await store.ensureOnline();
+      await store.waitForBills();
+      const selected = await ui.files(['json']);
+      if (!selected.length) return;
+      if (selected[0].size > 12 * 1024 * 1024) throw new Error('备份超过 12 MB。');
+      let raw;
+      try {
+        raw = JSON.parse(await ui.read(selected[0].path, 'utf8'));
+      } catch {
+        throw new Error('请选择小松管钱导出的 JSON 备份。');
+      }
+      const next = require('../lib/plan').backup(raw);
+      if (next.starter && store.status().profile) throw new Error('当前已有完整规划，无法用基础收支资料覆盖。');
+      if (!next.profile && !next.starter && !next.entries.length && !next.journal?.rows.length && !next.journal?.catalog) throw new Error('备份中没有规划或流水。');
+      if (
+        !(await ui.confirm(
+          '导入账本备份',
+          (next.profile || next.starter ? '将使用备份中的个人规划资料。' : '') +
+            '合并 ' +
+            next.entries.length +
+            ' 笔流水和 ' + (next.journal?.rows.length || 0) + ' 笔手记，重复交易自动跳过。',
+          '导入',
+        ))
+      )
+        return;
+      if (this.scope !== store.agentScope() || !this.alive) return;
+      if (next.entries.length) await store.importEntries(next.entries);
+      await store.mergeJournal(next.journal);
+      if (next.profile || next.starter) await store.saveProfile(next.profile, store.status().revision, next.starter);
+      wx.navigateBack({success:()=>ui.toast('备份已导入')});
+    } catch(e) { this.setData({error:e.message}); }
+    finally { this.setData({busy:false}); }
+  },
   pause() { store.migration.pause(); },
   resume() { store.migration.resume(); },
   leave() { wx.navigateBack(); },
   async stop() {
-    if (!await ui.confirm('结束迁移？','已同步的记录会保留。剩余记录需要重新选文件才能继续。','结束迁移')) return;
+    if (!await ui.confirm('结束导入？','已同步的记录会保留。剩余记录需要重新选文件才能继续。','结束导入')) return;
     store.migration.discard();
     this.reset();
   },
   rest() { store.migration.discard(); this.all(); },
   choose() {
-    if (this.data.job?.state === 'done') { store.migration.discard(); this.reset(); }
+    if (this.data.job?.state === 'done') { store.migration.discard(); return this.reset(); }
     return this.open();
   },
   async open(file) {
@@ -173,7 +222,7 @@ Page({
       const label = e?.merchant || v.date || '无有效日期';
       const info = skip ? [v.date, '第 ' + v.number + ' 行', v.reason].filter(Boolean).join(' · ') :
         [e.date, kinds[e.kind], e.description || e.category].filter(Boolean).join(' · ');
-      const option = skip && v.similar ? '是另一笔，加入预览' : (!skip && e.chosenKind ? '撤销单独迁入' : '');
+      const option = skip && v.similar ? '是另一笔，加入预览' : (!skip && e.chosenKind ? '撤销单独导入' : '');
       return { id:start + i, label, info, option, key:e?.key || '', amount:e ? cash(e.cents) : '' };
     });
     this.setData({ page, pages:Math.ceil(list.length / pageSize), detail });
@@ -187,7 +236,7 @@ Page({
       const message = [summary.range, '新增 ' + entries.length + ' 笔，跳过 ' + summary.skipped + ' 行。',
         '收入 ' + summary.income + '，净支出 ' + summary.net + '。',
         '不改变余额、规划或家庭账本。'].join('\n');
-      if (!await ui.confirm('迁入' + target + '？', message, '确认迁入') || !this.alive) return;
+      if (!await ui.confirm('导入' + target + '？', message, '确认导入') || !this.alive) return;
       if (this.token !== store.importToken()) return this.reset('账本有更新，请重新选择文件。');
       if (store.status().cloud) {
         const month = summary.range.slice(-10,-3);
@@ -211,6 +260,6 @@ Page({
     }
   },
   view() {
-    wx.navigateTo({ url:'/statements/index?from=qing&month=' + (this.data.job || this.data.saved).month });
+    wx.navigateTo({ url:'/statements/index?month=' + (this.data.job || this.data.saved).month });
   },
 });

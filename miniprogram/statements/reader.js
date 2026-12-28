@@ -1,7 +1,7 @@
 const { CashBills: bills } = require('../lib/engine');
 const qing = require('./qing');
 function redirectQing() {
-  throw Object.assign(new Error('请使用「账本设置 → 从小青账迁移」，先核对收支明细。'), { code:'QING' });
+  throw Object.assign(new Error('请在「账单导入」中单独选择这份表格并预览。'), { code:'QING' });
 }
 function workbook(bytes, name) {
   const XLSX = require('./vendor/xlsx-0.20.3.min');
@@ -56,7 +56,7 @@ async function parse(file, read) {
     } catch {
       throw new Error('请选择小松管钱导出的 JSON 备份。');
     }
-    if (!restored.entries.length && !restored.journal?.rows.length) throw new Error('这份备份没有流水。恢复资金规划请到「我的账本」。');
+    if (!restored.entries.length && !restored.journal?.rows.length) throw new Error('这份备份没有流水。恢复资金规划请到「账单导入」。');
     return { entries: restored.entries, journal: restored.journal, skipped: 0 };
   }
   const bytes = new Uint8Array(await read(file.path));

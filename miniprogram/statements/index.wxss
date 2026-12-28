@@ -174,3 +174,15 @@
 .bill-row{gap:4rpx}.page button.bill-edit{flex:1;display:flex;min-width:0;align-items:center;gap:16rpx;text-align:left;padding:16rpx 0}.page button.bill-more{color:var(--muted);padding:28rpx 0 28rpx 8rpx;font-size:23rpx;min-width:60rpx}
 
 .bill-row .brief{font-size:23rpx;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.bill-row .entry-amount{max-width:40%;min-width:0}.bill-row .entry-amount .amount{overflow-wrap:anywhere}
+
+.title-row .cadence {width:230rpx;margin:0;border-radius:21rpx}
+.page .cadence button {padding:10rpx 0;font-size:25rpx}
+.report-card .hero-amount {margin:10rpx 0;font-size:60rpx}
+.report-card .hero-amount.compact {font-size:46rpx}
+.report-card .hero-footer {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18rpx}
+.report-card .hero-footer .amount {font-size:34rpx;color:#fffaf4;overflow-wrap:anywhere}
+.month-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12rpx;padding:16rpx}
+.month-grid .period-cell {text-align:left;width:100%;padding:15rpx 14rpx 20rpx;background:#fbf6f0;border-radius:18rpx}
+.period-cell .amount {font-size:26rpx;letter-spacing:-0.7rpx;overflow-wrap:anywhere}
+.period-cell .credit {color:#26715e}
+.period-cell .cat-track {height:7rpx;background:#efe5de}

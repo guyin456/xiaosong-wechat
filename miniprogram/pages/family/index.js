@@ -11,6 +11,8 @@ const prompts = {
   expense: ['共同开销','例如 超市','只记入家庭账本。'],
   fixed: ['固定开销','例如 房租','每月预留，付款后按实付计算。'],
   income: ['月收入','','用于估算家庭结余。'],
+  receipt: ['实际收入','','仅计入本月实际到账。'],
+  refund: ['退款','','冲减本月开销。'],
   deposit: ['存一笔','','只做记录，不发起转账。'],
   payment: ['本月实付','','实付金额替换当月预留。'],
 };
@@ -26,8 +28,9 @@ Page({
     invite: '', code: '', challenge: '', joining: false, manage: false, tab: 'expenses',
     itemName:'',
   },
-  onLoad() {
-    this.setData({ month: CashPlan.today().slice(0, 7) });
+  onLoad(options={}) {
+    this.scope = store.agentScope();
+    this.setData({ month: CashPlan.validDay(options.month+'-01') ? options.month : CashPlan.today().slice(0, 7) });
     this.getOpenerEventChannel?.()?.on?.('expense', (entry) => {
       this.imported = entry;
       this.setData({ month: entry.month });
@@ -52,9 +55,14 @@ Page({
   },
   refresh() { return this.run(() => this.read()); },
   async read() {
+    this.scope = store.agentScope();
     let remote = null;
     if (this.data.enabled) {
-      try { remote = await disk.receive(store.request, 'familyGet'); }
+      try {
+        await store.ensureOnline();
+        remote = await disk.receive(store.request, 'familyGet');
+        store.rememberFamily(remote?.sync,this.scope);
+      }
       catch (e) { if (!['CLOSED','CLOSING'].includes(e.code)) throw e; }
     }
     if (this.book?.id !== remote?.id) {
@@ -96,22 +104,25 @@ Page({
     if (this.book !== book || this.listMonth !== this.data.month) this.offset = 0;
     this.listMonth = this.data.month;
     this.book = book;
+    if (book.sync) store.rememberFamily(book.sync,this.scope);
     const self = book.self, partner = family.other(self);
     const labels = { joint: '共同', [self]: '我', [partner]: '另一半' };
     const stats = family.report(book, this.data.month);
     const goal = book.goal;
     const rows = stats.expenses.map((item) => ({
       id: item.id, name: item.name, value: currency(item.amount), paid: !!item.payment,
-      note: labels[item.owner] + (item.kind === 'fixed' ? ' · 每月固定' : ' · 日常') +
-        (item.payment ? ' · ' + labels[item.payment.payer] + '支付' : ' · 已预留'),
+      note: labels[item.owner] + (item.kind === 'fixed' ? ' · 每月固定' : item.kind === 'refund' ? ' · 退款' : ' · 日常') +
+        (item.payment ? ' · ' + labels[item.payment.payer] + (item.kind === 'refund' ? '收到' : '支付') : ' · 已预留'),
     })).reverse();
     const start = this.offset || 0;
     this.setData({
       first: start + 1, hasPrev: start > 0, hasExpenses: rows.length > start + 50,
       hasRecords: stats.records.length > start + 50, rowCount: rows.length, recordCount: stats.records.length,
+      personalCloud:store.status().connected, autoSync:!!book.sync?.enabled,
       ready: true, remote: !!book.id, paired: !!book.paired, pending: book.pending || '',
       archive: !!book.archived, self, partner, members: [self, partner].map((side) => ({
         side, name: labels[side], saved: currency(stats.deposits[side]), paid: currency(stats.paidBy[side]),
+        received: stats.receipts[side] ? currency(stats.receipts[side]) : '',
         income: stats.incomes[side] === null ? '未填写' : currency(stats.incomes[side]),
       })),
       goal: goal?.name || '一起攒钱', target: goal ? currency(goal.cents) : '',
@@ -128,16 +139,26 @@ Page({
       })),
       rows: rows.slice(start, start + 50), records: stats.records.map((item) => ({
         id: item.id, name: item.name, value: currency(item.cents),
-        note: labels[item.owner] + (item.kind === 'income' ? ' · 月收入' : ' · 实际存入'),
+        note: labels[item.owner] + (item.kind === 'income' ? ' · 月收入计划' : item.kind === 'receipt' ? ' · 实际到账' : ' · 实际存入'),
       })).reverse().slice(start, start + 50),
     });
   },
   async remote(action, data = {}) {
     const result = await disk.receive(store.request, action,
       { id: this.book.id, revision: this.book.revision, ...data }, this.book);
+    if (action === 'familyLeave') store.rememberFamily(null,this.scope);
     this.paint(result || local());
     return result;
   },
+  preference() {
+    return this.run(async () => {
+      const next = await store.request('familyPreference',{id:this.book.id,enabled:!this.data.autoSync});
+      this.book.sync = next;
+      store.rememberFamily(next,this.scope);
+      this.setData({autoSync:next.enabled});
+    });
+  },
+  connectPersonal() { wx.navigateTo({url:'/pages/account/index'}); },
   month(event) {
     if (!this.data.ready || this.data.busy || this.data.kind) return;
     this.setData({ month: event.detail.value });
@@ -227,6 +248,11 @@ Page({
     if (!item) return;
     const fixed = item.kind === 'fixed';
     const payment = fixed && this.book.items.find((row) => row.fixedId === item.id && row.month === this.data.month);
+    const linked = payment || item;
+    if (this.book.id && linked.id.startsWith('auto_') && this.book.sync?.linked.includes(linked.id.slice(5))) {
+      if (!store.status().connected) return ui.toast('请连接微信个人账本后修改。');
+      return wx.navigateTo({url:'/pages/entry/index?id='+encodeURIComponent(linked.id.slice(5))});
+    }
     const repeat = family.recurring(item);
     const choices = [];
     if (payment && (payment.author === this.book.self || !this.book.paired))
@@ -253,7 +279,7 @@ Page({
       const { goal, items } = local();
       const initial = { goal, items };
       if (!(await ui.confirm('创建双人账本', '将本机家庭目标和 ' + initial.items.length +
-        ' 条家庭记录同步到云端，使用微信身份记录账号和操作时间。确认加入后双方可见家庭记录，个人账本保持独立。', '创建'))) return;
+        ' 条家庭记录同步到云端，使用微信身份记录操作时间。微信个人账本的新手记默认同步，可逐笔取消。备注、历史和批量导入不共享。', '创建'))) return;
       await this.remote('familyCreate', { initial });
       this.setData({ joining: false, challenge: '' });
     });
@@ -269,7 +295,7 @@ Page({
   showJoin() { this.setData({ joining: !this.data.joining }); },
   join() {
     return this.run(async () => {
-      if (!await ui.confirm('申请加入双人账本', '使用微信身份提交申请并记录操作时间。双方核对安全码后才会共享家庭记录，个人账本保持独立。', '申请')) return;
+      if (!await ui.confirm('申请加入双人账本', '双方核对安全码后共享家庭记录。微信个人账本的新手记默认同步，可逐笔取消。备注、历史和批量导入不共享。', '申请')) return;
       const result = await store.request('familyJoin', { code: this.data.code });
       this.setData({ code: '', joining: false, challenge: result.check });
     });

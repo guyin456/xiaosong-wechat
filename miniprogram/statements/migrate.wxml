@@ -9,28 +9,38 @@
     <view class="sheet steps" wx:if="{{job.state === 'done'}}">
       <view class="row-note">已同步 {{job.total}} 笔 · 预览时跳过 {{job.skipped}} 行</view>
       <button class="primary wide" bindtap="view">查看 {{job.month}} 流水</button>
-      <button class="secondary wide" wx:if="{{saved && month}}" bindtap="rest">继续迁移其他月份</button>
+      <button class="secondary wide" wx:if="{{saved && month}}" bindtap="rest">继续导入其他月份</button>
       <button class="link wide" bindtap="choose">换一份文件</button>
     </view>
     <view wx:else class="sheet steps">
       <view class="row-note">{{job.error || (job.state === 'paused' ? '进度已保存在本机。' : '可返回记账。微信暂停运行后，重新打开会自动续传。')}}</view>
       <block wx:if="{{job.state === 'running'}}">
-        <button class="primary wide" bindtap="leave">后台迁移</button>
+        <button class="primary wide" bindtap="leave">后台导入</button>
         <button class="link wide" bindtap="pause">暂停</button>
       </block>
       <view wx:elif="{{job.settling}}" class="hint">正在保存这一批…</view>
       <block wx:else>
-        <button class="primary wide" bindtap="resume">继续迁移</button>
-        <button class="link wide" bindtap="stop">结束迁移</button>
+        <button class="primary wide" bindtap="resume">继续导入</button>
+        <button class="link wide" bindtap="stop">结束导入</button>
       </block>
     </view>
   </block>
   <view wx:elif="{{!ready}}">
     <view class="sheet steps">
-      <view class="section-title">导入小青账明细</view>
-      <view class="row-note">从小青账导出 Excel 或 CSV，发到微信文件传输助手。单份不超过 12 MB。</view>
-      <button class="primary wide" bindtap="choose" loading="{{busy}}" disabled="{{busy}}">选择文件</button>
-      <view class="hint foot">先预览一个月，确认后迁入{{target}}。不自动共享。</view>
+      <view class="section-title">支付账单</view>
+      <view class="row-note">微信、支付宝或银行卡，导入后和手记对账。</view>
+      <button class="primary wide" bindtap="payments" disabled="{{busy}}">从微信选择账单</button>
+    </view>
+    <view class="sheet steps">
+      <view class="section-title">记账明细</view>
+      <view class="row-note">从记账软件导出的 Excel 或 CSV，可选月份、调整日期列。</view>
+      <button class="secondary wide" bindtap="choose" disabled="{{busy}}">选择表格并预览</button>
+    </view>
+    <view class="sheet list-sheet steps">
+      <button class="menu-row" bindtap="restore" disabled="{{busy}}">恢复小松备份 <text class="hint">JSON <view class="chevron"></view></text></button>
+    </view>
+    <view class="hint foot">
+      {{progress || ('单份不超过 12 MB，导入' + target + '，不会自动共享。')}}
     </view>
   </view>
   <block wx:elif="{{saved}}">
@@ -41,7 +51,7 @@
     </view>
     <view class="sheet steps">
       <button class="primary wide" bindtap="view">查看 {{saved.month}} 流水</button>
-      <button class="secondary wide" wx:if="{{month}}" bindtap="all">继续迁移其他月份</button>
+      <button class="secondary wide" wx:if="{{month}}" bindtap="all">继续导入其他月份</button>
       <button class="link wide" wx:else bindtap="all">查看跳过原因</button>
       <button class="link wide" bindtap="choose" disabled="{{busy}}">换一份文件</button>
     </view>
@@ -56,7 +66,7 @@
         <view class="row filter">原账本<view>{{books[book]}} <view class="chevron"></view></view></view>
       </picker>
       <picker wx:if="{{summary && months.length > 2}}" disabled="{{busy}}" range="{{months}}" value="{{month}}" bindchange="month">
-        <view class="row filter">迁移范围<view>{{months[month]}} <view class="chevron"></view></view></view>
+        <view class="row filter">导入范围<view>{{months[month]}} <view class="chevron"></view></view></view>
       </picker>
       <button class="menu-row" bindtap="toggleEdit" disabled="{{busy}}"><text>调整列对应</text><text class="hint">{{edit ? '收起' : dateColumn ? '按「' + dateColumn + '」归账' : '选择日期列'}}</text></button>
       <block wx:if="{{edit}}">
@@ -86,11 +96,11 @@
       </view>
       <view class="hint foot" wx:if="{{excluded}}">本表另有 {{excluded}} 行不在所选范围内或缺少日期。<text wx:if="{{month}}" class="jump" bindtap="all">预览全部月份</text></view>
       <view class="notice" wx:if="{{summary.conflict}}">{{summary.conflict}} 行与已有记录同日同额，已暂时跳过。请在下方核对是否有不同的消费。</view>
-      <view class="warn" wx:if="{{!summary.count && !summary.repeat && !summary.conflict}}">没有可迁入的记录，请查看跳过原因，或调整列对应。</view>
-      <view class="hint foot">仅迁入{{target}}，不改账户余额。{{dateColumn === '记账时间' || dateColumn === '记录时间' ? '请核对补记日期。' : ''}}{{summary.clipped ? summary.clipped + ' 笔备注或说明将截短。' : ''}}{{target === '微信私有账本' ? '常见号码会隐藏。' : ''}}</view>
-      <button class="primary wide" bindtap="save" disabled="{{busy || !summary.count}}" loading="{{busy}}">{{progress || (summary.count ? '确认迁入 ' + summary.count + ' 笔' : '没有新增记录')}}</button>
+      <view class="warn" wx:if="{{!summary.count && !summary.repeat && !summary.conflict}}">没有可导入的记录，请查看跳过原因，或调整列对应。</view>
+      <view class="hint foot">仅导入{{target}}，不改账户余额。{{dateColumn === '记账时间' || dateColumn === '记录时间' ? '请核对补记日期。' : ''}}{{summary.clipped ? summary.clipped + ' 笔备注或说明将截短。' : ''}}{{target === '微信私有账本' ? '常见号码会隐藏。' : ''}}</view>
+      <button class="primary wide" bindtap="save" disabled="{{busy || !summary.count}}" loading="{{busy}}">{{progress || (summary.count ? '确认导入 ' + summary.count + ' 笔' : '没有新增记录')}}</button>
       <view class="switcher">
-        <button class="{{!skip ? 'selected' : ''}}" data-list="add" bindtap="changeList" disabled="{{busy}}">待迁入 {{summary.count}}</button>
+        <button class="{{!skip ? 'selected' : ''}}" data-list="add" bindtap="changeList" disabled="{{busy}}">待导入 {{summary.count}}</button>
         <button class="{{skip ? 'selected' : ''}}" data-list="skip" bindtap="changeList" disabled="{{busy}}">已跳过 {{summary.skipped}}</button>
       </view>
       <view class="sheet list-sheet" wx:if="{{detail.length}}">

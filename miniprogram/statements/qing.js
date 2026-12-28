@@ -80,7 +80,7 @@ async function read(file, readFile) {
     const content = csv ? decode(bytes).replace(/^\uFEFF/,'') : bytes;
     book = XLSX.read(content, { type:csv ? 'string' : 'array', dense:true, raw:true,
       cellDates:false, cellFormula:false, cellHTML:false, cellText:false, bookVBA:false });
-  } catch { throw new Error('文件打开失败。请先解密，或从小青账重新导出明细。'); }
+  } catch { throw new Error('文件打开失败。请先解密，或重新导出明细。'); }
   const tabs = [];
   for (const name of book.SheetNames) {
     const sheet = book.Sheets[name];
@@ -233,7 +233,7 @@ function preview(lines, existing, separate = new Set()) {
   for (const line of lines) {
     const e = line.entry;
     if (!e) { skipped.push(line); continue; }
-    if (known.has(e.key)) { repeat++; skipped.push({ ...line, reason:'已迁入' }); continue; }
+    if (known.has(e.key)) { repeat++; skipped.push({ ...line, reason:'已导入' }); continue; }
     const group = groups.get(signature(e));
     const similar = group?.find(row => samePayment(row, e));
     if (similar && !separate.has(e.key)) {

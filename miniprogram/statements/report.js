@@ -1,3 +1,4 @@
+const { isQing } = require('../lib/history');
 const { sourceName } = require('../lib/reconcile');
 const { cash } = require('../lib/ledger-view');
 const { money } = require('../lib/plan');
@@ -82,7 +83,7 @@ function selectRows(rows, scope, keyword = '') {
     if (scope?.kind === 'review' && r.reportKind !== 'review') return false;
     return (
       !s ||
-      [r.overrideNote, r.merchant, r.description, r.manualNote, r.categoryPath, r.reportCategory, r.date, sourceName(r), r.cents / 100].some((v) =>
+      [r.overrideNote, r.merchant, r.description, r.manualNote, r.categoryPath, r.reportCategory, r.date, sourceName(r), isQing(r) ? '小青账' : '', r.cents / 100].some((v) =>
         String(v || '')
           .toLowerCase()
           .includes(s),
@@ -90,4 +91,38 @@ function selectRows(rows, scope, keyword = '') {
     );
   });
 }
-module.exports = { calendar, categoryRows, breakdown, selectRows };
+// Sum in cents and only include entries already resolved by reconciliation.
+function periodSummary(all, period) {
+  const annual = period.length === 4;
+  const year = Number(period.slice(0,4));
+  const index = Number(period.slice(5));
+  const previous = annual ? String(year-1) : (index === 1 ? year-1 : year) + '-' + String(index === 1 ? 12 : index-1).padStart(2,'0');
+  const buckets = Array.from({length:12}, (_,i) => ({
+    key:year + '-' + String(i+1).padStart(2,'0'), label:(i+1)+'月', net:0, count:0,
+  }));
+  let net = 0, income = 0, prior = 0, count = 0, hasPrevious = false;
+  for (const r of all) {
+    if (!['expense','refund','income'].includes(r.reportKind)) continue;
+    const value = r.reportKind === 'expense' ? r.cents : r.reportKind === 'refund' ? -r.cents : 0;
+    if (r.date.startsWith(previous)) { prior += value; hasPrevious = true; }
+    if (!r.date.startsWith(period)) continue;
+    count++;
+    net += value;
+    if (r.reportKind === 'income') income += r.cents;
+    if (annual) {
+      const b = buckets[Number(r.date.slice(5,7))-1];
+      b.net += value;
+      b.count++;
+    }
+  }
+  const peak = Math.max(1,...buckets.map(b=>Math.abs(b.net)));
+  const diff = net - prior;
+  return {
+    count, balance:cash(income-net),
+    comparison:hasPrevious && count ? (annual ? '较上年' : '较上月') +
+      (diff === 0 ? '持平' : (diff > 0 ? '多 ' : '少 ') + cash(Math.abs(diff))) : '',
+    months:annual ? buckets.map(b=>({ ...b, value:b.count ? cash(b.net) : '—',
+      width:Math.round(Math.abs(b.net)*100/peak) })) : [],
+  };
+}
+module.exports = { calendar, categoryRows, breakdown, selectRows, periodSummary };

@@ -41,7 +41,7 @@ function checkHistory(rows) {
     const [old] = group.splice(best,1);
     if (old.chosenKind) continue;
     old.reportKind = 'review';
-    old.reason = '小青账与支付流水同日同额';
+    old.reason = '记账明细与支付流水同日同额';
   }
 }
 module.exports = { isQing, channel, signature, samePayment, checkHistory };

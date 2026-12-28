@@ -3,7 +3,7 @@ const store = require('../lib/store'),
   ui = require('../lib/ui'),
   reader = require('./reader');
 const classification = require('../lib/classification');
-const { calendar, breakdown, selectRows } = require('./report');
+const { calendar, breakdown, selectRows, periodSummary } = require('./report');
 const jars = require('../lib/jars');
 const check = require('./check');
 const { isQing } = require('../lib/history');
@@ -20,7 +20,7 @@ Page({
   ...check.actions,
   data: {
     busy: false,
-    mode: '流水',
+    mode: '流水', annual:false, incomeStats:false,
     modes: ['流水', '统计', '对账'],
     weekdays: ['一', '二', '三', '四', '五', '六', '日'],
     scope: null,
@@ -35,18 +35,19 @@ Page({
   },
   onLoad(options = {}) {
     if (options.check === '1') this.setData({ mode: '对账' });
-    if (options.from === 'qing') this.setData({ mode:'流水', keyword:'小青账' });
+    if (options.stats === '1') this.setData({mode:'统计',annual:options.annual === '1'});
     if (/^\d{4}-(0[1-9]|1[0-2])$/.test(options.month)) this.setData({ month: options.month });
     if (
       ['day', 'category', 'income', 'review', 'jar'].includes(options.kind) &&
       options.key &&
-      /^\d{4}-\d{2}$/.test(options.month)
+      /^\d{4}-(0[1-9]|1[0-2])$/.test(options.month)
     ) {
       let key = options.key;
       try { key = decodeURIComponent(key); } catch { /* already decoded by the client */ }
       this.setData({
         month: options.month,
         mode: '流水',
+        annual:options.annual === '1' && ['category','income'].includes(options.kind),
         scope: { kind: options.kind, key },
         scopeTitle: options.kind === 'review' ? '待核对' : options.kind === 'jar' ? '钱罐流水' : key,
       });
@@ -90,9 +91,14 @@ Page({
     const all = this.result.rows;
     const months = [...new Set(all.map((e) => e.date.slice(0, 7)))].sort().reverse();
     const scope = this.data.scope;
-    const month = (scope || months.includes(this.data.month)) ? this.data.month : months[0] || '';
+    const stats = this.data.mode === '统计';
+    const month = this.data.month || months[0] || (stats ? require('../lib/engine').CashPlan.today().slice(0,7) : '');
+    if (month && !months.includes(month)) months.push(month);
+    months.sort().reverse();
+    const annual = this.data.annual && (stats || !!scope);
+    const period = annual ? month.slice(0,4) : month;
     const rows = all
-        .filter((e) => e.date.startsWith(month))
+        .filter((e) => e.date.startsWith(period))
         .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time)),
       { report, income, net, spent, refunded } = totals(rows);
     this.monthRows = rows;
@@ -105,17 +111,18 @@ Page({
     this.setData({
       months,
       month,
-      monthLabel: month ? month.slice(0, 4) + ' 年 ' + Number(month.slice(5)) + ' 月' : '',
+      period, summary: stats ? periodSummary(all,period) : null,
+      monthLabel: annual ? period + ' 年' : month ? month.slice(0, 4) + ' 年 ' + Number(month.slice(5)) + ' 月' : '',
       monthIndex: months.indexOf(month),
       net, income, spent, refunded, hasRefund:report.refund > 0,
       review:report.review,
       duplicates: report.duplicates,
-      calendar:this.data.mode === '统计' ? calendar(month, report.days, rows) : [],
-      categories:this.data.mode === '统计' ? breakdown(rows,null,this.data.incomeStats).map(item=>({...item,
+      calendar:stats && !annual ? calendar(month, report.days, rows) : [],
+      categories:stats ? breakdown(rows,null,this.data.incomeStats).map(item=>({...item,
         icon:require('../lib/icons').picture(item.key,this.data.incomeStats ? 'income':'expense',book.catalog)})) : [],
       subgroups:['category','income'].includes(scope?.kind) ? breakdown(rows,scope,scope.kind === 'income') : [],
     });
-    this.refreshDetails();
+    if (!stats) this.refreshDetails();
     if (this.data.mode === '对账') this.showCheck();
   },
   refreshDetails() {
@@ -131,16 +138,33 @@ Page({
       })),
     });
   },
+  periodType(e) {
+    this.setData({annual:e.currentTarget.dataset.type === 'year',status:''});
+    this.render();
+  },
+  periodChange(e) {
+    const value = e.detail.value;
+    const month = this.data.annual ? value.slice(0,4) + this.data.month.slice(4) : value;
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return;
+    this.setData({month,keyword:'',limit:60,status:''});
+    this.render();
+  },
+  monthReport(e) {
+    this.setData({month:e.currentTarget.dataset.key,annual:false});
+    this.render();
+    wx.pageScrollTo?.({scrollTop:0,duration:140});
+  },
   statsKind(e) {
     this.setData({ incomeStats:e.currentTarget.dataset.kind === 'income' });
     this.render();
   },
   reviewRows(e) {
     if (!this.result) return this.drill(e);
+    if (this.data.annual) return;
     this.tab = 'check';
     this.checkLimit = 24;
     this.setData({ mode: '对账' });
-    this.showCheck();
+    this.render();
   },
   drill(e) {
     const { kind, key } = e.currentTarget.dataset;
@@ -150,6 +174,7 @@ Page({
       url:
         '/statements/index?month=' +
         encodeURIComponent(this.data.month) +
+        (this.data.annual ? '&annual=1' : '') +
         '&kind=' +
         kind +
         '&key=' +
@@ -174,9 +199,9 @@ Page({
     this.render();
   },
   mode(e) {
-    this.setData({ mode: e.currentTarget.dataset.mode });
-    if (this.data.mode === '对账') this.showCheck();
-    else this.render();
+    this.setData({ mode:e.currentTarget.dataset.mode, annual:false, status:'', keyword:'',limit:60 });
+    this.tab = '';
+    this.render();
   },
   more() {
     this.setData({ limit: this.data.limit + 60 });
@@ -195,7 +220,7 @@ Page({
     if (this.data.busy) return;
     try { await store.waitForBills(); } catch (e) { return this.setData({error:e.message}); }
     const job = store.migration.status();
-    if (job && job.state !== 'done') return this.setData({error:'请等小青账迁移完成后再导入对账。'});
+    if (job && job.state !== 'done') return this.setData({error:'请等当前账单导入完成后再对账。'});
     this.setData({ busy: true, status: '', error: '' });
     const messages = [];
     const months = new Set();
@@ -359,7 +384,7 @@ Page({
     if (defs.length) itemList.push('调整钱罐');
     if (row.reportKind === 'expense') itemList.push('记到家庭账本');
     if (row.manualId) itemList.push('修改手记');
-    if (isQing(row) && row.reason === '小青账与支付流水同日同额') {
+    if (isQing(row) && row.reason === '记账明细与支付流水同日同额') {
       itemList.push('是同一笔，不重复计入', '是两笔，分别计入');
     }
     if (row.reason === '银行卡扣款疑似重复') itemList.push('确认重复，不计收支');

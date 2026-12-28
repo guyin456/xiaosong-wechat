@@ -1,6 +1,5 @@
 const store = require('../../lib/store'),
-  ui = require('../../lib/ui'),
-  logic = require('../../lib/plan');
+  ui = require('../../lib/ui');
 const budgetView = require('../../lib/personal-view');
 const { cloudEnv } = require('../../config');
 Page({
@@ -29,12 +28,6 @@ Page({
       this.refresh();
       ui.toast('已恢复流水');
     });
-  },
-  backupMenu() {
-    const canExport = this.data.hasCatalog || this.data.count || this.data.hasPlan || this.data.partial;
-    if (!canExport) return this.restore();
-    wx.showActionSheet({ itemList:['导出备份','导入备份'],
-      success:({tapIndex}) => tapIndex === 0 ? this.exportBackup() : this.restore() });
   },
   async checkAI(event) {
     if (this.data.aiBusy) return;
@@ -120,7 +113,6 @@ Page({
   },
   refresh() {
     const s = store.status();
-    const local = s.connected ? store.deviceDraft() : null;
     let canSaveDraft = false;
     if (!s.profile && !s.starter && store.aiPreferences().planning) {
       try { canSaveDraft = !!require('../../lib/personal').starterFrom(store.agentState()?.draft); } catch {}
@@ -141,10 +133,6 @@ Page({
       partial: !!s.starter && !s.profile,
       cloud: s.cloud,
       connected: s.connected,
-      count: store.ledger().length + store.notebook().rows.length,
-      hasPlan: !!s.profile,
-      hasCatalog: !!store.notebook().catalog,
-      draft: !!(local?.profile || local?.starter || local?.entries.length || local?.journal.rows.length || local?.journal.catalog),
     });
   },
   async run(work) {
@@ -162,7 +150,7 @@ Page({
   privacy() { wx.navigateTo({ url: '/pages/privacy/index' }); },
   login() {
     return this.run(async () => {
-      if (!await ui.confirm('连接微信私有账本', '使用微信身份创建或打开个人账号，同步规划、流水、手记和对账结果。记录连接时间和必要操作，用于账号管理。本机账本需另行确认才会合并。', '连接')) return;
+      if (!await ui.confirm('连接微信私有账本', '使用微信身份创建或打开个人账号，同步规划、流水、手记和对账结果。记录连接时间和必要操作，用于账号管理。本机账本单独保留。', '连接')) return;
       await store.connect(true);
       ui.toast('已连接微信私有账本');
     });
@@ -180,66 +168,5 @@ Page({
     wx.navigateTo({ url:'/pages/' + page + '/index' });
   },
   migrate() { wx.navigateTo({ url:'/statements/migrate' }); },
-  exportBackup() {
-    return this.run(async () => {
-      if (!wx.shareFileMessage) throw new Error('当前微信版本不支持分享备份文件，请更新微信。');
-      const account = store.status(),
-        profile = account.profile,
-        entries = store.ledger();
-      const data = {
-        version: 1,
-        settings: profile?.settings || null,
-        ...(account.starter && { starter:account.starter }),
-        tax: profile?.tax || null,
-        records: profile?.last ? [profile.last] : [],
-        bills: { files: [], entries },
-        journal: store.notebook(),
-      };
-      if (await ui.confirm('导出个人账本', '备份为明文，包含财务信息。请仅发送给可信的接收人。', '导出'))
-        await ui.shareBackup('小松管钱备份', data);
-    });
-  },
-  move() {
-    return this.run(async () => {
-      const d = store.deviceDraft();
-      if (!(await ui.confirm('合并本机账本', '同步个人手记、对账结果和流水，重复记录跳过。云端已有资金规划时，保留云端方案。', '合并')))
-        return;
-      if (!store.status().profile && !store.status().starter && (d.profile || d.starter))
-        await store.saveProfile(d.profile || null, store.status().revision, d.starter);
-      if (d.entries.length) await store.importEntries(d.entries);
-      await store.mergeJournal(d.journal);
-      ui.toast('本机数据已合并');
-    });
-  },
-  restore() {
-    return this.run(async () => {
-      const selected = await ui.files(['json']);
-      if (!selected.length) return;
-      if (selected[0].size > 12 * 1024 * 1024) throw new Error('备份超过 12 MB。');
-      let raw;
-      try {
-        raw = JSON.parse(await ui.read(selected[0].path, 'utf8'));
-      } catch {
-        throw new Error('请选择小松管钱导出的 JSON 备份。');
-      }
-      const next = logic.backup(raw);
-      if (next.starter && store.status().profile) throw new Error('当前已有完整规划，无法用基础收支资料覆盖。');
-      if (!next.profile && !next.starter && !next.entries.length && !next.journal?.rows.length && !next.journal?.catalog) throw new Error('备份中没有规划或流水。');
-      if (
-        !(await ui.confirm(
-          '导入账本备份',
-          (next.profile || next.starter ? '将使用备份中的个人规划资料。' : '') +
-            '合并 ' +
-            next.entries.length +
-            ' 笔流水和 ' + (next.journal?.rows.length || 0) + ' 笔手记，重复交易自动跳过。',
-          '导入',
-        ))
-      )
-        return;
-      if (next.entries.length) await store.importEntries(next.entries);
-      await store.mergeJournal(next.journal);
-      if (next.profile || next.starter) await store.saveProfile(next.profile, store.status().revision, next.starter);
-      ui.toast('备份已导入');
-    });
-  },
+  exportBills() { wx.navigateTo({url:'/statements/export'}); },
 });

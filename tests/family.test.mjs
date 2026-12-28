@@ -32,7 +32,10 @@ function clients() {
       return next;
     },
   };
-  return ['first', 'second', 'third'].map((name) => cloud.service(storage, cloud.APPID, name));
+  return ['first', 'second', 'third'].map(name => ({
+    ...cloud.service(storage,cloud.APPID,name),
+    as:(actor,action)=>cloud.service(storage,cloud.APPID,name,{},actor,action),
+  }));
 }
 const month = '2026-12';
 let serial = 0;
@@ -278,4 +281,31 @@ test('free conversation sends limited context and treats a rent date separately 
     wx.cloud = null;
     assert.deepEqual(await agent.turn({ ...scenario, message: '上次房租是2026年12月15日' }), date);
   } finally { delete globalThis.wx; }
+});
+
+test('couple can set defaults independently and concurrent personal saves commit once per member',async()=>{
+  const {first,second,stranger,book}=await joined();
+  const logins=await Promise.all([first.session(),second.session(),stranger.session()]);
+  const api=[first,second,stranger].map((client,i)=>client.as(logins[i].uid,'saveFamilyNote'));
+  await first.familyPreference({id:book.id,enabled:false});
+  assert.equal((await second.familyGet()).sync.enabled,true);
+  assert.equal((await first.familyGet()).sync.enabled,false);
+  const create=(note,cents)=>({journal:{revision:0,accepted:[],rows:[
+    {id:note,cents,kind:'expense',note:'不要分享',category:'餐饮',date:month+'-17',channel:'cash'}
+  ]},family:{note,id:book.id,share:true,defaultOn:true}});
+  const a=create('mfirst01',1800), b=create('msecond2',3200);
+  await assert.rejects(api[0].saveFamilyNote(a),{code:'CONFLICT'});
+  await assert.rejects(api[2].saveFamilyNote(b),{code:'MEMBERSHIP'});
+  assert.equal((await api[2].getJournal()).rows.length,0);
+  a.family.defaultOn=false;
+  await Promise.all([api[0].saveFamilyNote(a),api[1].saveFamilyNote(b)]);
+  await assert.rejects(api[1].saveFamilyNote(b),{code:'CONFLICT'});
+  const read=await first.familyGet();
+  assert.equal(read.items.length,2);
+  assert.doesNotMatch(JSON.stringify(read),/不要分享/);
+  assert.deepEqual(read.sync.linked,['mfirst01']);
+  assert.deepEqual((await second.familyGet()).sync.linked,['msecond2']);
+  assert.deepEqual(family.report(read,month).paidBy,{a:1800,b:3200});
+  await assert.rejects(first.familyChange({...ref(read),change:{type:'remove',id:'auto_msecond2',month}}));
+  assert.equal((await second.familyGet()).items.length,2);
 });

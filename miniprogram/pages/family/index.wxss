@@ -25,3 +25,7 @@
 .sharing .primary.wide { margin-top: 16rpx; }
 .pass { font-size: 34rpx; font-weight: 660; letter-spacing: 1.5rpx; color: var(--berry); margin-top: 16rpx; }
 .entry { width: 100%; background: var(--paper); height: 96rpx; margin: 24rpx 0 14rpx; padding: 12rpx 22rpx; border-radius: 20rpx; font-size: 31rpx; }
+
+.sharing .menu-row {margin-top:18rpx}
+.sharing .sync-state {padding:8rpx 20rpx;border-radius:40rpx;background:#efe9e3;color:var(--muted);flex:none;font-size:25rpx}
+.sharing .sync-state.enabled {background:#e2f1e9;color:#25624b}

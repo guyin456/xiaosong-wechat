@@ -1,6 +1,8 @@
 .page.ledger {padding-top:8rpx}
 .heading {margin:0 4rpx 14rpx}
-.heading .section-title {font-size:38rpx}
+.heading .month-button {font-size:36rpx;min-height:82rpx;font-weight:650}
+.page .period .today {background:#f3e5db;border-radius:24rpx;min-height:50rpx;padding:0 16rpx;font-size:24rpx}
+.caption .chevron {margin:0 0 3rpx 6rpx;color:#783e2e}
 .page .heading .settings {color:var(--muted)}
 .landscape {position:relative;background:#ffe4bf;min-height:282rpx;display:flex;align-items:center}
 .mural {position:absolute;top:0;left:0;width:100%;height:100%}

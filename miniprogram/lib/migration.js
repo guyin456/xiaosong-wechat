@@ -18,8 +18,8 @@ function createMigration({ owner, load, save, remove, send, append, keys }) {
     const eta = state === 'running' && running.rate ?
       Math.ceil((task.total-task.done) * running.rate / 1000) : 0;
     return { ...task, state, eta:eta > 60 ? '约 ' + Math.ceil(eta/60) + ' 分钟' : eta ? '约 ' + eta + ' 秒' : '', settling:!!(active && task.paused), percent:Math.floor(task.done * 100 / task.total),
-      title:state === 'done' ? '迁移完成' : state === 'paused' ? '迁移已暂停' :
-        state === 'waiting' ? '等待继续' : '正在迁移小青账' };
+      title:state === 'done' ? '导入完成' : state === 'paused' ? '导入已暂停' :
+        state === 'waiting' ? '等待继续' : '正在导入账单' };
   }
   function notify() {
     for (const listener of listeners) {
@@ -124,7 +124,7 @@ function createMigration({ owner, load, save, remove, send, append, keys }) {
   function begin(entries, info) {
     if (!owner() || !entries.length) throw new Error('请先连接微信私有账本。');
     const old = current();
-    if (old && old.done < old.total) throw new Error('请先处理上一次迁移。');
+    if (old && old.done < old.total) throw new Error('请先处理上一次导入。');
     if (old) discard();
     const task = {id:Date.now().toString(36) + Math.random().toString(36).slice(2,9),
       total:entries.length, done:0, added:0, skipped:info.skipped, month:info.month, range:info.range };
@@ -133,7 +133,7 @@ function createMigration({ owner, load, save, remove, send, append, keys }) {
       save(name,task);
     } catch {
       forget(task);
-      throw new Error('本机空间不足，未开始上传。请清理空间或分月迁移。');
+      throw new Error('本机空间不足，未开始上传。请清理空间或分月导入。');
     }
     return start();
   }

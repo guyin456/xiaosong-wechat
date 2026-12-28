@@ -5,7 +5,7 @@ const history = require('./history');
 const day = (date) => Date.parse(date + 'T00:00:00Z') / 86400000;
 const channelOf = history.channel;
 const sourceName = (entry) => entry.source === 'manual' ? '手记 · ' + channels[entry.channel] :
-  history.isQing(entry) ? '小青账' : bills.sources[entry.source];
+  history.isQing(entry) ? '导入明细' : bills.sources[entry.source];
 const familyKey = (key) => String(key).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
 const simple = (text) => String(text || '').toLowerCase().replace(/[\s，。、.,()（）\-*]/g, '');
 const noCategory = (name) => !name || ['待分类', '其他'].includes(name);

@@ -10,30 +10,36 @@
 </view>
 <view wx:else class="page ledger">
   <view class="row heading">
-    <view class="row"><text class="section-title">{{monthName}}账本</text><text class="hint" wx:if="{{syncing}}">同步中…</text></view>
+    <view class="row period">
+      <picker mode="date" fields="month" value="{{month + '-01'}}" end="{{today}}" bindchange="pickMonth">
+        <view class="month-button">{{monthName}}<view class="chevron"></view></view>
+      </picker>
+      <button wx:if="{{!isCurrent}}" class="link today" bindtap="thisMonth">本月</button>
+    </view>
     <button class="link settings" data-to="account" bindtap="navigate">账本设置 <view class="chevron"></view></button>
   </view>
+  <view class="hint" wx:if="{{syncing}}">正在更新流水…</view>
   <view class="warn" wx:if="{{syncMessage}}">{{syncMessage}}</view>
   <view class="row migration-tip" wx:if="{{job}}">
     <button class="link" data-to="migrate" bindtap="navigate">{{job.title}} · {{job.done}} / {{job.total}} 笔 <view class="chevron"></view></button>
     <button wx:if="{{job.state === 'done'}}" class="link" bindtap="dismiss">收起</button>
   </view>
   <view class="cover">
-    <view class="landscape">
+    <view class="landscape" bindtap="navigate" data-to="summary" role="button" aria-label="查看月度和年度汇总">
       <image class="mural" src="/assets/autumn.jpg" mode="aspectFill" aria-hidden="true"/>
       <view class="balance">
-        <view class="caption">本月净支出</view>
+        <view class="caption">{{isCurrent ? '本月' : ''}}净支出 <view class="chevron"></view></view>
         <view class="net {{net.length > 9 ? 'compact' : ''}}">{{net}}</view>
         <view class="income">收入 {{income}}</view>
       </view>
     </view>
     <view class="actions">
       <button class="primary" data-to="entry" bindtap="navigate"><text class="plus" aria-hidden="true">＋</text>记一笔</button>
-      <button class="secondary" bindtap="importBills" disabled="{{busy}}" loading="{{busy}}">导入对账</button>
+      <button class="secondary" bindtap="navigate" data-to="migrate">账单导入</button>
     </view>
   </view>
   <button wx:if="{{pending}}" class="row review-row" bindtap="navigate" data-to="check">
-    <text>{{pendingMonth === month ? '本月' : pendingMonth}}有 {{pending}} 笔待核对</text><view class="chevron"></view>
+    <text>{{isCurrent ? '本月' : month}}有 {{pending}} 笔待核对</text><view class="chevron"></view>
   </button>
   <view class="row destinations">
     <button class="destination" data-to="family" bindtap="navigate">
@@ -55,7 +61,6 @@
   </view>
   <view wx:else class="sheet start">
     <view class="object book"><image src="/assets/objects.jpg" aria-hidden="true"/></view>
-    <view>{{hasBills ? '还没有已确认的收支' : '还没有记录'}}</view>
-    <button wx:if="{{!hasBills}}" class="link" bindtap="navigate" data-to="migrate">从小青账迁移 <view class="chevron"></view></button>
+    <view>{{hasMonth ? '还没有已确认的收支' : '这个月还没有记录'}}</view>
   </view>
 </view>
