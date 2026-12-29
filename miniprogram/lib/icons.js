@@ -20,15 +20,16 @@ const groups = [
   ['hat',/考试|培训|学费|托育/],
   ['bed',/住宿|家纺|酒店/],
   ['shoe',/鞋靴|运动鞋/],
-  ['pot',/厨具|烘焙|聚餐/],
+  ['pot',/厨具|聚餐/],
+  ['oven',/烘焙|烤箱/],['skewer',/夜宵|烧烤/],['juice',/饮品|饮料|果汁/],
   ['repair',/维修|装修|家政|养车/],
   ['tea',/奶茶|果茶/],
   ['pie',/统计|报表/],
   ['jar',/钱罐|储蓄/],
   ['duo',/双人|家庭账本|亲子/],
-  ['toast',/早饭|早餐|面包/],['rice',/午餐|午饭|便当/],['moon',/晚餐|晚饭|夜宵/],
+  ['toast',/早饭|早餐|面包/],['rice',/午餐|午饭|便当/],['moon',/晚餐|晚饭/],
   ['takeout',/外卖|美团|饿了么/],['basket',/买菜|蔬菜|超市|菜场/],['apple',/水果|果蔬/],
-  ['cake',/甜|零食|蛋糕/],['cup',/咖啡|茶|饮品|饮料|酒吧/],['bowl',/餐|吃|饭|饮食|美食|食品/],
+  ['cake',/甜|零食|蛋糕/],['cup',/咖啡|茶|酒吧/],['bowl',/餐|吃|饭|饮食|美食|食品/],
   ['fuel',/加油|油费/],['train',/公交|地铁|高铁|火车/],['plane',/机票|旅游|旅行|飞机/],
   ['car',/交通|出行|车|停车/],['shirt',/衣|服饰|穿搭/],['bag',/购物|日用|买|包包|美妆/],
   ['phone',/手机|话费|通讯|会员|数码|宽带|通信|订阅/],['key',/租|物业/],['drop',/水电燃气|电费|水费/],
@@ -40,6 +41,8 @@ const groups = [
   ['leaf',/花园|花草|绿植/],['heart',/爱|父母|孝敬|家庭|恋爱|聚餐|聚会/],['star',/爱好|收藏/],
   ['tag',/待分类/],['more',/其他/]
 ];
+const { forIcon } = require('./accents');
+const { canonical, expenses, incomes } = require('./catalog');
 const ids = groups.map(([id]) => id);
 const url = id => '/assets/categories/' + (ids.includes(id) ? id : 'tag') + '.svg';
 const palette = ids.map(id => ({id,src:url(id)}));
@@ -53,7 +56,30 @@ function icon(path = '', kind, catalog) {
     const matched = groups.find(([,pattern]) => pattern.test(name));
     if (matched) return matched[0];
   }
+  if (kind !== 'income' && group && canonical(group) !== group) return icon(canonical(group),kind);
   return kind === 'income' ? 'wallet' : 'tag';
 }
-const picture = (path,kind,catalog) => url(icon(path,kind,catalog));
-module.exports = {icon,url,picture,palette};
+// The same symbol (e.g. a charging plug) can belong to two default groups.
+// Only those combinations need another local asset. An explicit icon always
+// keeps the appearance the user saw in the picker.
+function picture(path = '',kind,catalog) {
+  const id = icon(path,kind,catalog);
+  const [group,sub] = path.split(' / ');
+  if (!sub) return url(id);
+  const parent = canonical(group);
+  const tree = kind === 'income' ? incomes : expenses;
+  const code = kind === 'income' ? 'i:' : 'e:';
+  if (!Array.isArray(tree[parent]) || !tree[parent].includes(sub) ||
+      catalog?.icons?.[code + path] || catalog?.icons?.[code + group]) return url(id);
+  const family = tone(parent,kind);
+  return family === forIcon(id) ? url(id) : '/assets/categories/' + family + '/' + id + '.svg';
+}
+function tone(path = '',kind = 'expense',catalog) {
+  return forIcon(icon(path.split(' / ')[0],kind,catalog));
+}
+function jarTone(paths, name, catalog) {
+  if (!paths?.length) return tone(name,'expense',catalog);
+  const groups = new Set(paths.map(path => canonical(path.split(' / ')[0])));
+  return groups.size === 1 ? tone(paths[0],'expense',catalog) : 'slate';
+}
+module.exports = {icon,url,picture,palette,tone,jarTone};

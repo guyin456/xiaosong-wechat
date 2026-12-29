@@ -7,7 +7,7 @@
         <text>{{item.name}}</text><view wx:if="{{item.count}}" class="chevron"></view><text wx:elif="{{!future && !shared}}" class="add-jar">＋ 记账</text>
       </view>
       <view class="jar-mid">
-        <view class="bottle" aria-hidden="true">
+        <view class="bottle {{item.tone}}" aria-hidden="true">
           <view class="stopper"><view/></view>
           <view class="glass">
             <view class="liquid" style="height:{{item.fill}}%"></view>

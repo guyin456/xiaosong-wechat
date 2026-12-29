@@ -1,5 +1,6 @@
 const { CashPlan: plan, CashSchedule: schedule } = require('./engine');
 const { money } = require('./plan');
+const { jarTone } = require('./icons');
 
 const cents = (value) => Math.round(value * 100);
 const asMoney = (value) => money(value / 100);
@@ -209,7 +210,7 @@ function snapshot(settings, month, rows, overrides) {
   }));
 }
 
-function display(settings, month, rows, overrides) {
+function display(settings, month, rows, overrides, catalog) {
   const result = { monthly: [], cycles: [], allocation: 0 };
   for (const item of snapshot(settings, month, rows, overrides)) {
     const cycle = !!(item.rule || item.annual);
@@ -220,6 +221,7 @@ function display(settings, month, rows, overrides) {
       key: item.key,
       name: item.name,
       paths:item.paths,
+      tone:jarTone(item.paths, item.name, catalog),
       linkText:item.paths.length ? item.paths.join('、') : '关联分类',
       allocation: asMoney(item.allocation),
       spent: asMoney(item.spent),
@@ -282,6 +284,7 @@ function household(book,month,stats) {
   const details=new Map([...buckets,...members,rest,fixed].map(b=>[b.key,b.entries.reverse()]));
   const card=b=>({
     key:b.key,name:b.name,linkText:b.paths?.join('、') || '',owner:b.owner || '',count:b.entries.length,
+    tone:jarTone(b.paths, b.name),
     allocation:asMoney(b.cents),spent:asMoney(b.spent),over:b.spent>b.cents,
     balance:asMoney(Math.abs(b.cents-b.spent)),fill:Math.round(100*Math.min(1,Math.max(0,1-b.spent/b.cents))),
   });

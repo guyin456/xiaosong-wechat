@@ -112,7 +112,7 @@ Page({
       this.monthRows = rows.filter((row) => assigned.get(row.key) === scope.key);
       this.setData({ scopeTitle: defs.find((item) => item.key === scope.key)?.name || '钱罐流水' });
     }
-    const chart = stats ? pie.distribution(rows,this.data.incomeStats) : null;
+    const chart = stats ? pie.distribution(rows,this.data.incomeStats,book.catalog) : null;
     const slices = chart?.slices || [];
     const byCategory = new Map(slices.map(s=>[s.key,s]));
     const categories = stats ? breakdown(rows,null,this.data.incomeStats).map(item=>({...item,
@@ -135,7 +135,7 @@ Page({
       duplicates: report.duplicates,
       calendar:stats && !annual ? calendar(month, report.days, rows) : [],
       categories, chartTotal:chart ? asMoney(chart.total) : '',
-      legend:slices.slice(0,4).map(({key,color,share})=>({key,color,share})),
+      legend:slices.slice(0,5).map(({key,color,share})=>({key,color,share})),
       subgroups:['category','income'].includes(scope?.kind) ? breakdown(rows,scope,scope.kind === 'income') : [],
     },()=>{ if (slices.length) this.paintPie(chartVersion); });
     if (!stats) this.refreshDetails();

@@ -2,6 +2,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import theme from '../miniprogram/lib/theme.js';
+import accents from '../miniprogram/lib/accents.js';
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const wxRoot = fileURLToPath(new URL('../', import.meta.url));
 const load = (path) => readFile(resolve(root, path), 'utf8');
@@ -19,6 +20,9 @@ for (const name of ['plan', 'basic-plan', 'family', 'journal', 'personal', 'jar-
   await output('cloudfunctions/wealth/' + name + '.js', await readFile(resolve(wxRoot, 'miniprogram/lib/' + name + '.js')));
 }
 const variables = Object.entries(theme).map(([name, color]) => '  --' + name + ': ' + color + ';');
+for (const [tone, paints] of Object.entries(accents.tones)) {
+  for (const [role, paint] of Object.entries(paints)) variables.push('  --' + tone + '-' + role + ': ' + paint + ';');
+}
 await output('miniprogram/theme.wxss',
   '/* Generated from lib/theme.js by scripts/prepare.mjs --mini-only */\npage {\n' + variables.join('\n') + '\n}\n');
 if (process.argv.includes('--mini-only')) process.exit(0);

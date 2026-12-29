@@ -1,13 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="680" height="300" viewBox="0 0 680 300" preserveAspectRatio="none">
   <defs>
-    <radialGradient id="sky" cx="81%" cy="42%" r="56%">
-      <stop stop-color="#a4bff4"/><stop offset=".64" stop-color="#c5d9fd"/><stop offset="1" stop-color="#d8e6ff"/>
+    <radialGradient id="sky" cx="74%" cy="42%" r="62%">
+      <stop stop-color="#ffddac"/><stop offset=".28" stop-color="#f8c7b8"/>
+      <stop offset=".61" stop-color="#cdc5ef"/><stop offset="1" stop-color="#bfcefa"/>
     </radialGradient>
     <linearGradient id="veil" x2="1" y2=".06">
-      <stop stop-color="#e4edff"/><stop offset=".44" stop-color="#e4edff"/>
-      <stop offset=".57" stop-color="#e4edff" stop-opacity=".91"/>
-      <stop offset=".66" stop-color="#e4edff" stop-opacity=".55"/>
-      <stop offset=".78" stop-color="#e4edff" stop-opacity="0"/>
+      <stop stop-color="#e9efff"/><stop offset=".44" stop-color="#e9efff"/>
+      <stop offset=".57" stop-color="#e9efff" stop-opacity=".91"/>
+      <stop offset=".66" stop-color="#e9efff" stop-opacity=".55"/>
+      <stop offset=".78" stop-color="#e9efff" stop-opacity="0"/>
     </linearGradient>
     <linearGradient id="light" x2="0" y2="1">
       <stop stop-color="#fffdf4"/><stop offset="1" stop-color="#ffedc2"/>
@@ -27,24 +28,24 @@
   <g xmlns:xlink="http://www.w3.org/1999/xlink">
     <use xlink:href="#spark" transform="translate(406 53)"/><use xlink:href="#spark" transform="translate(589 26) scale(.7)"/>
     <use xlink:href="#spark" transform="translate(351 128) scale(.65)"/>
-    <path fill="#bbcef2" d="M195 225c126-14 164-111 250-110 31 0 44 14 61 25 57 45 136-9 174-47v207H195Z"/>
-    <path fill="#97b4ee" d="M281 144c62-30 125-43 190 18s124 2 209-27v165H281Z"/>
-    <path fill="#849fdd" d="M256 220q163-3 228-46c83-55 135-8 196-74v200H256Z"/>
-    <g fill="#829cd6">
+    <path fill="#d8bfd9" d="M195 225c126-14 164-111 250-110 31 0 44 14 61 25 57 45 136-9 174-47v207H195Z"/>
+    <path fill="#beb4df" d="M281 144c62-30 125-43 190 18s124 2 209-27v165H281Z"/>
+    <path fill="#a1a1d5" d="M256 220q163-3 228-46c83-55 135-8 196-74v200H256Z"/>
+    <g fill="#9a99cd">
       <use xlink:href="#fir" transform="translate(402 108) scale(.38 .6)"/>
       <use xlink:href="#fir" transform="translate(425 127) scale(.24 .45)"/>
       <use xlink:href="#fir" transform="translate(630 75) scale(.45 .7)"/>
       <use xlink:href="#fir" transform="translate(649 53) scale(.46 .85)"/>
     </g>
-    <path fill="#7996d7" d="M236 160q94-28 192 31t252-25v134H236Z"/>
-    <path fill="#5979b8" d="M281 268q100-53 192-56t207-48v136H281Z"/>
-    <g fill="#4c6aa7">
+    <path fill="#808bc8" d="M236 160q94-28 192 31t252-25v134H236Z"/>
+    <path fill="#6275ae" d="M281 268q100-53 192-56t207-48v136H281Z"/>
+    <g fill="#506399">
       <use xlink:href="#fir" transform="translate(668 12) scale(.81 1.36)"/>
       <use xlink:href="#fir" transform="translate(633 110) scale(.56 .82)"/>
       <use xlink:href="#fir" transform="translate(435 155) scale(.48 .76)"/>
       <use xlink:href="#fir" transform="translate(405 177) scale(.34 .61)"/>
     </g>
-    <path fill="#2e4984" d="M269 287c55-14 96-13 158-34 100-35 175 1 253-61v108H269Z"/>
+    <path fill="#2c3e70" d="M269 287c55-14 96-13 158-34 100-35 175 1 253-61v108H269Z"/>
     <g fill="#2e4984">
       <use xlink:href="#fir" transform="translate(659 123) scale(.65 .94)"/>
       <use xlink:href="#fir" transform="translate(465 175) scale(.4 .6)"/>

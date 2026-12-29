@@ -23,9 +23,9 @@
   ],
   "window": {
     "navigationBarTitleText": "小松账本",
-    "navigationBarBackgroundColor": "#f4f6fb",
+    "navigationBarBackgroundColor": "#f7f7f9",
     "navigationBarTextStyle": "black",
-    "backgroundColor": "#f4f6fb"
+    "backgroundColor": "#f7f7f9"
   },
   "lazyCodeLoading": "requiredComponents",
   "sitemapLocation": "sitemap.json",

@@ -1,9 +1,10 @@
 // Original 32-unit, two-ink pictograms for the ledger. All geometry is local.
 import {mkdirSync,writeFileSync} from 'node:fs';
-import theme from '../miniprogram/lib/theme.js';
+import accents from '../miniprogram/lib/accents.js';
+import icons from '../miniprogram/lib/icons.js';
+import catalog from '../miniprogram/lib/catalog.js';
 const output = new URL('../miniprogram/assets/categories/', import.meta.url);
 mkdirSync(output,{recursive:true});
-const {mist:bg, primary:line, glass:fill} = theme;
 // The first path is the fill silhouette, the second contains small details.
 const drawings = {
  taxi:['M5 14L8 8H24L27 14V24H5ZM12 8V5H20V8Z','M5 15H27M9 19H11M21 19H23M8 24V27M24 24V27'],
@@ -26,6 +27,9 @@ const drawings = {
  hat:['M3 12L16 5L29 12L16 19ZM8 15V22Q16 28 24 22V15','M28 13V22M27 22H29'],
  bed:['M4 15H25Q28 15 28 19V23H4ZM6 10H13Q15 10 15 15H6Z','M4 7V27M28 21V27M4 19H28'],
  shoe:['M5 10L11 8Q12 17 18 10L27 18Q29 20 28 25H4Z','M5 21H28M20 13L17 16M23 15L20 18'],
+ oven:['M4 7Q4 5 6 5H26Q28 5 28 7V25Q28 27 26 27H6Q4 27 4 25Z','M4 12H28M9 9H12M19 9H20M23 9H24M8 16H24V23H8ZM12 23Q11 18 16 18Q21 18 20 23'],
+ skewer:['M4 21L9 16L16 23L11 28ZM12 13L17 8L24 15L19 20ZM20 5Q24 1 28 5Q31 9 27 12Z','M3 29L7 25M12 19L15 16M20 11L23 8M10 20L12 22M18 12L20 14'],
+ juice:['M7 11H25L22 28H10ZM18 11A6 6 0 1 1 25 11Z','M10 16Q13 14 16 16T23 16M15 19L12 5H6M20 6L23 9L26 6'],
  pot:['M6 13H26V21Q26 26 21 26H11Q6 26 6 21ZM5 13Q16 2 27 13Z','M13 7V5H19V7M3 17H6M26 17H29M10 17V20'],
  repair:['M19 5Q28 3 28 12L23 9L19 13L23 18Q20 20 17 18L9 27Q4 30 4 24L13 14Q10 7 15 5L16 10L20 9Z','M8 24L9 23'],
  tea:['M7 11H25L22 27H10ZM5 8H27V11H5Z','M18 8L21 3H25M9 16H23M13 21H14M18 23H19'],
@@ -72,7 +76,23 @@ const drawings = {
  tag:['M5 6H17L28 17L17 28L5 16Z','M10 12A2 2 0 1 0 14 12A2 2 0 1 0 10 12'],
  more:['M7 5H15V14H6V6ZM19 5H26V14H19ZM6 18H14V26H6ZM19 18H26V26H19Z','']
 };
-for (const [name,[body,detail]] of Object.entries(drawings)) {
+function paint(name, tone, file) {
+  const [body,detail] = drawings[name];
+  const {base:bg, ink:line, fill} = accents.tones[tone];
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44" width="88" height="88"><rect width="44" height="44" rx="22" fill="'+bg+'"/><g transform="translate(6 6)" stroke="'+line+'" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path fill="'+fill+'" d="'+body+'"/>'+(detail?'<path fill="none" d="'+detail+'"/>':'')+'</g></svg>';
-  writeFileSync(new URL(name+'.svg',output),svg);
+  writeFileSync(new URL(file,output),svg);
+}
+for (const name of Object.keys(drawings)) paint(name,accents.forIcon(name),name+'.svg');
+for (const [kind,tree] of [['expense',catalog.expenses],['income',catalog.incomes]]) {
+  for (const [parent,children] of Object.entries(tree)) {
+    for (const child of children) {
+      const path = parent+' / '+child;
+      const name = icons.icon(path,kind);
+      const src = icons.picture(path,kind);
+      if (src === icons.url(name)) continue;
+      const tone = icons.tone(parent,kind);
+      mkdirSync(new URL(tone+'/',output),{recursive:true});
+      paint(name,tone,tone+'/'+name+'.svg');
+    }
+  }
 }

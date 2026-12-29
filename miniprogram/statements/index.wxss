@@ -194,6 +194,7 @@
 
 .title-row .cadence {width:230rpx;margin:0;border-radius:21rpx}
 .page .cadence button {padding:10rpx 0;font-size:25rpx}
+.report-card { background:linear-gradient(116deg,var(--surface) 15%,var(--sky)); box-shadow:var(--shadow); }
 .report-card>view { position:relative; }
 .report-card .hero-amount {margin:10rpx 0;font-size:60rpx}
 .report-card .hero-amount.compact {font-size:46rpx}

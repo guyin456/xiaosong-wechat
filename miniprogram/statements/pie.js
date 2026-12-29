@@ -1,20 +1,39 @@
 const theme = require('../lib/theme');
-// Alternate light and dark slices. Tint additional categories instead of
-// starting again with the first category's color at the top of the ring.
-const palette = [theme.primary, theme.fill, theme.sand, theme.deep, theme.glass, theme.progress, theme.faint, theme.target];
-function sliceColor(index) {
-  const base = palette[index % palette.length];
-  const band = Math.floor(index / palette.length);
-  if (!band) return base;
-  const tint = band % 2 ? 255 : 0;
-  const ratio = Math.ceil(band / 2) / (Math.ceil(band / 2) + 3);
-  return base.replace(/[\da-f]{2}/g, hex => {
-    const value = parseInt(hex, 16);
-    return Math.round(value + (tint - value) * ratio).toString(16).padStart(2,'0');
-  });
-}
+const { tones } = require('../lib/accents');
+const { tone } = require('../lib/icons');
+const { canonical } = require('../lib/catalog');
 const full = Math.PI * 2;
-function distribution(rows,income) {
+
+// Prefer the core groups when two categories share a hue. Rank is used
+// only for angular position, so switching the spend order preserves color.
+const anchors = new Set(['餐饮','交通出行','日用购物','住房水电','休闲娱乐','其他','工资']);
+function sliceColors(keys,income,catalog) {
+  const kind = income ? 'income' : 'expense';
+  const byName = [...keys].sort().map(key => ({
+    key, hue:tone(key,kind,catalog), anchor:anchors.has(canonical(key)),
+  }));
+  byName.sort((a,b)=>Number(b.anchor)-Number(a.anchor));
+  const result = new Map(), counts = new Map();
+  const palette = Object.keys(tones);
+  for (const {key,hue} of byName) {
+    // If many imported categories have no icon, distribute their swatches
+    // across the least-used hues rather than drawing a solid grey ring.
+    const family = hue === 'slate' && counts.has(hue)
+      ? palette.reduce((a,b) => (counts.get(b)||0) < (counts.get(a)||0) ? b : a)
+      : hue;
+    const index = counts.get(family) || 0;
+    counts.set(family,index+1);
+    const paints = tones[family];
+    const paint = [paints.mark, paints.ink, paints.fill][index % 3];
+    const band = Math.floor(index / 3);
+    result.set(key,band ? paint.replace(/[\da-f]{2}/g, pair => {
+      const n = parseInt(pair,16);
+      return Math.round(n+(255-n)*band/(band+4)).toString(16).padStart(2,'0');
+    }) : paint);
+  }
+  return result;
+}
+function distribution(rows,income,catalog) {
   const values = new Map();
   let total = 0;
   for (const row of rows) {
@@ -23,12 +42,13 @@ function distribution(rows,income) {
     values.set(key,(values.get(key) || 0)+row.cents);
     total += row.cents;
   }
+  const colors = sliceColors(values.keys(),income,catalog);
   let offset = 0;
-  const slices = [...values].sort((a,b)=>b[1]-a[1]).map(([key,cents],index)=>{
+  const slices = [...values].sort((a,b)=>b[1]-a[1]).map(([key,cents])=>{
     const start = offset / total;
     offset += cents;
     const percent = cents * 100 / total;
-    const color = sliceColor(index);
+    const color = colors.get(key);
     return {key,cents,color,start,end:offset/total,
       share:percent < 0.1 ? '<0.1%' : Number(percent.toFixed(1))+'%'};
   });

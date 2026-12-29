@@ -25,20 +25,20 @@
 .shortcuts { margin:20rpx 0; gap:18rpx; }
 .page .shortcuts button { font-size:31rpx; min-height:98rpx; border-radius:24rpx; }
 .page .shortcuts .primary { flex:1.3; }
-.page .shortcuts .secondary { font-weight:560; }
+.page .shortcuts .secondary { font-weight:560; background:var(--surface); box-shadow:inset 0 0 0 2rpx var(--edge); }
 .plus { font-size:42rpx; line-height:1; font-weight:400; margin-right:10rpx; }
 .hub { padding:0 24rpx; }
 .destinations { gap:0; margin:0 -14rpx; }
 .page button.destination { display:flex; justify-content:center; flex-direction:column; align-items:center; gap:11rpx; font-weight:510; font-size:25rpx; flex:1; min-height:151rpx; }
-.destination image { width:57rpx; height:57rpx; }
+.destination image { width:61rpx; height:61rpx; }
 .page button.saving { width:100%; padding:22rpx 4rpx; min-height:102rpx; gap:14rpx; border-top:1rpx solid var(--line); font-size:27rpx; text-align:left; }
 .saving image { height:46rpx; width:46rpx; flex:none; }
 .plan-label { flex:1; min-width:0; }
 .goal-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:570; }
 .goal-gap { font-size:24rpx; color:var(--primary); max-width:56%; text-align:right; overflow-wrap:anywhere; }
 .saving .chevron { color:var(--faint); }
-.meter { max-width:244rpx; height:8rpx; border-radius:8rpx; background:var(--track); margin-top:9rpx; overflow:hidden; }
-.meter view { height:100%; border-radius:8rpx; background:var(--progress); }
+.meter { max-width:244rpx; height:8rpx; border-radius:8rpx; background:var(--honey-base); margin-top:9rpx; overflow:hidden; }
+.meter view { height:100%; border-radius:8rpx; background:var(--honey-mark); }
 .info { min-width:0; flex:1; }
 .label,.info .row-note { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
 .label { font-size:29rpx; font-weight:540; }

@@ -15,7 +15,7 @@
 .breakdown .actions { margin-top:25rpx; }
 .breakdown .primary { flex:1.4; }
 .center { text-align:center; margin-top:16rpx; font-size:23rpx; }
-.insight { display:flex; gap:16rpx; align-items:center; background:var(--soft); padding:24rpx; border-radius:26rpx; font-size:26rpx; color:var(--deep); line-height:1.65; margin-bottom:16rpx; }
+.insight { display:flex; gap:16rpx; align-items:center; background:var(--honey-base); padding:24rpx; border-radius:26rpx; font-size:26rpx; color:var(--deep); line-height:1.65; margin-bottom:16rpx; }
 .insight image { width:68rpx; height:64rpx; flex:none; }
 .copy { font-size:26rpx; line-height:1.7; margin:12rpx 6rpx; }
 .trial { padding:22rpx; margin:14rpx 0; border-radius:20rpx; background:var(--mist); color:var(--deep); }

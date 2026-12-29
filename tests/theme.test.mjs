@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import theme from '../miniprogram/lib/theme.js';
+import accents from '../miniprogram/lib/accents.js';
+import catalog from '../miniprogram/lib/catalog.js';
+import icons from '../miniprogram/lib/icons.js';
 import pie from '../miniprogram/statements/pie.js';
 
 const root = new URL('../miniprogram/', import.meta.url);
@@ -16,10 +19,46 @@ test('navigation, category art and controls follow the global palette', () => {
   for (const file of paths.filter(path => /\.(?:wxss|wxml)$/.test(path) && path !== 'theme.wxss')) {
     assert.doesNotMatch(read(file), /#[\da-f]{6,8}\b/i, file);
   }
-  const paints = new Set([theme.primary, theme.mist, theme.glass]);
   for (const file of paths.filter(path => path.startsWith('assets/categories/') && path.endsWith('.svg'))) {
-    assert.deepEqual(new Set(read(file).match(/#[\da-f]{6}/gi)), paints, file);
+    const [part,variant] = file.slice('assets/categories/'.length).split('/');
+    const color = variant ? part : accents.forIcon(part.slice(0,-4));
+    const { base, ink, fill } = accents.tones[color];
+    assert.deepEqual(new Set(read(file).match(/#[\da-f]{6}/gi)), new Set([base,ink,fill]), file);
   }
+});
+
+test('default subcategories and migrated aliases share the parent color, custom icons take precedence', () => {
+  for (const [kind, tree] of [['expense',catalog.expenses],['income',catalog.incomes]]) {
+    for (const [parent, children] of Object.entries(tree)) {
+      const {base} = accents.tones[icons.tone(parent,kind)];
+      const aliases = kind === 'expense' ? catalog.aliases[parent] || [parent] : [parent];
+      for (const group of aliases) for (const sub of ['',...children]) {
+        const path = sub ? group+' / '+sub : group;
+        const src = icons.picture(path,kind);
+        assert.ok(read(src.slice(1)).includes(base), path+' / '+src);
+      }
+    }
+  }
+  const food = catalog.expenses['餐饮'].map(name => icons.picture('餐饮 / '+name, 'expense'));
+  assert.equal(new Set(food).size, food.length);
+  const custom = {icons:{'e:爱好':'book','e:餐饮 / 午餐':'heart'}};
+  assert.equal(icons.picture('餐饮 / 午餐','expense',custom),icons.url('heart'));
+  assert.equal(icons.jarTone(['爱好'],'兴趣',custom),'violet');
+  assert.equal(icons.jarTone(['餐饮 / 晚餐','饮食 / 早餐'],'餐费'),'apricot');
+  assert.equal(icons.jarTone(['餐饮','交通'],'日常'),'slate');
+});
+
+test('spending rank changes do not recolor labels, including categories sharing a hue',()=>{
+  const names = ['日用购物','餐饮','医疗健康','交通出行','休闲娱乐','其他','住房水电','学习','宠物','无图标甲','无图标乙'];
+  const byName = reverse => Object.fromEntries(pie.distribution(names.map((reportCategory,i)=>({
+    reportCategory,cents:reverse ? names.length-i : i+1,reportKind:'expense',
+  })),false).slices.map(s=>[s.key,s.color]));
+  const normal=byName(false);
+  assert.deepEqual(normal,byName(true));
+  assert.equal(normal['餐饮'],accents.tones.apricot.mark);
+  assert.equal(normal['日用购物'],accents.tones.rose.mark);
+  assert.equal(normal['交通出行'],accents.tones.blue.mark);
+  assert.equal(new Set(Object.values(normal)).size,names.length);
 });
 
 function luminance(hex) {

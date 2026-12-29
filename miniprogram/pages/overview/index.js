@@ -64,7 +64,7 @@ Page({
       const months = [...new Set([...all.map(r=>finance.asMonth(r.date)), ...(plan?.months || []), today, month])].sort();
       const rows = all.filter(r=>r.date.startsWith(month));
       const {report,income,net} = totals(rows);
-      const amounts = jars.display(settings, month, all, store.jarChoices());
+      const amounts = jars.display(settings, month, all, store.jarChoices(), catalog);
       const groups = new Map();
       if (!settings) for (const row of rows) {
         if (!['expense','refund'].includes(row.reportKind)) continue;

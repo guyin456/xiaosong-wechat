@@ -1,4 +1,4 @@
-.goal-board { background:linear-gradient(165deg,var(--sky),var(--surface) 48%); padding:30rpx 32rpx; }
+.goal-board { background:linear-gradient(165deg,var(--violet-base),var(--surface) 51%); padding:30rpx 32rpx; }
 .goal-heading { margin-bottom:22rpx; gap:12rpx; }
 .goal-heading .section-title { min-width:0; overflow-wrap:anywhere; flex:1; }
 .goal-heading image { flex:none; width:48rpx; height:48rpx; }
