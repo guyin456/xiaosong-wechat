@@ -4,7 +4,7 @@
 .catalog button.tile{display:flex;flex-direction:column;align-items:center;gap:9rpx;padding:14rpx 2rpx;border-radius:24rpx;font-size:23rpx;line-height:1.32;overflow-wrap:anywhere;border:2rpx solid transparent}
 .tile image{width:74rpx;height:74rpx}
 .tile view{max-width:100%}
-.catalog button.active{background:#ecf6f0;border-color:#40816a;color:var(--berry);font-weight:650}
+.catalog button.active{background:#e3f3e9;border-color:#69ae93;color:var(--berry);font-weight:650}
 .tile text{font-size:20rpx}
 .catalog button.muted{opacity:.55}
 .child{margin-top:20rpx}
@@ -12,17 +12,17 @@
 .child .grid{padding-top:20rpx;border-top:1rpx solid var(--line)}
 .main-option image{width:54rpx;height:54rpx;flex:none}
 .catalog button.main-option{font-weight:650;overflow-wrap:anywhere}
-.edit-label{font-size:24rpx;color:var(--rust);font-weight:400;flex:none}
+.edit-label{font-size:24rpx;color:var(--berry);font-weight:400;flex:none}
 .catalog button.new{flex:none}
 .catalog .form{padding:28rpx;margin-bottom:22rpx}
 .name-row{margin:24rpx 0;gap:24rpx}
 .entry{background:var(--paper);border-radius:20rpx;padding:0 20rpx;height:96rpx;flex:1;min-width:0}
 .preview{width:100rpx;height:100rpx}
 .palette{grid-template-columns:repeat(6,minmax(0,1fr));gap:12rpx 6rpx;padding:22rpx 0 0;border-top:1rpx solid var(--line)}
-.catalog button.sample{display:flex;align-items:center;justify-content:center;padding:9rpx;border:3rpx solid transparent;border-radius:28rpx}
+.catalog button.sample{display:flex;align-items:center;justify-content:center;padding:9rpx;border:3rpx solid transparent;border-radius:50%}
 .catalog button.chosen{border-color:var(--berry)}
 .sample image{width:72rpx;height:72rpx}
 .search { background:#fff; margin:14rpx 0 6rpx; border-radius:24rpx; padding:0 24rpx; gap:22rpx; }
-.search input { height:88rpx; font-size:28rpx; flex:1; }
+.search input { height:88rpx; font-size:28rpx; flex:1; min-width:0; }
 .lens { width:26rpx; height:26rpx; border-radius:50%; border:3rpx solid var(--muted); position:relative; }
 .lens::after { content:''; position:absolute; width:13rpx; height:3rpx; bottom:-4rpx; right:-9rpx; background:var(--muted); transform:rotate(45deg); }

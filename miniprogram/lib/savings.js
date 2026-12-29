@@ -125,36 +125,36 @@ function draw({node,width,height},ratio,{actual,planned,estimate}) {
     ctx.moveTo(x(0),y(values[0]));
     for(let i=1;i<values.length;i++) ctx.lineTo(x(i),y(values[i]));
   }
-  ctx.strokeStyle='rgba(255,255,255,0.15)';
+  ctx.strokeStyle='#e1ebe6';
   for (const level of [0,max/2,max]) {
     ctx.beginPath(); ctx.moveTo(7,y(level)); ctx.lineTo(width-7,y(level)); ctx.stroke();
   }
   path(planned);
   ctx.setLineDash([4,5]);
   ctx.lineWidth=1.6;
-  ctx.strokeStyle='#ffe0a1';
+  ctx.strokeStyle='#ce8427';
   ctx.stroke();
   ctx.setLineDash([]);
   const end=planned.length-1;
-  ctx.beginPath();ctx.arc(x(end),y(planned[end]),3.4,0,Math.PI*2);ctx.fillStyle='#ffd38a';ctx.fill();
+  ctx.beginPath();ctx.arc(x(end),y(planned[end]),3.4,0,Math.PI*2);ctx.fillStyle='#d78d32';ctx.fill();
   const last=actual.length-1;
   path(actual);
   ctx.lineTo(x(last),bottom); ctx.lineTo(7,bottom); ctx.closePath();
   const fill=ctx.createLinearGradient(0,0,0,height);
-  fill.addColorStop(0,'rgba(157,245,198,0.38)'); fill.addColorStop(1,'rgba(157,245,198,0)');
+  fill.addColorStop(0,'rgba(51,176,132,.32)'); fill.addColorStop(1,'rgba(51,176,132,.015)');
   ctx.fillStyle=fill; ctx.fill();
   path(actual);
-  ctx.strokeStyle='#aef2ce'; ctx.lineWidth=2.8; ctx.stroke();
+  ctx.strokeStyle='#158467'; ctx.lineWidth=2.6; ctx.stroke();
   if (estimate!=null && last<planned.length-1) {
     ctx.beginPath();ctx.moveTo(x(last),y(actual[last]));ctx.lineTo(x(last+1),y(estimate));
     ctx.setLineDash([1,4]);ctx.stroke();ctx.setLineDash([]);
     ctx.beginPath();ctx.arc(x(last+1),y(estimate),4,0,Math.PI*2);
-    ctx.fillStyle='#245944';ctx.fill();ctx.stroke();
+    ctx.fillStyle='#ffffff';ctx.fill();ctx.stroke();
   }
   if (last<=24) for (let i=0;i<last;i++) {
-    ctx.beginPath();ctx.arc(x(i),y(actual[i]),2.5,0,Math.PI*2);ctx.fillStyle='#aef2ce';ctx.fill();
+    ctx.beginPath();ctx.arc(x(i),y(actual[i]),2.5,0,Math.PI*2);ctx.fillStyle='#158467';ctx.fill();
   }
-  ctx.beginPath(); ctx.arc(x(last),y(actual[last]),4.5,0,Math.PI*2);
-  ctx.fillStyle='#154438';ctx.fill();ctx.stroke();
+  ctx.beginPath(); ctx.arc(x(last),y(actual[last]),4,0,Math.PI*2);
+  ctx.fillStyle='#ffffff';ctx.fill();ctx.stroke();
 }
 module.exports={series,offset,draw,progress,view,limit,savedThrough};

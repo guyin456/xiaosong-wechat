@@ -1,5 +1,5 @@
 // Arc geometry uses the same unsmoothed cents as the label and touch target.
-const palette = ['#733753','#E9894C','#287D77','#D2A032','#9573A7','#AD554A','#6C8962','#5580A0'];
+const palette = ['#187563','#F2B452','#689DBC','#DB7E61','#8AC6A7','#9884B6','#A98A62','#B1BB5B'];
 const full = Math.PI * 2;
 function distribution(rows,income) {
   const values = new Map();
@@ -45,11 +45,11 @@ function draw(node,size,ratio,slices,title) {
   }
   ctx.textAlign='center';
   ctx.textBaseline='middle';
-  ctx.fillStyle='#51243d';
+  ctx.fillStyle='#163f39';
   ctx.font='600 '+Math.round(width*.112)+'px sans-serif';
   ctx.fillText(title,r,r*.89);
   ctx.font=Math.round(width*.084)+'px sans-serif';
-  ctx.fillStyle='#816f70';
+  ctx.fillStyle='#657972';
   ctx.fillText(slices.length+' 类',r,r*1.15);
 }
 module.exports = {distribution,hit,draw};

@@ -3,9 +3,9 @@ import {mkdirSync,writeFileSync} from 'node:fs';
 const output = new URL('../miniprogram/assets/categories/', import.meta.url);
 mkdirSync(output,{recursive:true});
 const palette = [
- ['fff0d8','83481c','ffc778'],['e0f2e8','1b5846','8bd6b6'],['fce9e7','913f51','f4afa9'],
- ['e5eff6','325d77','9dcee4'],['efeafa','5c467d','cab4ef'],['f9efdc','754d2c','ebc487'],
- ['ecf1db','4a642d','b9d783'],['ffebdc','974525','ffa779']
+ ['fff2dc','815134','ffce83'],['e1f2ea','216553','91d7b8'],['fbece7','974f46','f7b9a7'],
+ ['e8f1f5','305e72','9fcddd'],['f0eef6','625b83','cac1e8'],['f7f0e4','77563a','eaca9b'],
+ ['eff3df','596831','c2d78c'],['ffede2','8d5034','ffb184']
 ];
 // The first path is the fill silhouette, the second contains small details.
 const drawings = {
@@ -77,6 +77,6 @@ const drawings = {
 };
 for (const [name,[color,body,detail]] of Object.entries(drawings)) {
   const [bg,line,fill] = palette[color];
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44" width="88" height="88"><rect width="44" height="44" rx="16" fill="#'+bg+'"/><g transform="translate(6 6)" stroke="#'+line+'" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path fill="#'+fill+'" d="'+body+'"/>'+(detail?'<path fill="none" d="'+detail+'"/>':'')+'</g></svg>';
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44" width="88" height="88"><rect width="44" height="44" rx="22" fill="#'+bg+'"/><g transform="translate(6 6)" stroke="#'+line+'" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path fill="#'+fill+'" d="'+body+'"/>'+(detail?'<path fill="none" d="'+detail+'"/>':'')+'</g></svg>';
   writeFileSync(new URL(name+'.svg',output),svg);
 }

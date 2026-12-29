@@ -85,7 +85,7 @@ Page({
     const state = store.status();
     if (state.cloud && !state.connected) {
       this.resetRecent();
-      this.setData({period:null,saving:null,recentCount:0,recentNet:'',rangeText:'', locked:true, lockError:state.syncMessage || this.data.lockError, recent:[], net:'', income:'', hasBills:false, pending:0 });
+      this.setData({period:null,saving:null,recentCount:0,recentNet:'',rangeText:'', locked:true, lockError:state.syncMessage || this.data.lockError, recent:[], net:'', netValue:'', balance:'', income:'', hasBills:false, pending:0 });
       return;
     }
     const dashboardData=dashboard(store.checkedLedger(),CashPlan.today(),this.chosen || undefined,this.filter,this.recentIndex);

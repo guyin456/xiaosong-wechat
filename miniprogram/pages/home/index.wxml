@@ -16,7 +16,7 @@
       </picker>
       <button wx:if="{{!isCurrent}}" class="link today" bindtap="thisMonth">本月</button>
     </view>
-    <button class="link settings" data-to="account" bindtap="navigate">账本设置 <view class="chevron"></view></button>
+    <button class="action-icon settings" data-to="account" bindtap="navigate"><image src="/assets/pine/settings.svg" aria-hidden="true"/>账本设置</button>
   </view>
   <view class="hint" wx:if="{{syncing}}">正在更新流水…</view>
   <view class="warn" wx:if="{{syncMessage}}">{{syncMessage}}</view>
@@ -24,39 +24,42 @@
     <button class="link" data-to="{{job.state === 'done' ? 'imported' : 'account'}}" bindtap="navigate">{{job.title}} · {{job.done}} / {{job.total}} 笔 <view class="chevron"></view></button>
     <button wx:if="{{job.state === 'done'}}" class="link" bindtap="dismiss">收起</button>
   </view>
-  <view class="cover">
-    <view class="landscape" bindtap="navigate" data-to="summary" role="button" aria-label="查看月度和年度汇总">
-      <image class="mural" src="/assets/autumn.jpg" mode="aspectFill" aria-hidden="true"/>
-      <view class="balance">
-        <view class="caption">{{isCurrent ? '本月' : ''}}净支出 <view class="chevron"></view></view>
-        <view class="net {{net.length > 9 ? 'compact' : ''}}">{{net}}</view>
-        <view class="income">收入 {{income}}</view>
+  <view class="hero landscape" bindtap="navigate" data-to="summary" role="button" aria-label="净支出 {{net}}，查看月度和年度汇总">
+    <image class="scene" src="/assets/pine/valley.svg" aria-hidden="true"/>
+    <image class="song" src="/assets/pine/song.svg" mode="aspectFit" aria-hidden="true"/>
+    <view class="foreground">
+      <view class="caption">{{isCurrent?'本月':'当月'}}净支出 <view class="chevron"/></view>
+      <view class="net {{netValue.length>12?'tiny':netValue.length>9?'compact':''}}"><text class="currency">¥</text>{{netValue}}</view>
+      <view class="totals {{income.length>11 || balance.length>11?'stack':income.length+balance.length>15?'condensed':''}}">
+        <view><view class="caption">收入</view><view class="figure">{{income}}</view></view>
+        <view><view class="caption">结余</view><view class="figure">{{balance}}</view></view>
       </view>
     </view>
-    <view class="actions">
-      <button class="primary" data-to="entry" bindtap="navigate"><text class="plus" aria-hidden="true">＋</text>记一笔</button>
-      <button class="secondary" bindtap="importBills" loading="{{busy}}" disabled="{{busy}}">导入对账</button>
-    </view>
+  </view>
+  <view class="actions shortcuts">
+    <button class="primary" data-to="entry" bindtap="navigate"><text class="plus" aria-hidden="true">＋</text>记一笔</button>
+    <button class="secondary action-icon" bindtap="importBills" loading="{{busy}}" disabled="{{busy}}"><image wx:if="{{!busy}}" src="/assets/pine/scan.svg" aria-hidden="true"/>导入对账</button>
   </view>
   <button wx:if="{{pending}}" class="row review-row" bindtap="navigate" data-to="check">
     <text>{{isCurrent ? '本月' : month}}有 {{pending}} 笔待核对</text><view class="chevron"></view>
   </button>
-  <view class="row destinations">
-    <button class="destination" data-to="summary" bindtap="navigate"><image class="nav-icon" src="/assets/categories/pie.svg" aria-hidden="true"/>收支统计</button>
-    <button class="destination" data-to="jars" bindtap="navigate"><image class="nav-icon" src="/assets/categories/jar.svg" aria-hidden="true"/>我的钱罐</button>
-    <button class="destination" data-to="family" bindtap="navigate">
-      <image class="nav-icon" src="/assets/categories/duo.svg" aria-hidden="true"/>家庭账本
-    </button>
-    <button class="destination" data-to="assistant" bindtap="navigate">
-      <image class="avatar" src="/assets/squirrel.png" aria-hidden="true"/>问小松
+  <view class="sheet hub">
+    <view class="row destinations">
+      <button class="destination" data-to="summary" bindtap="navigate"><image src="/assets/pine/stats.svg" aria-hidden="true"/>收支统计</button>
+      <button class="destination" data-to="jars" bindtap="navigate"><image src="/assets/pine/jar.svg" aria-hidden="true"/>我的钱罐</button>
+      <button class="destination" data-to="family" bindtap="navigate"><image src="/assets/pine/family.svg" aria-hidden="true"/>家庭账本</button>
+      <button class="destination" data-to="assistant" bindtap="navigate"><image src="/assets/pine/chat.svg" aria-hidden="true"/>问小松</button>
+    </view>
+    <button class="row saving" data-to="savings" bindtap="navigate" aria-label="攒钱计划 {{saving ? saving.name : ''}}">
+      <image src="/assets/pine/goal.svg" aria-hidden="true"/>
+      <view class="plan-label">
+        <view class="goal-name">{{saving?saving.name:'攒钱计划'}}</view>
+        <view wx:if="{{saving}}" class="meter"><view style="width:{{saving.percent}}%"/></view>
+      </view>
+      <text class="goal-gap">{{saving?(saving.percent===100?'已完成':saving.percent+'% · 还差 '+saving.left):'设个目标'}}</text>
+      <view class="chevron"/>
     </button>
   </view>
-  <button class="row saving" data-to="savings" bindtap="navigate">
-    <image src="/assets/categories/chart.svg" aria-hidden="true"/>
-    <text class="goal-name">{{saving?saving.name:'攒钱计划'}}</text>
-    <text class="goal-gap">{{saving?(saving.percent===100?'已完成':saving.percent+'% · 还差 '+saving.left):'设个目标'}}</text>
-    <view class="chevron"/>
-  </button>
   <view id="recent" class="section recent-heading">
     <button class="row period-toggle" bindtap="toggleRange" aria-expanded="{{rangeOpen}}">
       <text class="section-title">最近记录</text>
@@ -92,13 +95,14 @@
   <view wx:if="{{recent.length}}" class="sheet list-sheet">
     <button class="menu-row" wx:for="{{recent}}" wx:key="key" bindtap="navigate" data-to="day" data-id="{{item.editId}}" data-bill="{{item.key}}" data-day="{{item.date}}">
       <image class="cat-icon" src="{{item.icon}}" aria-hidden="true"/><view class="info"><view class="label">{{item.label}}</view><view class="row-note">{{item.note}}</view></view>
-      <text class="amount {{item.credit ? 'credit' : ''}}">{{item.amount}}</text>
+      <text class="amount {{item.credit ? 'credit' : ''}} {{item.amount.length>13?'fine':''}}">{{item.amount}}</text>
     </button>
   </view>
   <view wx:else class="sheet start">
-    <view class="object book"><image src="/assets/objects.jpg" aria-hidden="true"/></view>
+    <image class="book" src="/assets/pine/book.svg" aria-hidden="true"/>
     <view>{{period.key!=='month' ? '这段时间没有已确认的收支' : hasMonth ? '还没有已确认的收支' : '这个月还没有记录'}}</view>
     <button wx:if="{{period.key!=='month'}}" class="link" data-key="month" bindtap="chooseRange">返回{{isCurrent?'本月':month}}</button>
+    <button wx:elif="{{!hasMonth}}" class="link" data-to="entry" bindtap="navigate">记下第一笔 <view class="chevron"/></button>
   </view>
   <view wx:if="{{recentPages>1}}" class="row pagination">
     <button class="link" disabled="{{!recentPage}}" data-step="-1" bindtap="changePage">上一页</button>

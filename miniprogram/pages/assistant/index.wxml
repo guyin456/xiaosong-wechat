@@ -20,12 +20,12 @@
   <scroll-view class="chat-scroll" scroll-y scroll-into-view="{{landmark}}">
     <view class="chat-content">
       <view wx:if="{{!messages.length && !busy}}" class="intro">
-        <image src="/assets/squirrel.png" class="intro-avatar" aria-hidden="true"/>
+        <image src="/assets/pine/song.svg" mode="aspectFit" class="intro-avatar" aria-hidden="true"/>
         <view class="section-title">想先看看哪笔钱？</view>
         <view class="hint">{{monthTitle}} · {{known ? '已保存收支资料' : '从账单或预算开始'}}</view>
       </view>
       <view wx:for="{{messages}}" wx:key="id" class="turn {{item.role==='user'?'mine':'theirs'}}">
-        <view wx:if="{{item.role==='assistant'}}" class="speaker"><image class="avatar" src="/assets/squirrel.png"/>小松<text wx:if="{{item.source}}" class="hint"> · {{item.source}}</text></view>
+        <view wx:if="{{item.role==='assistant'}}" class="speaker"><image class="avatar" src="/assets/pine/song.svg" mode="aspectFit"/>小松<text wx:if="{{item.source}}" class="hint"> · {{item.source}}</text></view>
         <view class="bubble"><view class="message-text">{{item.text}}</view>
           <view wx:if="{{item.caption}}" class="changes"><text class="change-title">{{item.caption}}</text><view wx:for="{{item.lines}}" wx:key="*this" wx:for-item="line" class="change-line">{{line}}</view></view>
           <view wx:if="{{item.card}}" class="budget-card">

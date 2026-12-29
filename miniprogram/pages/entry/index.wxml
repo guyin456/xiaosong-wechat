@@ -20,11 +20,11 @@
     <view class="row">
       <text class="caption">{{kind==='expense' ? '支出金额' : kind==='income' ? '收入金额' : kind==='refund' ? '退款金额' : '金额'}}</text>
       <picker mode="date" value="{{date}}" end="{{today}}" data-key="date" bindchange="input">
-        <view class="date">{{date === today ? '今天' : date}} <view class="chevron"></view></view>
+        <view class="date"><image class="small-icon" src="/assets/pine/calendar.svg" aria-hidden="true"/>{{date === today ? '今天' : date}} <view class="chevron"></view></view>
       </picker>
     </view>
-    <view class="price"><text>¥</text><input class="number" type="digit" focus="{{!editing && !busy}}" value="{{amount}}" data-key="amount" bindinput="input" maxlength="12" placeholder="0.00" placeholder-class="ghost" aria-label="金额" confirm-type="done"/></view>
-    <input class="note" value="{{note}}" data-key="note" bindinput="input" maxlength="{{imported ? 120 : 50}}" placeholder="备注（选填）" placeholder-class="ghost"/>
+    <view class="price"><text>¥</text><input class="number {{amount.length>9?'long':''}}" type="digit" focus="{{!editing && !busy}}" value="{{amount}}" data-key="amount" bindinput="input" maxlength="12" placeholder="0.00" placeholder-class="ghost" aria-label="金额" confirm-type="done"/></view>
+    <view class="memo"><image class="small-icon" src="/assets/pine/pen.svg" aria-hidden="true"/><input class="note" value="{{note}}" data-key="note" bindinput="input" maxlength="{{imported ? 120 : 50}}" placeholder="添加备注" placeholder-class="ghost" aria-label="备注（选填）"/></view>
   </view>
   <view wx:if="{{kind==='expense' && purchase}}" class="sheet list-sheet returns">
     <view class="row order-bar">
@@ -59,23 +59,23 @@
     <view wx:if="{{original}}" class="row"><text class="hint">退款按到账日冲减支出</text><button class="link unlink" bindtap="clearOrder" disabled="{{busy}}">解除关联</button></view>
   </view>
   <view class="sheet list-sheet options">
-    <view wx:if="{{imported}}" class="row option"><text>{{source}}</text><text class="merchant">{{merchant}}</text></view>
+    <view wx:if="{{imported}}" class="row option"><image class="small-icon" src="/assets/pine/pay.svg" aria-hidden="true"/><text>{{source}}</text><text class="merchant">{{merchant}}</text></view>
     <picker wx:else range="{{channels}}" range-key="label" value="{{channelIndex}}" bindchange="channel">
-      <view class="row option"><text>{{kind === 'expense' ? '支付方式' : '收款方式'}}</text><view>{{channelName}} <view class="chevron"></view></view></view>
+      <view class="row option"><image class="small-icon" src="/assets/pine/pay.svg" aria-hidden="true"/><text>{{kind === 'expense' ? '支付方式' : '收款方式'}}</text><view>{{channelName}} <view class="chevron"></view></view></view>
     </picker>
-    <view wx:if="{{original}}" class="row option"><text>跟随原分类</text><text class="merchant">{{category}}</text></view>
+    <view wx:if="{{original}}" class="row option"><image class="small-icon" src="/assets/pine/grid.svg" aria-hidden="true"/><text>跟随原分类</text><text class="merchant">{{category}}</text></view>
     <button wx:else class="row option category" bindtap="category" disabled="{{busy}}">
-      <text>分类</text><view class="row"><image wx:if="{{category && icon}}" class="cat-icon" src="{{icon}}"/><text>{{category || '自动分类'}}</text> <view class="chevron"></view></view>
+      <image class="small-icon" src="/assets/pine/grid.svg" aria-hidden="true"/><text>分类</text><view class="row"><image wx:if="{{category && icon}}" class="cat-icon" src="{{icon}}"/><text>{{category || '自动分类'}}</text> <view class="chevron"></view></view>
     </button>
-    <button wx:if="{{canSync}}" class="share row" disabled="{{busy}}" bindtap="toggle" role="checkbox" aria-checked="{{sharing}}">
-      <text>同步到家庭账本</text><view class="tick {{sharing ? 'on' : ''}}">{{sharing ? '✓' : ''}}</view>
+    <button wx:if="{{canSync}}" class="share row" disabled="{{busy}}" bindtap="toggle" role="switch" aria-checked="{{sharing}}">
+      <image class="small-icon" src="/assets/pine/shared.svg" aria-hidden="true"/><text>同步到家庭账本</text><view class="tick {{sharing ? 'on' : ''}}"><view/></view>
     </button>
   </view>
   <view wx:if="{{personalJar || sharedJar}}" class="jar-targets">
     <view wx:if="{{personalJar}}">个人钱罐 · {{personalJar}}</view>
     <view wx:if="{{sharedJar}}" class="family-target">共同钱罐 · {{sharedJar}}</view>
   </view>
-  <view wx:if="{{canSync}}" class="hint footer">{{sharing ? '家人可见收支和匹配的钱罐，备注仅自己可见。' : linked ? '保存后移除这笔家庭记录。' : '仅自己可见'}}</view>
+  <view wx:if="{{canSync}}" class="hint footer">{{sharing ? '同步收支和匹配的钱罐，备注仅自己可见。' : linked ? '保存后移除这笔家庭记录。' : '仅自己可见'}}</view>
   <view wx:elif="{{editing || sharing && kind === 'expense'}}" class="hint footer">{{editing ? '只修改个人记录，原始流水和已共享记录不变。' : '先保存个人记录，再确认家庭开销。私人备注不共享。'}}</view>
   <view wx:if="{{error}}" class="warn">{{error}}</view>
   <button class="wide primary" bindtap="save" disabled="{{busy || disabled}}" loading="{{busy}}">{{sharing && canSync ? '保存并同步' : sharing && kind === 'expense' ? '保存并继续' : editing ? '保存修改' : '保存'}}</button>

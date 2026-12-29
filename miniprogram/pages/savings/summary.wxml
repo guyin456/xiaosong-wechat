@@ -1,0 +1,21 @@
+<template name="progress">
+  <view class="row goal-overview">
+    <view class="goal-values">
+      <view class="hint">{{historic?'历史结余估算':asOf?'截至 '+asOf+' 已确认':'已确认存下'}}</view>
+      <view class="saved {{plan.amount.length > 11 ? 'long' : ''}}">{{plan.amount}}</view>
+      <view class="hint">目标 {{target}}<text wx:if="{{!historic}}"> · 还差 {{plan.left}}</text></view>
+    </view>
+    <view class="dial" aria-label="已完成 {{plan.percent}}%">
+      <view class="dial-clip right"><view style="transform:rotate({{plan.percent>50?180:plan.percent*3.6}}deg)"/></view>
+      <view class="dial-clip left"><view style="transform:rotate({{plan.percent>50?(plan.percent-50)*3.6:0}}deg)"/></view>
+      <view class="dial-center"><text>{{plan.percent}}</text>%</view>
+    </view>
+  </view>
+  <view class="plot">
+    <canvas type="2d" id="savingsCurve" class="curve" aria-label="攒钱进度 {{plan.amount}}，目标 {{target}}"/>
+    <view class="row plot-key"><text>{{plan.start}}</text>
+      <view class="legend"><text>{{historic?'估算':'已确认'}}</text><text>目标</text><text wx:if="{{plan.estimated}}">{{trial?'试算':'预计'}}</text></view>
+      <text>{{plan.end}}</text>
+    </view>
+  </view>
+</template>

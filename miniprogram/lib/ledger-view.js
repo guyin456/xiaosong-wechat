@@ -9,6 +9,7 @@ function totals(rows) {
   const report = CashBills.summarize(rows);
   const income = rows.reduce((n,row) => row.reportKind === 'income' ? n + row.cents : n, 0);
   return { report, income:cash(income), net:cash(report.spend - report.refund),
+    balance:cash(income - report.spend + report.refund),
     spent:cash(report.spend), refunded:cash(report.refund) };
 }
 
@@ -83,7 +84,7 @@ function recentPage(rows,today,range,page=0) {
 }
 function dashboard(result, today, month = today.slice(0,7),filter={},page=0) {
   const rows = result.rows.filter(row => row.date.startsWith(month));
-  const { income, net } = totals(rows);
+  const { income, net, balance } = totals(rows);
   let pending = 0;
   function count(row) { if (row.date.startsWith(month)) pending++; }
   result.reviews.forEach(count);
@@ -92,7 +93,7 @@ function dashboard(result, today, month = today.slice(0,7),filter={},page=0) {
   const list=recentPage(range.key==='month'?rows:result.rows,today,range,page);
   const currentMonth = today.slice(0,7);
   return { month, today, isCurrent:month === currentMonth,
-    monthName:month.slice(0,4) + ' 年 ' + Number(month.slice(5)) + ' 月', net, income, ...list,
+    monthName:month.slice(0,4) + ' 年 ' + Number(month.slice(5)) + ' 月', net, income, balance, netValue:net.slice(1), ...list,
     hasBills:!!result.rows.length, hasMonth:!!rows.length, pendingMonth:month, pending };
 }
 module.exports = { dashboard, totals, line, cash, periods, recentRange, recentPage };

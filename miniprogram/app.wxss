@@ -1,12 +1,17 @@
 page {
-  --ink: #272e2a;
-  --berry: #214f40;
-  --muted: #6c716b;
-  --line: #edeae2;
-  --paper: #faf7f2;
-  --peach: #fff0df;
-  --rust: #954722;
-  --danger: #aa3732;
+  --ink: #192f2c;
+  --berry: #126352;
+  --muted: #617370;
+  --line: #e8eeeb;
+  --paper: #f5f7f5;
+  --peach: #fff4df;
+  --rust: #995421;
+  --danger: #b14434;
+  --mint: #e3f2eb;
+  --deep: #113f39;
+  --gold: #ffda91;
+  --radius: 30rpx;
+  --shadow: 0 6rpx 24rpx rgba(28,62,51,.035);
   background: var(--paper);
   color: var(--ink);
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -54,8 +59,8 @@ button[disabled] {
   margin: 28rpx 0 10rpx;
 }
 .section-title {
-  font-size: 34rpx;
-  font-weight: 650;
+  font-size: 33rpx;
+  font-weight: 620;
   letter-spacing: -0.8rpx;
   line-height: 1.35;
 }
@@ -63,15 +68,15 @@ button[disabled] {
   margin: 0 0 22rpx;
 }
 .screen-heading {
-  font-size: 46rpx;
-  font-weight: 680;
+  font-size: 42rpx;
+  font-weight: 650;
   line-height: 1.28;
   overflow-wrap: anywhere;
 }
 .sheet, .cover {
   background: white;
-  border-radius: 32rpx;
-  box-shadow: 0 4rpx 20rpx rgba(77, 44, 33, 0.04);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
   overflow: hidden;
 }
 .sheet {
@@ -100,8 +105,8 @@ button[disabled] {
   margin-top: 6rpx;
 }
 .amount {
-  font-weight: 650;
-  letter-spacing: -0.6rpx;
+  font-weight: 610;
+  letter-spacing: -0.5rpx;
   overflow-wrap: anywhere;
 }
 .actions {
@@ -113,18 +118,18 @@ button[disabled] {
   align-items: center;
   justify-content: center;
   padding: 20rpx 28rpx;
-  border-radius: 24rpx;
-  min-height: 88rpx;
+  border-radius: 22rpx;
+  min-height: 92rpx;
   font-size: 28rpx;
   line-height: 1.35;
   font-weight: 600;
 }
 .page button.primary, .chat-app button.primary {
   background: var(--berry);
-  color: #fff9f2;
+  color: white;
 }
 .page button.secondary {
-  background: #f5eee9;
+  background: var(--mint);
   color: var(--berry);
 }
 .actions button {
@@ -137,8 +142,8 @@ button[disabled] {
   border-radius: 42rpx;
 }
 .page button.link, .chat-app button.link {
-  color: var(--rust);
-  font-weight: 540;
+  color: var(--berry);
+  font-weight: 520;
   font-size: 26rpx;
   min-height: 70rpx;
   gap: 10rpx;
@@ -156,7 +161,7 @@ button[disabled] {
   flex-shrink: 0;
 }
 .menu-row .chevron {
-  color: #ae9e99;
+  color: #94a39f;
 }
 .month-button {
   font-weight: 630;
@@ -170,7 +175,7 @@ button[disabled] {
 .switcher {
   display: flex;
   border-radius: 24rpx;
-  background: #edece4;
+  background: #e8edea;
   padding: 7rpx;
   margin: 0 0 24rpx;
 }
@@ -180,25 +185,25 @@ button[disabled] {
   padding: 15rpx 0;
   font-size: 27rpx;
   line-height: 1.5;
-  color: #636961;
+  color: #60726c;
   font-weight: 520;
 }
 .page .switcher button.selected {
   color: var(--berry);
   background: white;
   font-weight: 630;
-  box-shadow: 0 3rpx 10rpx rgba(76, 37, 33, 0.06);
+  box-shadow: 0 2rpx 10rpx rgba(24,64,53,.07);
 }
 .hero {
   position: relative;
   overflow: hidden;
-  border-radius: 32rpx;
-  background: linear-gradient(115deg, #173e35, #326050);
-  color: #fff9f4;
+  border-radius: 36rpx;
+  background: linear-gradient(120deg,#113e38,#195c50);
+  color: #fff;
   padding: 32rpx;
 }
 .hero-caption {
-  color: #dbecdf;
+  color: #c7e1d7;
   font-size: 25rpx;
 }
 .hero-amount {
@@ -212,7 +217,7 @@ button[disabled] {
 .hero-footer {
   margin-top: 28rpx;
   padding-top: 22rpx;
-  border-top: 1rpx solid rgba(255, 229, 212, 0.2);
+  border-top: 1rpx solid rgba(209, 248, 230, .17);
   font-size: 24rpx;
   color: #e0ede2;
 }
@@ -243,34 +248,9 @@ button[disabled] {
   width: 100%;
   min-height: 86rpx;
 }
-.object {
-  position: relative;
-  width: 96rpx;
-  height: 96rpx;
-  overflow: hidden;
-  flex-shrink: 0;
-}
-.object image {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 300%;
-  height: 100%;
-}
-.object.book image {
-  left: -100%;
-}
-.object.wallet image {
-  left: -200%;
-}
 .empty {
   text-align: center;
   padding: 54rpx 34rpx 40rpx;
-}
-.empty .object {
-  margin: 0 auto 30rpx;
-  width: 164rpx;
-  height: 164rpx;
 }
 .empty .hint {
   margin: 14rpx auto 0;
@@ -280,4 +260,10 @@ button[disabled] {
   margin-top: 36rpx;
 }
 
-.cat-icon{width:68rpx;height:68rpx;flex:none}
+.cat-icon { width:72rpx; height:72rpx; flex:none; }
+.hero .scene { position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; }
+.hero .song { position:absolute; width:23%; height:47%; bottom:15%; right:6%; pointer-events:none; }
+.hero .foreground { position:relative; }
+.page button.action-icon { display:flex; justify-content:center; align-items:center; gap:10rpx; }
+.action-icon image { width:38rpx; height:38rpx; flex:none; }
+.page button:active { opacity:.8; }

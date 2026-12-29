@@ -1,3 +1,4 @@
+<import src="./summary.wxml"/>
 <view class="page">
   <view class="switcher" wx:if="{{canSwitch}}">
     <button class="{{shared?'':'selected'}}" bindtap="switchScope" data-scope="personal" disabled="{{busy}}">个人计划</button>
@@ -6,7 +7,7 @@
   <view wx:if="{{error}}" class="notice" role="alert">{{error}}</view>
   <view wx:if="{{!ready}}" class="hint center">{{error?'下拉可重新加载':'正在读取计划…'}}</view>
   <block wx:else>
-    <view class="hint">{{shared ? (local ? '家庭计划 · 仅保存在本机' : '家庭计划 · 双方可见，只统计共享收支') : '个人计划 · 只统计自己的收支'}}</view>
+    <view wx:if="{{shared}}" class="scope-hint">{{local?'仅保存在本机':'双方可见 · 只统计已共享的收支'}}</view>
     <block wx:if="{{mode}}">
       <view class="screen-heading heading">{{mode==='review'?'核对 '+info.monthLabel+' 存款':existing?'调整目标':shared?'一起攒笔钱':'定个攒钱目标'}}</view>
       <view class="sheet editor">
@@ -43,19 +44,16 @@
       </view>
     </block>
     <block wx:elif="{{info}}">
-      <view class="row heading"><view class="screen-heading">{{info.name}}</view><button class="adjust" bindtap="edit">调整目标</button></view>
-      <view class="hero plan">
-        <view class="leaf"></view>
-        <view class="row hero-caption"><text>{{info.current?'已确认存下':'截至 '+info.monthLabel+' 已确认'}}</text><text class="badge">{{info.percent}}%</text></view>
-        <view class="total"><text class="hero-amount">{{info.amount}}</text><text class="hero-caption">/ {{info.target}}</text></view>
-        <view class="rail"><view class="fill" style="width:{{info.percent}}%"/></view>
-        <view class="row hero-caption"><text>还差 {{info.left}}</text><text>目标 {{info.until}}</text></view>
-        <view class="legend"><view>已确认</view><view>目标进度</view><view wx:if="{{info.estimated}}">{{trial?'试算进度':'当月估算'}}</view></view>
-        <canvas type="2d" id="savingsCurve" class="curve" aria-label="攒钱进度，已确认{{info.amount}}，目标{{info.target}}"/>
-        <view class="row axis"><text>{{info.start}} 起</text><text>{{info.end}}</text></view>
-        <view class="row hero-footer">
-          <view><view class="hero-caption">{{info.prompt}}</view><view class="number">{{info.need}}</view></view>
-          <view class="eta"><view class="hero-caption">预计达成</view><view class="number">{{info.eta}}</view></view>
+      <view class="sheet goal-board">
+        <view class="row goal-heading">
+          <image src="/assets/pine/goal.svg" aria-hidden="true"/>
+          <view class="section-title">{{info.name}}</view>
+          <button class="link" bindtap="edit">调整目标 <view class="chevron"/></button>
+        </view>
+        <template is="progress" data="{{plan:info,target:info.target,trial:trial,asOf:info.current?'':info.monthLabel}}"/>
+        <view class="row goal-end">
+          <view><view class="hint">{{info.prompt}}</view><view class="amount">{{info.need}}</view></view>
+          <view><view class="hint">预计达成</view><view class="amount">{{info.eta}}</view></view>
         </view>
       </view>
       <view class="sheet breakdown">
@@ -65,35 +63,36 @@
             <view class="month-button">{{info.monthLabel}}<view wx:if="{{firstMonth<lastMonth}}" class="chevron"/></view>
           </picker>
         </view>
-        <view class="balance {{info.deficit?'shortfall':''}}">{{info.available}}</view>
-        <view class="status {{info.short?'shortfall':''}}">{{info.status}}</view>
+        <view class="row verdict">
+          <view class="balance {{info.deficit?'shortfall':''}}">{{info.available}}</view>
+          <view class="status {{info.short?'shortfall':''}}">{{info.status}}</view>
+        </view>
         <view wx:for="{{info.lines}}" wx:key="label" class="row item">
           <image src="{{item.icon}}" aria-hidden="true"/><text>{{item.label}}</text><text class="amount">{{item.amount}}</text>
         </view>
         <view wx:if="{{info.missing}}" class="hint missing">此前有 {{info.missing}} 个月未核对。点上方月份可补录。</view>
-        <button wx:if="{{info.selected}}" class="primary wide" bindtap="review">{{info.reviewLabel}}</button>
-        <view class="hint center">{{trial?'核对时会退出试算':info.selected?'只更新计划，不会转账或新增流水':info.title}}</view>
-      </view>
-      <view class="advice" id="trial">
-        <view class="row">
-          <image src="/assets/squirrel.png" aria-hidden="true"/>
-          <view class="tip">{{trial?'试算结果':info.done?'已核对':info.percent===100?'目标已完成':info.deficit?'当月预算有缺口':info.short?'还没到当月目标':'有望按计划完成'}}</view>
-          <button wx:if="{{info.canTry}}" class="adjust" bindtap="toggleTrial">{{trial?'取消试算':'试算一笔开销'}}</button>
-        </view>
-        <block wx:if="{{trial}}">
+        <view id="trial" wx:if="{{trial}}" class="trial">
           <view class="row slider-title">如果本月再花 <text class="number">{{info.extra}}</text></view>
           <slider min="0" max="{{sliderMax}}" step="{{sliderStep}}" value="{{extra}}" activeColor="#1e5844" backgroundColor="#dec097" block-size="23" bindchanging="slide" bindchange="slide"/>
           <view class="row result"><text>{{info.deficit?'预算缺口':'还能存'}} {{info.available}}</text><text>预计达成 {{info.eta}}</text></view>
-        </block>
-        <view class="copy">{{info.note}}</view>
+        </view>
+        <view class="actions" wx:if="{{info.selected}}">
+          <button wx:if="{{info.canTry}}" class="secondary" bindtap="toggleTrial">{{trial?'取消试算':'试算开销'}}</button>
+          <button class="primary" bindtap="review">{{info.reviewLabel}}</button>
+        </view>
+        <view class="hint center">{{trial?'仅作试算，核对时自动退出':info.selected?'只更新计划，不会转账或新增流水':info.title}}</view>
       </view>
-      <button class="menu-row more" bindtap="explain">以前填的工资、房租和预算去哪了？<view class="chevron {{details?'down':''}}"/></button>
+      <view class="insight" wx:if="{{info.selected}}">
+        <image src="/assets/pine/song.svg" mode="aspectFit" aria-hidden="true"/>
+        <view>{{info.note}}</view>
+      </view>
+      <button class="menu-row more" bindtap="explain">预计能存的金额怎么算？<view class="chevron {{details?'down':''}}"/></button>
       <view wx:if="{{details}}" class="hint copy">
         <view>{{shared?'家庭只看共享的到账收入和净支出，扣除未付固定开销和共同钱罐剩余预算。成员钱罐只作对照，不重复扣减。':'当月只算已到账收入，扣掉净支出、未付固定开销、周期预留和钱罐剩余预算。季付或年付时，前期已预留部分会抵回。'}}</view>
         <view>过往月份不再扣剩余日常预算。{{info.basis?'未来月份参考'+info.basis+'。':'填好收入或积累整月流水后，可以估算达成时间。'}}</view>
         <button wx:if="{{!shared}}" class="link" bindtap="advanced">收入与长期测算 <view class="chevron"/></button>
       </view>
-      <button class="menu-row more" bindtap="whyReview">为什么月末要核对？<view class="chevron {{why?'down':''}}"/></button>
+      <button class="menu-row more" bindtap="whyReview">为什么要核对存款？<view class="chevron {{why?'down':''}}"/></button>
       <view wx:if="{{why}}" class="hint copy">账面结余可能还要用来日常周转。只核对真正留给目标的金额，可以填 0。补录账单只改变估算，同一个月再次核对会替换之前的金额。</view>
     </block>
   </block>

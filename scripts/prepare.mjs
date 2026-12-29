@@ -62,10 +62,6 @@ const shared =
 for (const path of ['miniprogram/lib/engine.js', 'cloudfunctions/wealth/engine.js'])
   await output(path, shared);
 // The WeChat DeepSeek client is maintained in cloudfunctions/wealth/model.js.
-await output(
-  'miniprogram/assets/squirrel.png',
-  await readFile(resolve(root, 'web/icons/squirrel-coin-192.png')),
-);
 for (const dir of ['miniprogram/statements/vendor', 'cloudfunctions/wealth/vendor']) {
   for (const f of ['xlsx-0.20.3.min.js', 'sheetjs-LICENSE.txt'])
     await output(dir + '/' + f, await readFile(resolve(root, 'web/vendor', f)));

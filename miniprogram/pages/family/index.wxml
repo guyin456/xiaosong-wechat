@@ -1,7 +1,8 @@
+<import src="../savings/summary.wxml"/>
 <view class="page">
   <view class="row top">
     <picker mode="date" fields="month" value="{{month + '-01'}}" disabled="{{!ready || busy || !!kind}}" bindchange="month">
-      <view class="month-button">{{month}} <view class="chevron"></view></view>
+      <view class="month-button">{{monthLabel || month}} <view class="chevron"></view></view>
     </picker>
     <button wx:if="{{archive}}" class="link" bindtap="refresh">返回当前账本</button>
     <button wx:elif="{{ready && !kind}}" class="link" bindtap="toggle">{{manage ? '收起' : paired || showJoinCard ? '管理' : remote ? '邀请另一半' : enabled ? '开启共享' : '管理'}} <view class="chevron"></view></button>
@@ -19,8 +20,13 @@
       <view class="row"><button class="link" bindtap="backup" disabled="{{busy}}">导出备份</button><button class="link" bindtap="forget" disabled="{{busy}}">删除我的归档</button></view>
     </view>
     <view wx:elif="{{!kind && (manage || pending || challenge || showJoinCard)}}" class="sheet sharing">
-      <view class="section-title">{{paired ? '两个人的账本' : remote ? '邀请另一半' : '一起记，一起存'}}</view>
-      <view class="row-note">{{remote ? '各自记账，自动汇总。个人备注和聊天仅自己可见。' : '各自记账，汇总两人收支，一起制定存钱计划。'}}</view>
+      <view wx:if="{{showJoinCard}}" class="hero invitation">
+        <image class="scene" src="/assets/pine/valley.svg" aria-hidden="true"/>
+        <image class="song" src="/assets/pine/song.svg" mode="aspectFit" aria-hidden="true"/>
+        <view class="foreground"><view class="section-title">一起记，一起存</view><view class="hero-caption">各自记账，汇总两人收支</view></view>
+      </view>
+      <view wx:else class="section-title">{{paired ? '两个人的账本' : remote ? '邀请另一半' : '一起记，一起存'}}</view>
+      <view class="row-note">{{showJoinCard ? '一起设预算、看进度。个人备注和聊天仅自己可见。' : remote ? '各自记账，自动汇总。个人备注和聊天仅自己可见。' : '各自记账，汇总两人收支，一起制定存钱计划。'}}</view>
       <button wx:if="{{remote && personalCloud}}" class="menu-row" bindtap="preference" disabled="{{busy}}" role="switch" aria-checked="{{autoSync}}">
         <view>新账单默认同步<view class="row-note">只同步我新记的账，可逐笔取消。历史和导入记录不自动共享。</view></view>
         <text class="sync-state {{autoSync ? 'enabled' : ''}}">{{autoSync ? '已开' : '已关'}}</text>
@@ -61,26 +67,25 @@
       </view>
     </view>
     <block wx:if="{{!kind && !showJoinCard}}">
-      <view class="hero" bindtap="openSavings">
-        <view class="row">
-          <view class="hero-caption">{{goal}}</view>
-          <button wx:if="{{!archive}}" class="goal-btn" catchtap="openSavings" disabled="{{busy}}">{{curve ? '查看计划' : target ? '设置期限' : '制定计划'}}</button>
+      <view class="sheet goal-board" bindtap="openSavings">
+        <view class="row goal-heading">
+          <image src="/assets/pine/goal.svg" aria-hidden="true"/>
+          <view class="section-title">{{goal}}</view>
+          <button wx:if="{{!archive}}" class="link" catchtap="openSavings" disabled="{{busy}}">{{curve?'查看计划':target?'设置期限':'制定计划'}} <view class="chevron"/></button>
         </view>
         <block wx:if="{{curve}}">
-          <view class="hero-caption">{{historic?'历史结余估算':'已确认存下'}}</view>
-          <view class="hero-amount">{{curve.amount}}</view>
-          <view class="row goal-caption"><text>目标 {{target}} · {{curve.percent}}%</text><text>{{curve.title}}</text></view>
-          <canvas type="2d" id="savingsCurve" class="curve" aria-label="存钱进度，实线为{{historic?'结余估算':'已确认进度'}}，虚线为计划"></canvas>
-          <view class="row axis"><text>{{curve.start}}</text><text class="legend"><text>━ {{historic?'结余估算':'已确认'}}</text>　┄ 计划</text><text>{{curve.end}}</text></view>
-          <view class="hero-footer" wx:if="{{historic}}">截至 {{curve.through}}，按期初存款和已同步收支估算</view>
-          <view class="hero-footer" wx:elif="{{curve.estimated}}">算上当月预计能存的金额，可攒到 {{curve.estimated}}</view>
-          <view class="hero-footer" wx:else>截至 {{curve.through}} · 还差 {{curve.left}}</view>
+          <template is="progress" data="{{plan:curve,target:target,historic:historic}}"/>
+          <view class="row goal-end">
+            <text>{{curve.title}}</text>
+            <text class="hint" wx:if="{{historic}}">截至 {{curve.through}}</text>
+            <text class="hint" wx:elif="{{curve.estimated}}">预计累计 {{curve.estimated}}</text>
+            <text class="hint" wx:else>截至 {{curve.through}}</text>
+          </view>
         </block>
         <block wx:else>
-          <view wx:if="{{target}}" class="legacy">历史已存 {{saved}} · 目标 {{target}}</view>
-          <view wx:elif="{{saved !== '¥0'}}" class="legacy">历史已存 {{saved}}</view>
-          <view wx:if="{{!archive}}" class="goal-prompt">定个目标，看看每月要一起攒多少。</view>
-          <view class="goal-caption">各自记账，在这里看两个人的攒钱进度。</view>
+          <view wx:if="{{target}}" class="hint">历史已存 {{saved}} · 目标 {{target}}</view>
+          <view wx:elif="{{saved !== '¥0'}}" class="hint">历史已存 {{saved}}</view>
+          <view wx:if="{{!archive}}" class="hint">定个目标，看看每月要一起攒多少。</view>
         </block>
       </view>
     </block>
@@ -112,16 +117,12 @@
       <view class="actions"><button class="secondary" bindtap="clearDraft" disabled="{{busy}}">取消</button><button class="primary" bindtap="save" loading="{{busy}}" disabled="{{busy}}">{{remote && fromBill ? '确认共享' : '保存'}}</button></view>
     </view>
     <block wx:if="{{!kind && !showJoinCard}}">
-    <view class="section"><text class="section-title">本月家庭收支</text></view>
+    <view class="section"><text class="section-title">家庭收支</text></view>
     <view class="sheet flow">
-      <view class="parts">
-        <view class="part"><text class="hint">收入</text><view class="amount">{{income}}</view></view>
-        <view class="part"><text class="hint">净支出</text><view class="amount">{{paid}}</view></view>
-        <view class="part"><text class="hint">结余</text><view class="amount">{{net}}</view></view>
-      </view>
-      <view class="row actual" wx:for="{{members}}" wx:key="side">
-        <text class="member-label {{index ? 'partner' : ''}}">{{item.name}}</text>
-        <view class="member-flow"><text>收入 {{item.received}}</text><text>净支出 {{item.paid}}</text></view>
+      <view class="parts columns"><text></text><text>收入</text><text>净支出</text><text>结余</text></view>
+      <view class="parts combined {{income.length>9 || paid.length>9 || net.length>9 ? 'dense' : ''}}"><text>合计</text><text>{{income}}</text><text>{{paid}}</text><text>{{net}}</text></view>
+      <view class="parts person {{item.received.length>9 || item.paid.length>9 || item.net.length>9 ? 'dense' : ''}}" wx:for="{{members}}" wx:key="side">
+        <text>{{item.name}}</text><text>{{item.received}}</text><text>{{item.paid}}</text><text>{{item.net}}</text>
       </view>
       <view wx:if="{{hasHeld}}" class="row-note">另有 {{held}} 待付预留，暂未计入支出</view>
     </view>
@@ -130,7 +131,7 @@
       <view class="line-name">家庭钱罐<view class="hint">{{jarCount ? '共同 ' + commonCount + ' 个 · 成员 ' + memberCount + ' 个' : '设置共同预算，查看彼此的钱罐'}}</view></view>
       <view class="chevron"/>
     </button>
-    <view class="section"><text class="section-title">本月明细</text></view>
+    <view class="section"><text class="section-title">收支明细</text></view>
     <view id="details" class="switcher">
       <button class="{{tab === 'expenses' ? 'selected' : ''}}" data-tab="expenses" bindtap="switchTab">支出</button>
       <button class="{{tab === 'deposits' ? 'selected' : ''}}" data-tab="deposits" bindtap="switchTab">收入与历史存入</button>

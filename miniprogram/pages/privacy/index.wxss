@@ -1,5 +1,5 @@
-.privacy .hero {background: #51243d; color: #fffaf3; padding: 38rpx}
-.hero .row-note, .eyebrow {color: #f6dbca}
+.privacy .hero {padding: 38rpx}
+.hero .row-note, .eyebrow {color: #d7eee5}
 .eyebrow {font-size: 24rpx; margin-bottom: 8rpx}
 .badges {display: flex; flex-wrap: wrap; gap: 10rpx; margin-top: 28rpx}
 .badges text {border-radius: 36rpx; padding: 9rpx 19rpx; background: rgba(255,255,255,.12); font-size: 23rpx}

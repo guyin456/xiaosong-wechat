@@ -1,26 +1,33 @@
-.slip {background:linear-gradient(125deg,#193f34,#2f6b54);color:#fff8f1;padding:24rpx 32rpx 10rpx}
-.caption,.date {color:#ffedcb;font-size:26rpx}
-.date {padding:12rpx 0 12rpx 28rpx}
-.date .chevron {transform:rotate(135deg);vertical-align:5rpx}
-.price {display:flex;align-items:center;gap:16rpx;font-size:48rpx;font-weight:550;margin:10rpx 0}
-.number {height:116rpx;flex:1;font-weight:620;font-size:72rpx;min-width:0}
-.note {height:90rpx;border-top:1rpx solid #ffffff33;font-size:28rpx}
-.ghost {color:#c5d7ce}
-.options {margin:22rpx 0}
-.option, .page .share {min-height:92rpx;width:100%;font-size:28rpx}
-.option {border-bottom:1rpx solid var(--line)}
-.option view {color:var(--muted)}
-.page .share {padding:15rpx 0}
-.tick {border:2rpx solid #cbbcb4;width:42rpx;height:42rpx;border-radius:14rpx}
-.tick.on {background:var(--berry);color:white;border-color:var(--berry)}
-.footer {margin:20rpx 0;text-align:center}
-
-.page button.category {width:100%;text-align:left;padding:12rpx 0;border-bottom:1rpx solid var(--line)}
-.category>view {max-width:80%;overflow-wrap:anywhere;text-align:right}
-
+.slip { padding:22rpx 32rpx 4rpx; }
+.caption { font-size:27rpx; color:var(--muted); }
+.date { display:flex; align-items:center; gap:10rpx; padding:13rpx 18rpx; border-radius:18rpx; background:var(--paper); color:var(--deep); font-size:25rpx; }
+.date .chevron { transform:rotate(135deg); margin-top:-6rpx; width:10rpx; height:10rpx; }
+.small-icon { width:38rpx; height:38rpx; flex:none; }
+.date image { width:30rpx; height:30rpx; }
+.price { display:flex; align-items:center; gap:14rpx; font-size:52rpx; font-weight:520; margin:4rpx 0 16rpx; color:var(--deep); }
+.number { height:120rpx; flex:1; font-weight:620; font-size:82rpx; letter-spacing:-2rpx; min-width:0; }
+.number.long { font-size:60rpx; letter-spacing:-1rpx; }
+.memo { display:flex; align-items:center; border-top:1rpx solid var(--line); gap:16rpx; }
+.note { min-width:0; flex:1; height:98rpx; font-size:28rpx; }
+.ghost { color:#92a59e; }
+.options { margin:22rpx 0; }
+.option,.page button.share { min-height:106rpx; width:100%; font-size:28rpx; }
+.options picker,.option.category { border-bottom:1rpx solid var(--line); }
+.option>text:first-of-type,.share text { flex:1; text-align:left; }
+.option view { color:var(--muted); }
+.option .chevron { color:#92a69e; }
+.page button.share { padding:16rpx 0; }
+.tick { background:#d8e0dc; width:86rpx; height:50rpx; padding:5rpx; border-radius:28rpx; flex:none; }
+.tick view { height:40rpx; width:40rpx; border-radius:50%; background:white; box-shadow:0 2rpx 6rpx #112e2720; transition:transform .16s ease; }
+.tick.on { background:var(--berry); }
+.tick.on view { transform:translateX(36rpx); }
+.footer { margin:18rpx 0 24rpx; text-align:center; font-size:24rpx; }
+.page button.category { width:100%; text-align:left; padding:10rpx 0; }
+.category>view { max-width:72%; gap:11rpx; overflow-wrap:anywhere; text-align:right; }
+.category .cat-icon { width:54rpx; height:54rpx; }
 .merchant{max-width:68%;overflow-wrap:anywhere;text-align:right;color:var(--muted)}.page button.remove{color:var(--danger)}.page .switcher button{white-space:nowrap;padding-left:4rpx;padding-right:4rpx}
 
-.jar-targets {display:flex;flex-wrap:wrap;gap:10rpx;margin:18rpx 0 8rpx}
+.jar-targets {display:flex;justify-content:center;flex-wrap:wrap;gap:10rpx;margin:18rpx 0 8rpx}
 .jar-targets view {color:#7a4221;background:#fdf0dd;padding:8rpx 18rpx;border-radius:28rpx;font-size:24rpx;overflow-wrap:anywhere}
 .jar-targets .family-target {color:#235b52;background:#e2f1eb}
 .returns {margin-top:22rpx}
@@ -31,7 +38,7 @@
 .order-money {text-align:right;font-size:27rpx;font-weight:600}
 .page button.unlink {font-size:25rpx;color:var(--muted)}
 .order-heading {font-size:35rpx;font-weight:600}
-.order-search {background:#efe8e3;border-radius:24rpx;height:86rpx;margin:16rpx 0 22rpx;padding:0 28rpx;font-size:28rpx}
+.order-search {background:#e6eeea;border-radius:24rpx;height:86rpx;margin:16rpx 0 22rpx;padding:0 28rpx;font-size:28rpx}
 .no-orders {padding:48rpx 0;text-align:center}
 .smart-reason {display:inline-block;font-size:24rpx;color:#205e51;background:#e5f3eb;border-radius:14rpx;padding:7rpx 16rpx}
 .order-pick {margin-top:7rpx;font-size:24rpx;font-weight:500;color:var(--berry)}

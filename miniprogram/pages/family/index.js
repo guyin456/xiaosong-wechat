@@ -145,6 +145,7 @@ Page({
     })).reverse();
     const start = this.offset || 0;
     this.setData({
+      monthLabel:this.data.month.slice(0,4)+' 年 '+Number(this.data.month.slice(5))+' 月',
       first: start + 1, hasPrev: start > 0, hasExpenses: rows.length > start + 50,
       hasRecords: stats.records.length > start + 50, rowCount: rows.length, recordCount: stats.records.length,
       jarCount:summary.monthly.length+summary.members.length, commonCount:summary.monthly.length,

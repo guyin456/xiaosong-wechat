@@ -3,6 +3,9 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18rpx;
 }
+.jar-hero .pair>view+view { border-left:1rpx solid #ffffff33; padding-left:33rpx; }
+.jar-hero .hero-footer { margin-top:23rpx; padding-top:16rpx; }
+.jar-hero { padding-bottom:23rpx; }
 .pair .amount {
   font-size: 39rpx;
   margin-top: 6rpx;
@@ -11,7 +14,7 @@
   font-size: 34rpx;
 }
 .hero .ledger-link {
-  color: #ffd6a4;
+  color: var(--gold);
   font-size: 26rpx;
   padding: 6rpx 0;
 }
@@ -22,8 +25,8 @@
   text-align: left;
   background: white;
   padding: 24rpx;
-  border-radius: 30rpx;
-  box-shadow: 0 4rpx 20rpx rgba(77, 44, 33, 0.04);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -34,7 +37,7 @@
   overflow-wrap: anywhere;
 }
 .jar-name .chevron {
-  color: #a79085;
+  color: #92a49d;
 }
 .jar-mid {
   display: flex;
@@ -113,79 +116,88 @@
   width: 88rpx;
   height: 100rpx;
   flex: 0 0 88rpx;
-  --outline: #724766;
-  --glass: #f9eef4;
-  --liquid: #cf89ae;
+  --outline: #296356;
+  --glass: #e7f6f0;
+  --liquid: #67c2a3;
 }
 .gold .bottle, .honey .bottle {
-  --outline: #8f5935;
-  --glass: #fffae7;
-  --liquid: #ffbe4d;
+  --outline: #95612d;
+  --glass: #fff5df;
+  --liquid: #ffc265;
 }
-.clay .bottle, .rose .bottle {
-  --outline: #974d35;
-  --glass: #fff1e8;
-  --liquid: #f69063;
+.clay .bottle,.rose .bottle {
+  --outline: #3c6880;
+  --glass: #edf6fa;
+  --liquid: #91c1df;
 }
-.stopper, .glass, .lip {
-  position: absolute;
-  border: 3rpx solid var(--outline);
+.over .bottle {
+  --outline: #9c4639;
+  --glass: #fcebe6;
+  --liquid: #de856d;
+}
+.stopper,.glass,.lip {
+  position:absolute;
+  border:3rpx solid var(--outline);
 }
 .stopper {
-  width: 56rpx;
-  height: 18rpx;
-  top: 0;
-  left: 16rpx;
-  background: linear-gradient(110deg,#f9c47e,#ce8540);
-  border-radius: 8rpx;
+  width:56rpx;
+  height:18rpx;
+  top:0;
+  left:16rpx;
+  background:var(--glass);
+  border-radius:7rpx 7rpx 0 0;
+}
+.stopper view {
+  margin:4rpx auto;
+  width:22rpx;
+  border-top:4rpx solid var(--outline);
+  border-radius:4rpx;
 }
 .lip {
-  width: 64rpx;
-  height: 11rpx;
-  top: 12rpx;
-  left: 12rpx;
-  background: #fff1d7;
-  border-radius: 9rpx;
+  width:64rpx;
+  height:12rpx;
+  top:12rpx;
+  left:12rpx;
+  background:white;
+  border-radius:10rpx;
 }
 .glass {
-  top: 18rpx;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: var(--glass);
-  overflow: hidden;
-  border-radius: 28rpx 28rpx 24rpx 24rpx;
-  box-shadow: inset -6rpx -4rpx 0 rgba(80, 39, 49, .09);
+  top:20rpx;
+  left:0;
+  right:0;
+  bottom:0;
+  background:var(--glass);
+  overflow:hidden;
+  border-radius:29rpx 29rpx 20rpx 20rpx;
 }
 .liquid {
-  position: absolute;
-  bottom: 0;
-  width: 100%;
-  background: var(--liquid);
-  border-radius: 50% 50% 0 0 / 8rpx 8rpx 0 0;
-  transition: height 360ms ease;
-  box-shadow: inset 0 5rpx 0 rgba(255,255,255,.25), inset -7rpx -5rpx 0 rgba(80,39,49,.13);
+  position:absolute;
+  bottom:0;
+  width:100%;
+  background:var(--liquid);
+  border-radius:50% 50% 0 0 / 8rpx 8rpx 0 0;
+  transition:height 260ms ease;
+  box-shadow:inset 0 6rpx 0 #ffffff55;
 }
 .shine {
-  position: absolute;
-  width: 7rpx;
-  height: 32rpx;
-  border-radius: 15rpx;
-  left: 10rpx;
-  top: 17rpx;
-  background: rgba(255,255,255,.88);
-  transform: rotate(4deg);
+  position:absolute;
+  width:7rpx;
+  height:28rpx;
+  border-radius:15rpx;
+  left:10rpx;
+  top:15rpx;
+  background:#fff;
 }
 .tick-marks {
-  position: absolute;
-  width: 14rpx;
-  height: 3rpx;
-  right: 6rpx;
-  top: 36rpx;
-  color: var(--outline);
-  opacity: .6;
-  background: currentColor;
-  box-shadow: 0 -13rpx currentColor, 0 13rpx currentColor;
+  position:absolute;
+  width:13rpx;
+  height:3rpx;
+  right:0;
+  top:36rpx;
+  color:var(--outline);
+  opacity:.8;
+  background:currentColor;
+  box-shadow:0 -13rpx currentColor,0 13rpx currentColor;
 }
 .plan-name {
   flex: 1;
@@ -220,14 +232,14 @@
 .budget-edit input { flex:1; min-width:0; height:82rpx; font-size:40rpx; }
 .group-name { flex:1; min-width:0; overflow-wrap:anywhere; }
 .page button.new-budget { margin-top:24rpx; }
-.add-jar { color:#834768; font-size:24rpx; white-space:nowrap; }
+.add-jar { color:var(--berry); font-size:24rpx; white-space:nowrap; }
 .pair .amount { overflow-wrap:anywhere; }
 
 .page .scope-switch button { font-size:26rpx; padding:16rpx 0; }
-.page .jar-bind { grid-column:1/-1; width:100%; min-height:66rpx; text-align:left; border-top:1rpx solid var(--line); margin-top:16rpx; padding-top:12rpx; font-size:24rpx; color:var(--rust); }
+.page .jar-bind { grid-column:1/-1; width:100%; min-height:66rpx; text-align:left; border-top:1rpx solid var(--line); margin-top:16rpx; padding-top:12rpx; font-size:24rpx; color:var(--muted); }
 .jar-bind > text:first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.bind-tip { white-space:nowrap; font-weight:600; }
-.household { background:linear-gradient(132deg,#244944,#3c7167); }
+.bind-tip { white-space:nowrap; color:var(--berry); font-weight:600; }
+.household { background:linear-gradient(132deg,#113f39,#255956); }
 .household-other { margin-top:24rpx; }
 .family-line { padding:20rpx 0; border-bottom:1rpx solid var(--line); }
 .capacity { margin:-15rpx 0 14rpx; }
@@ -239,7 +251,7 @@
 .category-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10rpx; margin:18rpx 0; }
 .page .category-grid button { font-size:23rpx; min-width:0; padding:12rpx 2rpx; display:flex; align-items:center; flex-direction:column; gap:6rpx; border:2rpx solid transparent; border-radius:18rpx; }
 .category-grid text { width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.page .category-grid button.chosen { border-color:#a65836; background:var(--peach); }
+.page .category-grid button.chosen { border-color:#66a68c; background:var(--mint); }
 .picked { display:flex; flex-wrap:wrap; gap:10rpx; }
 .page .picked button { padding:8rpx 18rpx; font-size:25rpx; border-radius:24rpx; background:var(--berry); color:#fff; overflow-wrap:anywhere; }
 .jar-owner, .publish .pill.on { color:#256653; background:#e3f2eb; }

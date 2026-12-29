@@ -454,6 +454,20 @@ test('budget adjustment protects itemized costs and preserves income, annual res
   page.onUnload();
 });
 
+test('home balance follows the chosen month and keeps the sign of a net refund',()=>{
+  const {dashboard}=require('../miniprogram/lib/ledger-view.js');
+  const today='2026-12-01';
+  const result={cases:[],reviews:[],rows:[
+    ['2026-11-30','income',900000],['2026-11-30','expense',4000],
+    [today,'refund',3100],[today,'expense',250],[today,'duplicate',90000],[today,'transfer',66000],
+  ].map(([date,reportKind,cents],i)=>({source:'wechat',reportKind,cents,date,key:'k'+i,reportCategory:'餐饮'}))};
+  const month=dashboard(result,today,undefined,{key:'week'});
+  assert.equal(month.netValue,'-28.50');
+  assert.equal(month.balance,'¥28.50');
+  assert.equal(dashboard(result,today,'2026-11').balance,'¥8,960');
+  assert.equal(dashboard(result,today,'2026-10').balance,'¥0');
+});
+
 test('recent ranges include both boundary dates, handle leap days and keep the monthly headline intact',()=>{
   const {dashboard,recentRange}=require('../miniprogram/lib/ledger-view.js');
   const today='2024-03-01';
@@ -468,6 +482,7 @@ test('recent ranges include both boundary dates, handle leap days and keep the m
   const recent=show({key:'three'});
   assert.deepEqual(recent.recent.map(r=>r.date),['2024-03-01','2024-02-29','2024-02-28']);
   assert.equal(recent.net,'¥8');
+  assert.equal(recent.balance,'¥-8');
   assert.equal(recent.recentNet,'¥10');
   assert.equal(show({key:'week'}).recentCount,5);
   assert.equal(show({key:'thirty'}).period.start,'2024-02-01');

@@ -20,6 +20,7 @@
           </view>
         </view>
         <view class="hero report-card">
+          <image class="scene" src="/assets/pine/ridges.svg" aria-hidden="true"/>
           <view class="row hero-caption"><text>净支出 · {{summary.count}} 笔收支</text><text>{{summary.comparison}}</text></view>
           <view class="hero-amount {{net.length > 11 ? 'compact' : ''}}">{{net}}</view>
           <view class="hero-caption">支出 {{spent}}　退款 {{refunded}}</view>
@@ -85,7 +86,7 @@
         <view wx:else class="hint chart-empty">这段时间还没有{{incomeStats ? '收入' : '支出'}}记录</view>
         <view wx:if="{{!incomeStats && hasRefund}}" class="row-note">占比按退款前的支出计算，明细已扣除退款。</view>
         <button wx:if="{{!annual && !incomeStats && legend.length}}" class="link wide ask-report" bindtap="askReport">
-          <image src="/assets/squirrel.png"/>让小松分析这个月 <view class="chevron"></view>
+          <image src="/assets/pine/song.svg" mode="aspectFit" aria-hidden="true"/>让小松分析这个月 <view class="chevron"></view>
         </button>
       </view>
       <block wx:if="{{annual}}">
