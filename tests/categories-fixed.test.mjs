@@ -287,3 +287,136 @@ test('cloud-capable client recovers imported labels and starter schedules after 
   assert.equal(store.checkedLedger().rows[0].categoryPath,'爱好 / 订阅');
   assert.equal(open('fixed').data.total,'¥25');
 });
+
+test('delete an unused custom group with its children and icons, cancel, undo, reuse the name and isolate income', async()=>{
+  await store.updateJournal(book=>{
+    book.catalog={added:['e:小确幸','e:小确幸 / 陶艺','i:小确幸','e:小确幸集'],tags:{},hidden:[],
+      icons:{'e:小确幸 / 陶艺':'heart','i:小确幸':'coin'}};
+  });
+  const page=open('categories');
+  const before=store.notebook();
+  page.configure(tap({path:'小确幸'}));
+  confirm=false;
+  await page.remove();
+  assert.deepEqual(store.notebook(),before);
+  confirm=true;
+  await page.remove();
+  assert.equal(page.data.error,'');
+  assert.ok(!page.data.groups.some(g=>g.name==='小确幸'));
+  assert.deepEqual(store.notebook().catalog,{added:['i:小确幸','e:小确幸集'],hidden:[],tags:{},icons:{'i:小确幸':'coin'}});
+  await page.undo();
+  assert.deepEqual(store.notebook().catalog,before.catalog);
+  page.configure(tap({path:'小确幸 / 陶艺'}));
+  await page.remove();
+  page.start(tap({type:'sub'}));
+  page.input({detail:{value:'陶艺'}});
+  await page.add();
+  assert.equal(page.data.error,'');
+  assert.match(page.data.subs.find(x=>x.name==='陶艺').src,/^text:\w+:陶$/);
+});
+
+test('category manager clears a removed draft selection and refreshes the same open entry and its icon',async()=>{
+  const entry=open('entry');
+  entry.setData({amount:'33',note:'咖啡'});
+  entry.previewJar();
+  assert.equal(entry.data.autoCategory,'餐饮 / 咖啡');
+  entry.category();
+  const picker=pickPage();
+  picker.manage();
+  picker.configure(tap({path:'餐饮 / 咖啡'}));
+  picker.chooseIcon(tap({icon:'text'}));
+  await picker.add();
+  assert.match(entry.data.autoIcon,/^text:apricot:咖$/);
+  picker.manage();
+  picker.pick(tap({path:'餐饮 / 咖啡'}));
+  entry.category();
+  const again=pickPage();
+  again.manage();
+  again.configure(tap({path:'餐饮 / 咖啡'}));
+  await again.remove();
+  assert.equal(entry.data.category,'');
+  assert.notEqual(entry.data.autoCategory,'餐饮 / 咖啡');
+  assert.ok(!again.data.subs.some(item=>item.name==='咖啡'));
+  assert.equal(entry.data.amount,'33');
+  await again.toggle(tap({path:'餐饮 / 咖啡'}));
+  assert.equal(entry.data.autoCategory,'餐饮 / 咖啡');
+  await entry.save();
+  assert.equal(entry.data.error,'');
+  assert.equal(store.checkedLedger().rows[0].categoryPath,'餐饮 / 咖啡');
+});
+
+test('deleted preset stops future suggestions while old inferred rows keep their subcategory',async()=>{
+  const booking=require('../miniprogram/lib/bookkeeping');
+  await store.importEntries([bill]);
+  assert.equal(store.checkedLedger().rows[0].categoryPath,'餐饮 / 咖啡');
+  const list=open('categories');
+  list.configure(tap({path:'餐饮 / 咖啡'}));
+  await list.remove();
+  assert.equal(list.data.error,'');
+  assert.equal(store.checkedLedger().rows[0].categoryPath,'餐饮 / 咖啡');
+  assert.notEqual(booking.category('咖啡','expense',store.notebook().catalog),'餐饮 / 咖啡');
+  assert.ok(list.data.removed.some(row=>row.path==='餐饮 / 咖啡'));
+  await list.undo();
+  assert.deepEqual(store.notebook().catalog.tags,{});
+  list.configure(tap({path:'餐饮'}));
+  await list.remove();
+  const catalog=store.notebook().catalog;
+  assert.equal(booking.category('昨日午餐','expense',catalog),'');
+  assert.equal(categories.base('','午餐',catalog),'待分类');
+  assert.equal(store.checkedLedger().rows[0].categoryPath,'餐饮 / 咖啡');
+  assert.equal(booking.category('午饭','expense',{hidden:['e:餐饮美食']}),'');
+});
+
+test('undoing a category deletion cannot revert newer notes or other devices',async()=>{
+  const manage=open('categories');
+  manage.configure(tap({path:'餐饮 / 聚餐'}));
+  await manage.remove();
+  const e=open('entry');
+  e.setData({amount:'28',note:'午餐'});
+  await e.save();
+  const saved=store.notebook();
+  await manage.undo();
+  assert.match(manage.data.error,/更新/);
+  assert.deepEqual(store.notebook(),saved);
+});
+
+test('deleting the last unsaved draft choice cannot recreate that category when saving',async()=>{
+  const entry=open('entry');
+  entry.setData({amount:'47',note:'周末'});
+  entry.category();
+  const picker=pickPage();
+  picker.start(tap({type:'sub'}));
+  picker.input({detail:{value:'小确幸'}});
+  await picker.add();
+  const selected=entry.data.category;
+  assert.match(selected,/小确幸$/);
+  entry.category();
+  const editor=pickPage();
+  editor.manage();
+  editor.configure(tap({path:selected}));
+  await editor.remove();
+  assert.equal(editor.data.current,'');
+  assert.equal(entry.data.category,'');
+  await entry.save();
+  assert.equal(entry.data.error,'');
+  assert.equal(store.notebook().rows[0].cents,4700);
+  assert.equal(store.notebook().rows[0].note,'周末');
+  assert.ok(!JSON.stringify(store.notebook().catalog).includes('小确幸'));
+});
+
+test('letter icons use the child name, support automatic reset and survive a backup',async()=>{
+  const page=open('categories');
+  page.configure(tap({path:'交通出行 / 打车'}));
+  page.chooseIcon(tap({icon:'text'}));
+  assert.equal(page.data.preview,'text:blue:打');
+  await page.add();
+  const saved=store.notebook();
+  assert.equal(saved.catalog.icons['e:交通出行 / 打车'],'text');
+  const restored=plan.backup({version:1,settings:null,records:[],bills:{entries:[],files:[]},journal:saved});
+  assert.equal(restored.journal.catalog.icons['e:交通出行 / 打车'],'text');
+  page.configure(tap({path:'交通出行 / 打车'}));
+  page.chooseIcon(tap({icon:'auto'}));
+  await page.add();
+  assert.match(page.data.subs.find(x=>x.name==='打车').src,/taxi.svg$/);
+  assert.ok(!store.notebook().catalog.icons['e:交通出行 / 打车']);
+});

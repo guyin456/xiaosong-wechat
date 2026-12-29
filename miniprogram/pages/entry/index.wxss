@@ -28,7 +28,7 @@
 .footer { margin:0 0 12rpx; text-align:center; font-size:24rpx; }
 .page button.category { width:100%; text-align:left; padding:10rpx 0; }
 .category>view { max-width:72%; gap:11rpx; overflow-wrap:anywhere; text-align:right; }
-.category .cat-icon { width:54rpx; height:54rpx; }
+.category .cat-icon { --glyph-size:26rpx; width:54rpx; height:54rpx; }
 .merchant{max-width:68%;overflow-wrap:anywhere;text-align:right;color:var(--muted)}.page button.remove{color:var(--danger)}.page .switcher button{white-space:nowrap;padding-left:4rpx;padding-right:4rpx}
 
 .jar-targets {display:flex;justify-content:center;flex-wrap:wrap;gap:10rpx;margin:0 0 12rpx}

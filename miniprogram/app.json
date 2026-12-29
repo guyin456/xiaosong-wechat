@@ -1,4 +1,5 @@
 {
+  "usingComponents": { "category-icon": "/components/category-icon/index" },
   "pages": [
     "pages/home/index",
     "pages/assistant/index",

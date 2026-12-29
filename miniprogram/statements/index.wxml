@@ -4,7 +4,7 @@
     <view class="screen-heading scope-name">{{scopeTitle}}</view>
     <view wx:if="{{scope.kind !== 'review'}}" class="scope-total">{{scope.kind === 'income' ? '收入' : '净支出'}} <text class="amount">{{scopeAmount}}</text></view>
     <view wx:if="{{subgroups.length}}" class="sheet split-total">
-      <view class="row" wx:for="{{subgroups}}" wx:key="key"><text>{{item.name}}</text><text class="amount">{{item.value}}</text></view>
+      <view class="row" wx:for="{{subgroups}}" wx:key="key"><category-icon class="cat-icon" value="{{item.icon}}" label="{{item.key}}"/><text class="sub-name">{{item.name}}</text><text class="amount">{{item.value}}</text></view>
     </view>
   </block>
   <block wx:else>
@@ -103,7 +103,7 @@
       <view wx:if="{{categories.length}}" class="sheet list-sheet">
         <button class="category-line" wx:for="{{categories}}" wx:key="key" bindtap="drill" data-kind="{{incomeStats ? 'income' : 'category'}}" data-key="{{item.key}}">
           <view class="row">
-            <view class="row rank-title"><image class="cat-icon" src="{{item.icon}}"/><view class="key-name">{{item.key}}<view class="row-note"><text class="swatch" style="background:{{item.color}}"></text>{{item.share}}</view></view></view>
+            <view class="row rank-title"><category-icon class="cat-icon" value="{{item.icon}}" label="{{item.key}}"/><view class="key-name">{{item.key}}<view class="row-note"><text class="swatch" style="background:{{item.color}}"></text>{{item.share}}</view></view></view>
             <view class="amount">{{item.value}} <view class="chevron"></view></view>
           </view>
         </button>
@@ -131,7 +131,7 @@
       <view wx:if="{{details.length}}" class="sheet list-sheet">
         <view wx:for="{{details}}" wx:key="key" class="menu-row bill-row">
           <button class="bill-edit" bindtap="edit" data-key="{{item.key}}" aria-label="修改{{item.label}}">
-          <image class="cat-icon" src="{{item.icon}}" aria-hidden="true"/>
+          <category-icon class="cat-icon" value="{{item.icon}}" label="{{item.category}}"/>
           <view class="entry-text">
             <view class="entry-name">{{item.label}}</view>
             <view class="row-note brief">{{item.shortDate}} · {{item.source}}{{item.kind === '支出' ? '' : ' · ' + item.kind}}</view>

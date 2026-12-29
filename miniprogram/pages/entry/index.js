@@ -99,7 +99,8 @@ Page({
     if (!this.old && options.fixed === '1') {
       this.getOpenerEventChannel?.()?.on?.('charge', ({name,amount,jar,path}) => {
         this.jar=jar;
-        const category = path || categories.fixedPath(name);
+        const proposal = path || categories.fixedPath(name);
+        const category = require('../../lib/category-library').canSuggest(ledger.catalog,'expense',proposal)?proposal:'';
         this.setData({ note:name, amount, total:'', expression:'', category, icon:art.picture(category,'expense',ledger.catalog) });
         this.previewJar();
       });
@@ -122,7 +123,7 @@ Page({
       this.setData({autoCategory:automatic,autoIcon:automatic ? art.picture(automatic,kind,this.catalog) : ''});
     let personalJar='',sharedJar='';
     if (kind!=='income' && (category || this.jar || note)) {
-      const base=categories.base(category,note);
+      const base=categories.base(category,note,this.catalog);
       const row={key:'preview',reportKind:kind,reportCategory:base,categoryPath:category,merchant:note,date};
       const jars = require('../../lib/jars');
       const key = this.order ? jars.assignments(this.defs,[this.order],store.jarChoices()).get(this.order.key)
@@ -193,13 +194,26 @@ Page({
     this.setData({ channelIndex, channel:key, channelName:label,formChanged:true });
   },
   category() {
-    if (this.data.busy || this.data.waiting) return;
+    if (this.data.busy || this.data.waiting || this.scope!==store.agentScope()) return;
     categories.open(this.data.kind,this.data.category || this.data.autoCategory, category => {
-      this.setData({ category,icon:art.picture(category,this.data.kind,store.notebook().catalog),error:'' });
-      this.picked = true;
+      if (this.scope!==store.agentScope()) return;
+      this.catalog=store.notebook().catalog;
+      this.setData({ category,icon:art.picture(category,this.data.kind,this.catalog),error:'' });
+      this.picked = !!category;
       this.previewJar();
-    }, ({before,revision}) => {
-      if (before === this.revision) this.revision = revision;
+    }, ({before,revision,removed}) => {
+      if (before!==this.revision || this.scope!==store.agentScope()) return;
+      this.revision=revision;
+      this.catalog=store.notebook().catalog;
+      const {category,kind,editing}=this.data;
+      const removedSelection=removed && (removed===category || category?.startsWith(removed+' / '));
+      if ((!editing || this.picked) && (removedSelection || require('../../lib/category-library').unavailable(this.catalog,kind,category))) {
+        this.picked=false;
+        this.setData({category:'',icon:''});
+      }
+      // A label may stay the same while the selected artwork changed.
+      this.setData({autoCategory:'',autoIcon:''});
+      this.previewJar();
     });
   },
   toggle() { this.override = true; this.setData({ sharing: !this.data.sharing, formChanged:true }); this.previewJar(); },
@@ -285,7 +299,7 @@ Page({
     if (orderError) return this.setData({error:orderError});
     if (this.bill) return this.changeBill('save',cents);
     const path=this.data.category || this.data.autoCategory || '';
-    const category = kind === 'income' ? '其他' : categories.base(path,note);
+    const category = kind === 'income' ? '其他' : categories.base(path,note,this.catalog);
     const row = { id: this.id, date, cents, note: note.trim(), kind, channel, category };
     const old = this.old;
     const target=this.syncTarget(row);

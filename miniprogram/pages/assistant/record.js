@@ -11,7 +11,7 @@ function validSuggestion(path,catalog) {
   if (typeof path!=='string') return false;
   const [group,sub,extra]=path.split(' / ');
   return !extra && path===group+' / '+sub && Array.isArray(expenses[group]) && expenses[group].includes(sub) &&
-    !catalog?.hidden?.includes('e:'+group) && !catalog?.hidden?.includes('e:'+path);
+    require('../../lib/category-library').canSuggest(catalog,'expense',path);
 }
 function matchingRow(rows,record) {
   return rows.find(r=>r.date===record.date && r.cents===record.cents &&
@@ -67,7 +67,7 @@ module.exports=(store,session)=>({
       guard();
       if (validSuggestion(reply?.path,book.catalog)) { path=reply.path; model=true; }
     }
-    const row={id,date,kind,cents,channel,note,category:kind==='income'?'其他':classes.base(path,note)};
+    const row={id,date,kind,cents,channel,note,category:kind==='income'?'其他':classes.base(path,note,book.catalog)};
     const jar=jarFor(store,row,path);
     const title=kind==='income'?'收入':'支出';
     const route=share ? '同步到家庭账本' : '仅个人';

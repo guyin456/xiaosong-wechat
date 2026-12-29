@@ -1,0 +1,2 @@
+<view wx:if="{{glyph}}" class="glyph" style="background:{{base}};color:{{ink}}" aria-hidden="true">{{glyph}}</view>
+<image wx:elif="{{value}}" src="{{value}}" data-src="{{value}}" binderror="imageError" aria-hidden="true"/>

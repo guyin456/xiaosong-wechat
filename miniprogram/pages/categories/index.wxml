@@ -5,54 +5,97 @@
   </view>
   <view wx:if="{{pick && !adding}}" class="row top">
     <button wx:if="{{!edit}}" class="link" bindtap="pick">自动分类</button>
-    <text wx:else class="hint">隐藏不影响历史账单</text>
+    <text wx:else class="section-title">管理分类</text>
     <button class="link" bindtap="manage">{{edit ? '完成' : '管理'}}</button>
   </view>
   <view wx:if="{{localOnly}}" class="hint">当前分类只保存在本机</view>
-  <view wx:if="{{error}}" class="warn">{{error}}</view>
+  <view wx:if="{{error}}" class="warn" aria-live="polite">{{error}}</view>
   <block wx:if="{{adding}}">
-    <view class="sheet form">
-      <view class="section-title">{{adding === 'icon' ? path : adding === 'sub' ? main + ' · 新增二级分类' : '新增一级分类'}}</view>
-      <view class="row name-row">
-        <image src="{{preview}}" class="preview"/>
-        <input wx:if="{{adding !== 'icon'}}" class="entry" maxlength="32" focus="{{true}}" placeholder="分类名称" value="{{value}}" bindinput="input" bindconfirm="add" confirm-type="done"/>
-        <button wx:else class="link" bindtap="toggle" data-path="{{path}}" disabled="{{busy}}">{{hidden ? '恢复显示' : '隐藏分类'}}</button>
+    <view class="editor">
+      <view class="row title-row">
+        <view class="section-title">{{adding==='icon' ? '编辑分类' : adding==='sub' ? '新增二级分类' : '新增一级分类'}}</view>
+        <button wx:if="{{adding==='icon'}}" class="link danger" bindtap="remove" disabled="{{busy}}">删除分类</button>
       </view>
-      <view class="palette">
-        <button wx:for="{{palette}}" wx:key="id" class="sample {{icon === item.id ? 'chosen' : ''}}" bindtap="chooseIcon" data-icon="{{item.id}}" aria-label="图标 {{index + 1}}"><image src="{{item.src}}"/></button>
+      <view class="sheet form">
+        <view class="row name-row">
+          <category-icon class="preview" value="{{preview}}" label="{{path || value}}"/>
+          <view class="name-field">
+            <view class="hint">{{adding==='sub' ? main : kind==='income' ? '收入' : '支出'}}</view>
+            <view wx:if="{{adding==='icon'}}" class="category-title">{{path}}</view>
+            <input wx:else class="entry" maxlength="32" focus="{{true}}" placeholder="输入分类名称" value="{{value}}" bindinput="input" bindconfirm="add" confirm-type="done" disabled="{{busy}}"/>
+          </view>
+        </view>
+        <view class="row modes">
+          <button class="mode {{icon==='auto'?'chosen':''}}" bindtap="chooseIcon" data-icon="auto" aria-pressed="{{icon==='auto'}}">
+            <image class="scan" src="/assets/pine/scan.svg" aria-hidden="true"/>自动匹配
+          </button>
+          <button class="mode {{icon==='text'?'chosen':''}}" bindtap="chooseIcon" data-icon="text" aria-pressed="{{icon==='text'}}">
+            <category-icon class="mini" value="{{letters}}" label="{{path || value}}"/>文字图标
+          </button>
+        </view>
       </view>
+      <view class="section"><view class="section-title">图案</view><text class="hint">点选预览</text></view>
     </view>
-    <view class="actions"><button class="secondary" bindtap="start" disabled="{{busy}}">取消</button><button class="primary" bindtap="add" disabled="{{busy}}">{{adding === 'icon' ? '保存' : '添加'}}</button></view>
+    <view class="sheet palette">
+      <button wx:for="{{palette}}" wx:key="id" class="sample {{icon===item.id?'chosen':''}}" bindtap="chooseIcon" data-icon="{{item.id}}" aria-pressed="{{icon===item.id}}" aria-label="{{item.label}}图标"><image src="{{item.src}}"/></button>
+    </view>
+    <view class="actions footer">
+      <button class="secondary" bindtap="start" disabled="{{busy}}">取消</button>
+      <button class="primary" bindtap="add" loading="{{busy}}" disabled="{{busy || (adding!=='icon' && !value)}}">{{adding==='icon' ? '保存' : !edit && adding==='sub' ? '添加并选用' : '添加'}}</button>
+    </view>
   </block>
   <block wx:else>
-    <view class="row search">
-      <view class="lens" aria-hidden="true"></view>
-      <input value="{{query}}" bindinput="search" placeholder="搜索分类，如买菜、打车" confirm-type="search" maxlength="66"/>
-      <button wx:if="{{query}}" class="link" bindtap="resetQuery">清除</button>
+    <view wx:if="{{undoName}}" class="row undo" aria-live="polite">
+      <text>已删除「{{undoName}}」</text><button class="link" bindtap="undo" disabled="{{busy}}">撤销</button>
     </view>
-    <view class="section">
-      <text class="section-title">一级分类</text>
-      <button class="link" data-type="main" bindtap="start">＋ 新增</button>
+    <view wx:if="{{edit && archive}}" class="section">
+      <text class="section-title">已移除</text>
+      <button class="link" bindtap="archive">返回分类</button>
     </view>
-    <view class="grid sheet" wx:if="{{groups.length}}">
-      <button wx:for="{{groups}}" wx:key="name" data-name="{{item.name}}" class="tile {{item.name === main ? 'active' : ''}} {{item.hidden ? 'muted' : ''}}" bindtap="select">
-        <image src="{{item.src}}"/><view>{{item.name}}</view><text wx:if="{{item.hidden}}">已隐藏</text>
-      </button>
-    </view>
-    <view class="sheet child" wx:if="{{main}}">
-      <view class="row child-head">
-        <button wx:if="{{edit}}" class="row main-option" bindtap="configure" data-path="{{main}}">
-          <image src="{{mainIcon}}"/><text>{{main}}</text><text class="edit-label">编辑</text>
-        </button>
-        <button wx:else class="link" bindtap="pick" data-path="{{main}}">只选{{main}} {{current === main ? '✓' : ''}}</button>
-        <button class="link new" wx:if="{{!mainHidden}}" data-type="sub" bindtap="start">＋ 二级分类</button>
-      </view>
-      <view class="grid" wx:if="{{subs.length}}">
-        <button wx:for="{{subs}}" wx:key="path" class="tile {{item.path === current ? 'active' : ''}} {{item.hidden ? 'muted' : ''}}" bindtap="sub" data-path="{{item.path}}">
-          <image src="{{item.src}}"/><view>{{item.name}}</view><text wx:if="{{item.hidden}}">已隐藏</text>
-        </button>
+    <view wx:if="{{edit && archive}}" class="sheet archive">
+      <view class="row" wx:for="{{removed}}" wx:key="path">
+        <category-icon class="cat-icon" value="{{item.src}}" label="{{item.path}}"/>
+        <text>{{item.path}}</text>
+        <button class="link" bindtap="restore" data-path="{{item.path}}" disabled="{{busy}}">恢复</button>
       </view>
     </view>
-    <view wx:else class="hint">{{query ? '没有找到，试试新增分类' : '点管理可恢复分类'}}</view>
+    <block wx:else>
+      <view class="row search">
+        <view class="lens" aria-hidden="true"></view>
+        <input value="{{query}}" bindinput="search" placeholder="搜索分类，如买菜、打车" confirm-type="search" maxlength="66"/>
+        <button wx:if="{{query}}" class="link" bindtap="resetQuery">清除</button>
+      </view>
+      <view class="section">
+        <text class="section-title">一级分类</text>
+        <view class="row tools">
+          <button class="link removed" wx:if="{{edit && removed.length}}" bindtap="archive">已移除 {{removed.length}}</button>
+          <button class="link" data-type="main" bindtap="start">＋ 新增</button>
+        </view>
+      </view>
+      <view class="grid sheet" wx:if="{{groups.length}}">
+        <button wx:for="{{groups}}" wx:key="name" data-name="{{item.name}}" data-path="{{item.path}}" class="tile {{item.name===main?'active':''}}" bindtap="select" bindlongpress="configure" aria-label="{{item.name}}">
+          <category-icon class="tile-art" value="{{item.src}}" label="{{item.name}}"/>
+          <view class="tile-name">{{item.name}}</view>
+        </button>
+      </view>
+      <view class="sheet child" wx:if="{{main}}">
+        <view class="row child-head">
+          <button wx:if="{{edit}}" class="row main-option" bindtap="configure" data-path="{{main}}">
+            <category-icon class="mini" value="{{mainIcon}}" label="{{main}}"/><text>{{main}}</text><text class="edit-label">编辑</text>
+          </button>
+          <button wx:else class="link parent-pick" bindtap="pick" data-path="{{main}}">只选「{{main}}」{{current===main?' ✓':''}}</button>
+          <button class="link" data-type="sub" bindtap="start">＋ 二级分类</button>
+        </view>
+        <view class="grid" wx:if="{{subs.length}}">
+          <button wx:for="{{subs}}" wx:key="path" class="tile {{item.path===current?'active':''}}" bindtap="sub" bindlongpress="configure" data-path="{{item.path}}" aria-label="{{item.name}}{{edit?'，编辑':''}}">
+            <category-icon class="tile-art" value="{{item.src}}" label="{{item.name}}"/>
+            <view class="tile-name">{{item.name}}</view>
+          </button>
+        </view>
+        <view wx:elif="{{!query}}" class="hint empty">还没有二级分类</view>
+      </view>
+      <view wx:else class="hint empty">{{query ? '未找到分类，可以直接新增' : '暂无分类，可以新增或恢复'}}</view>
+      <view wx:if="{{edit && groups.length}}" class="hint tip">长按分类可以换图标或删除</view>
+    </block>
   </block>
 </view>

@@ -28,8 +28,11 @@ function fixedPath(name) {
 }
 // The base category remains suitable for matching, jars, sharing and the model.
 // Never send a private label as the category in any of these data flows.
-function base(path, note = '') {
-  if (!path) return CashBills.categorize(note);
+function base(path, note = '',catalog) {
+  if (!path) {
+    const inferred=CashBills.categorize(note);
+    return require('./category-library').canSuggest(catalog,'expense',standardPath(inferred)) ? inferred : '待分类';
+  }
   const [main,sub] = path.split(' / ');
   if (['房租','水电燃气'].includes(sub)) return sub;
   if (main==='旅行度假') return '休闲娱乐';
@@ -70,7 +73,10 @@ function annotate(rows, catalog = emptyCatalog()) {
       require('./bookkeeping').category(row.overrideNote || row.manualNote || row.note ||
         [row.merchant,row.description].filter(Boolean).join(' '),kind,catalog);
     const compatible=inferred && (row.reportCategory==='待分类' || row.reportCategory==='其他' || base(inferred)===row.reportCategory);
-    if (compatible) row.reportCategory=base(inferred);
+    if (compatible) {
+      if (inferred!==fallback) row.inferredCategory=true;
+      row.reportCategory=base(inferred);
+    }
     row.categoryPath = custom || imported || (compatible && inferred) || (kind === 'income' ? '其他收入' : fallback);
     row.categoryGroup = parent(row.categoryPath);
     row.icon = require('./icons').picture(row.categoryPath,kind,catalog);

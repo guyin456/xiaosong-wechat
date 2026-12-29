@@ -136,7 +136,8 @@ Page({
       calendar:stats && !annual ? calendar(month, report.days, rows) : [],
       categories, chartTotal:chart ? asMoney(chart.total) : '',
       legend:slices.slice(0,5).map(({key,color,share})=>({key,color,share})),
-      subgroups:['category','income'].includes(scope?.kind) ? breakdown(rows,scope,scope.kind === 'income') : [],
+      subgroups:['category','income'].includes(scope?.kind) ? breakdown(rows,scope,scope.kind === 'income')
+        .map(item=>({...item,icon:require('../lib/icons').picture(item.key,scope.kind,book.catalog)})) : [],
     },()=>{ if (slices.length) this.paintPie(chartVersion); });
     if (!stats) this.refreshDetails();
     if (this.data.mode === '对账') this.showCheck();

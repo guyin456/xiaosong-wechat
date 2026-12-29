@@ -97,7 +97,7 @@
   </view>
   <view wx:if="{{recent.length}}" class="sheet list-sheet">
     <button class="menu-row" wx:for="{{recent}}" wx:key="key" bindtap="navigate" data-to="day" data-id="{{item.editId}}" data-bill="{{item.key}}" data-day="{{item.date}}">
-      <image class="cat-icon" src="{{item.icon}}" aria-hidden="true"/><view class="info"><view class="label">{{item.label}}</view><view class="row-note">{{item.note}}</view></view>
+      <category-icon class="cat-icon" value="{{item.icon}}" label="{{item.category}}"/><view class="info"><view class="label">{{item.label}}</view><view class="row-note">{{item.note}}</view></view>
       <text class="amount {{item.credit ? 'credit' : ''}} {{item.amount.length>13?'fine':''}}">{{item.amount}}</text>
     </button>
   </view>

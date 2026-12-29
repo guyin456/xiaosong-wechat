@@ -5,8 +5,8 @@ const { channelOf } = require('../../lib/reconcile');
 const { channels } = require('../../lib/journal');
 
 function describe(row,editing) {
-  const {key,label,icon,source} = line(row);
-  return {key,label,icon,source,date:row.date,amount:cash(row.cents),balance:cash(links.available(row,editing))};
+  const {key,label,icon,source,category} = line(row);
+  return {key,label,icon,source,category,date:row.date,amount:cash(row.cents),balance:cash(links.available(row,editing))};
 }
 const manual = key=>key?.startsWith('manual:');
 

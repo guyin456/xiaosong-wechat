@@ -1510,3 +1510,75 @@ test('assistant detects an imported payment even if its merchant differs from th
   assert.equal(store.notebook().rows.length,0);
   assert.equal(store.checkedLedger().rows.length,1);
 });
+
+test('removing and restoring a parent survives a fresh device, keeps jar totals and never shares its text label',async t=>{
+  const {load,cache,api,page}=fixture(t);
+  let store=load();
+  await store.connect();
+  await api().familyCreate({});
+  await store.connect();
+  const path='灵感 / 陶艺';
+  const jar={key:'custom-hobby',name:'兴趣',paths:[path],cents:30000};
+  await store.updateJournal(d=>{
+    d.catalog={added:['e:灵感','e:'+path,'i:灵感'],tags:{},hidden:[],icons:{['e:'+path]:'text'},jars:[jar]};
+  });
+  const form=page('pages/entry/index');
+  form.setData({amount:'58',category:path,note:'陶艺课'});
+  await form.save();
+  assert.equal(form.data.error,'');
+  const saved=store.notebook();
+  const view=page('pages/categories/index');
+  view.configure(tap({path:'灵感'}));
+  await view.remove();
+  assert.equal(view.data.error,'');
+  assert.doesNotMatch(JSON.stringify(await api().familyGet({})),/灵感|陶艺/);
+  cache.clear();
+  store=load();
+  await store.connect();
+  const now=store.notebook();
+  assert.deepEqual(now.rows,saved.rows);
+  assert.deepEqual(now.catalog.jars,[jar]);
+  assert.deepEqual(now.catalog.tags,saved.catalog.tags);
+  assert.ok(now.catalog.hidden.includes('e:灵感'));
+  const rows=store.checkedLedger().rows;
+  assert.equal(rows[0].categoryPath,path);
+  assert.match(rows[0].icon,/^text:\w+:陶$/);
+  const jars=require('../miniprogram/lib/jars');
+  assert.equal(jars.snapshot(jars.settingsFor(store.status(),now.catalog.jars),rows[0].date.slice(0,7),rows)
+    .find(r=>r.key===jar.key).spent,5800);
+  const choose=page('pages/categories/index',{pick:'1'});
+  assert.ok(!choose.data.groups.some(g=>g.name==='灵感'));
+  const overview=page('pages/overview/index');
+  await tick();
+  overview.editJar(tap({}));
+  assert.ok(!overview.data.jarEdit.main.some(g=>g.path==='灵感'));
+  overview.cancelJar();
+  overview.editJar(tap({key:jar.key}));
+  assert.deepEqual(overview.data.jarEdit.selected,[path]);
+  const manage=page('pages/categories/index');
+  assert.ok(manage.data.removed.some(g=>g.path==='灵感'));
+  await manage.toggle(tap({path:'灵感'}));
+  assert.equal(manage.data.error,'');
+  assert.ok(manage.data.subs.some(g=>g.path===path));
+  const backup=await api().getJournal();
+  assert.ok(!backup.catalog.hidden.includes('e:灵感'));
+  assert.equal(backup.catalog.icons['e:'+path],'text');
+  assert.ok(backup.catalog.added.includes('i:灵感'));
+});
+
+test('deleted labels from Qing statements stay in the report and out of the category picker',async t=>{
+  const {load,page}=fixture(t);
+  const store=load();await store.connect();
+  await store.importEntries(rows(1));
+  const before=store.checkedLedger().rows[0];
+  assert.equal(before.categoryPath,'餐饮 / 午餐');
+  const settings=page('pages/categories/index');
+  settings.configure(tap({path:before.categoryPath}));
+  await settings.remove();
+  assert.equal(settings.data.error,'');
+  await store.connect();
+  assert.equal(store.checkedLedger().rows[0].categoryPath,before.categoryPath);
+  const picker=page('pages/categories/index',{pick:'1'});
+  picker.search({detail:{value:'午餐'}});
+  assert.equal(picker.data.groups.length,0);
+});

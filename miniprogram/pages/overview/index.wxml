@@ -70,7 +70,7 @@
       </view>
       <scroll-view scroll-x scroll-into-view="{{jarEdit.anchor}}" enhanced show-scrollbar="{{false}}" class="category-strip">
         <button id="jar-group-{{index}}" wx:for="{{jarEdit.main}}" wx:key="path" class="{{jarEdit.focus===item.path ? 'current' : ''}}" data-path="{{item.path}}" bindtap="focusGroup">
-          <image class="cat-icon" src="{{item.icon}}"/><text>{{item.path}}</text><text wx:if="{{item.count}}" class="badge">{{item.count}}</text>
+          <category-icon class="cat-icon" value="{{item.icon}}" label="{{item.path}}"/><text>{{item.path}}</text><text wx:if="{{item.count}}" class="badge">{{item.count}}</text>
         </button>
       </scroll-view>
       <button wx:if="{{jarEdit.focus}}" class="row whole" data-path="{{jarEdit.focus}}" bindtap="jarPick">
@@ -78,7 +78,7 @@
       </button>
       <view class="category-grid">
         <button wx:for="{{jarEdit.children}}" wx:key="path" class="{{item.selected ? 'chosen' : ''}}" data-path="{{item.path}}" bindtap="jarPick">
-          <image class="cat-icon" src="{{item.icon}}"/><text>{{item.selected ? '✓ ' : ''}}{{item.name}}</text>
+          <category-icon class="cat-icon" value="{{item.icon}}" label="{{item.name}}"/><text>{{item.selected ? '✓ ' : ''}}{{item.name}}</text>
         </button>
       </view>
       <view class="hint">二级分类优先，保存后重新统计各月。{{jarEdit.shared ? '固定实付单列。' : '手动指定的钱罐优先保留。'}}</view>
@@ -128,7 +128,7 @@
         <view class="section"><text class="section-title">{{groups.length ? '钱花在哪儿' : '日常开支'}}</text></view>
         <view wx:if="{{groups.length}}" class="sheet list-sheet">
           <button wx:for="{{groups}}" wx:key="key" class="menu-row" data-key="{{item.key}}" bindtap="group">
-            <image class="cat-icon" src="{{item.icon}}"/><text class="group-name">{{item.key}}</text><text class="amount">{{item.amount}}</text><view class="chevron"/>
+            <category-icon class="cat-icon" value="{{item.icon}}" label="{{item.key}}"/><text class="group-name">{{item.key}}</text><text class="amount">{{item.amount}}</text><view class="chevron"/>
           </button>
         </view>
         <view wx:else class="hint">给常花的钱设个预算，记账时按分类自动扣减。</view>

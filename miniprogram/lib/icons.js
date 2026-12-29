@@ -1,4 +1,4 @@
-// Match imported labels by their most specific name before using the parent.
+// Recognize the most specific category name before falling back to its initial.
 const groups = [
   ['taxi',/打车|出租车|网约车/],
   ['bike',/骑行|单车|自行车/],
@@ -45,25 +45,47 @@ const { forIcon } = require('./accents');
 const { canonical, expenses, incomes } = require('./catalog');
 const ids = groups.map(([id]) => id);
 const url = id => '/assets/categories/' + (ids.includes(id) ? id : 'tag') + '.svg';
-const palette = ids.map(id => ({id,src:url(id)}));
-function icon(path = '', kind, catalog) {
-  const code = kind === 'income' ? 'i:' : 'e:';
-  const [group,sub] = path.split(' / ');
-  for (const name of [sub,group]) {
-    if (!name) continue;
-    const choice = catalog?.icons?.[code + (name === sub ? path : group)];
-    if (ids.includes(choice)) return choice;
-    const matched = groups.find(([,pattern]) => pattern.test(name));
-    if (matched) return matched[0];
-  }
-  if (kind !== 'income' && group && canonical(group) !== group) return icon(canonical(group),kind);
-  return kind === 'income' ? 'wallet' : 'tag';
+// Keep related symbols together in the six-column picker.
+const order=[
+  'bowl toast rice moon takeout pot','cup tea juice apple cake skewer','basket oven bottle bag shirt shoe',
+  'train taxi car bike fuel charge','plane luggage ticket bed camera phone','home key drop sofa lamp repair',
+  'book hat briefcase wifi headset parcel','care pill tooth lotion lipstick scissors','gift letter heart baby milk duo',
+  'ball movie game star paw leaf','coin wallet chart jar pie shield','tag more',
+].join(' ').split(' ');
+const palette = order.map(id=>({id,src:url(id),label:groups.find(([key])=>key===id)[1].source.split('|')[0]}));
+// Unknown personal labels use their own initial, even under a familiar parent.
+// Keep glyphs as native text: no external font, generated SVG or user markup.
+const prefix=kind=>kind==='income'?'i:':'e:';
+function initial(path='') {
+  const name=String(path || '').split(' / ').pop().trim();
+  const letters=name.match(/[\p{L}\p{N}]\p{M}*/u);
+  const first=letters?.[0] || name.match(/[\p{S}](?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{S})*/u)?.[0] || Array.from(name)[0];
+  return first ? first.replace(/[a-z]/g,c=>c.toUpperCase()) : '字';
+}
+function automatic(path,kind) {
+  const [parent,sub] = path.split(' / ');
+  const tree=kind==='income'?incomes:expenses;
+  const group=kind==='income'?parent:canonical(parent);
+  const match=groups.find(([,re])=>re.test(sub || parent));
+  if (match) return match[0];
+  if (!Array.isArray(tree[group]) || sub && !tree[group].includes(sub)) return path ? 'text' : 'tag';
+  return groups.find(([,re])=>re.test(group))?.[0] || (kind==='income'?'wallet':'tag');
+}
+function icon(path = '',kind,catalog) {
+  const id = catalog?.icons?.[prefix(kind)+path];
+  if (id==='text' || ids.includes(id)) return id;
+  return automatic(path,kind);
+}
+function letters(path,kind,catalog) {
+  // Keep the component binding a string, like the existing SVG paths.
+  return 'text:'+tone(path,kind,catalog)+':'+initial(path);
 }
 // The same symbol (e.g. a charging plug) can belong to two default groups.
 // Only those combinations need another local asset. An explicit icon always
 // keeps the appearance the user saw in the picker.
 function picture(path = '',kind,catalog) {
   const id = icon(path,kind,catalog);
+  if (id==='text') return letters(path,kind,catalog);
   const [group,sub] = path.split(' / ');
   if (!sub) return url(id);
   const parent = canonical(group);
@@ -75,11 +97,18 @@ function picture(path = '',kind,catalog) {
   return family === forIcon(id) ? url(id) : '/assets/categories/' + family + '/' + id + '.svg';
 }
 function tone(path = '',kind = 'expense',catalog) {
-  return forIcon(icon(path.split(' / ')[0],kind,catalog));
+  const main=path.split(' / ')[0];
+  const chosen=icon(main,kind,catalog);
+  if (chosen!=='text') return forIcon(chosen);
+  const original=automatic(main,kind);
+  if (original!=='text') return forIcon(original);
+  let hash=0;
+  for (const c of main) hash=(hash*31+c.codePointAt(0))>>>0;
+  return ['blue','rose','violet','apricot','honey'][hash%5];
 }
 function jarTone(paths, name, catalog) {
   if (!paths?.length) return tone(name,'expense',catalog);
   const groups = new Set(paths.map(path => canonical(path.split(' / ')[0])));
   return groups.size === 1 ? tone(paths[0],'expense',catalog) : 'slate';
 }
-module.exports = {icon,url,picture,palette,tone,jarTone};
+module.exports = {icon,url,picture,palette,tone,jarTone,initial,letters};

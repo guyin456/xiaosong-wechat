@@ -90,3 +90,42 @@ test('larger charts keep distinct segment colors and category hit targets', () =
     assert.match(s.color,/^#[0-9a-f]{6}$/i);
   }
 });
+
+test('glyphs use the leaf label in native text, including supplementary characters and symbol-only names',()=>{
+  assert.equal(icons.picture('餐饮 / 团建','expense'),'text:apricot:团');
+  assert.match(icons.picture('灵感 / 𠮷日','expense'),/^text:\w+:𠮷$/);
+  assert.match(icons.picture('收入 / english','income'),/^text:\w+:E$/);
+  assert.match(icons.picture('✨','expense'),/^text:\w+:✨$/);
+  assert.equal(icons.initial('👩🏾‍💻'),'👩🏾‍💻');
+  assert.equal(icons.initial('🎨 陶艺'),'陶');
+  assert.equal(icons.initial('123'),'1');
+  assert.match(icons.picture('灵感 / 陶艺','expense',{icons:{'e:灵感':'heart'}}),/^text:rose:陶$/);
+  assert.match(icons.picture('咖啡','income',{icons:{'i:咖啡':'text'}}),/^text:\w+:咖$/);
+  assert.equal(icons.picture('咖啡','expense',{icons:{'i:咖啡':'text'}}),icons.url('cup'));
+  assert.equal(icons.jarTone(['灵感 / 陶艺'],'项目'),icons.tone('灵感'));
+  assert.ok(icons.palette.every(x=>x.label && x.src.endsWith('/'+x.id+'.svg')));
+});
+
+test('category component recycles glyphs, handles missing image assets and ignores stale failures', async t=>{
+  let definition;
+  globalThis.Component=d=>{definition=d;};
+  t.after(()=>{delete globalThis.Component;});
+  await import('../miniprogram/components/category-icon/index.js');
+  const instance={data:{...definition.data,label:'灵感 / 陶艺'},setData(d){Object.assign(this.data,d);}};
+  const show=value=>{
+    instance.data.value=value;
+    definition.properties.value.observer.call(instance,value);
+  };
+  const fail=src=>definition.imageError.call(instance,{currentTarget:{dataset:{src}}});
+  show(icons.picture('灵感 / 陶艺','expense'));
+  assert.equal(instance.data.glyph,'陶');
+  assert.equal(instance.data.base,accents.tones[icons.tone('灵感')].base);
+  show(icons.url('coffee'));
+  assert.equal(instance.data.glyph,'');
+  fail('old.svg');
+  assert.equal(instance.data.glyph,'');
+  fail(instance.data.value);
+  assert.equal(instance.data.glyph,'陶');
+  show(icons.url('tea'));
+  assert.equal(instance.data.glyph,'');
+});

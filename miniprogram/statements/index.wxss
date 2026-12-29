@@ -219,3 +219,6 @@
 .chart-empty {padding:26rpx 0 10rpx}
 .page .ask-report {border-top:1rpx solid var(--line);padding:20rpx 0 0;margin-top:20rpx;justify-content:center;min-height:65rpx}
 .ask-report image {width:50rpx;height:48rpx}
+
+.split-total .cat-icon {width:50rpx;height:50rpx;--glyph-size:25rpx}
+.split-total .sub-name {flex:1;min-width:0}

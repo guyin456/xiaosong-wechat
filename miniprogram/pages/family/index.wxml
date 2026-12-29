@@ -139,7 +139,7 @@
     <view class="sheet list-sheet">
       <view class="hint blank" wx:if="{{tab === 'expenses' ? !rows.length : !records.length}}">{{tab === 'expenses' ? '本月暂无开销' : '本月暂无收入或历史存入'}}</view>
       <button class="menu-row" wx:for="{{tab === 'expenses' ? rows : records}}" wx:key="id" data-id="{{item.id}}" bindtap="inspect">
-        <image class="cat-icon" src="{{item.icon}}"/>
+        <category-icon class="cat-icon" value="{{item.icon}}" label="{{item.name}}"/>
         <view class="line-name">{{item.name}}<view class="row-note">{{item.note}}</view><view wx:if="{{item.route && !archive}}" class="route" data-jar="{{item.jar}}" catchtap="openJars">{{item.route}} <view class="chevron"/></view></view>
         <text class="amount">{{item.value}}</text><view class="chevron" wx:if="{{!archive}}"></view>
       </button>

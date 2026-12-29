@@ -11,7 +11,7 @@ const {cloudEnv} = require('../../config');
 
 const art=require('../../lib/icons');
 const {canonical}=require('../../lib/catalog');
-function choices(shared, rows, catalog, records) {
+function choices(shared, rows, catalog, records, editing) {
   const tree=new Map();
   const hidden=new Set(catalog?.hidden || []);
   function add(path, keep=false) {
@@ -27,7 +27,9 @@ function choices(shared, rows, catalog, records) {
     for (const sub of group.children) add(sub.path);
   }
   for (const row of rows) if (['expense','refund'].includes(row.reportKind)) add(row.categoryPath);
-  for (const rule of records) for (const p of rule.paths) add(p,true);
+  // Keep old bindings on the jar that owns them without offering removed
+  // choices when creating a different jar.
+  for (const rule of records) for (const p of rule.paths) add(p,rule.key===editing);
   const choice=path=>({path,name:path.split(' / ').pop(),icon:art.picture(path,'expense',catalog)});
   return [...tree].map(([path,sub])=>({...choice(path),children:[...sub].map(choice)}));
 }
@@ -104,7 +106,7 @@ module.exports = {
     const defs=shared ? records : jars.definitions(jars.settingsFor(store.status(),records));
     const def=defs.find(r=>r.key===key);
     if (key && !def) return;
-    const tree=quickDelete ? [] : choices(shared,store.checkedLedger().rows,catalog,records);
+    const tree=quickDelete ? [] : choices(shared,store.checkedLedger().rows,catalog,records,key);
     const link=store.familyLink();
     const canSync=!shared && custom && !!link;
     const publish=canSync && !!link.jarKeys?.includes(key);

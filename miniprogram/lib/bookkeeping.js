@@ -3,6 +3,7 @@
 const {CashPlan,CashBills}=require('./engine');
 const {expenses,incomes}=require('./catalog');
 const {calculate}=require('./amount');
+const {canSuggest}=require('./category-library');
 const expenseHints=[
   [/红包|压岁钱/,'人情往来 / 红包'],[/份子钱|随礼/,'人情往来 / 随礼'],
   [/鲜花|花束|买花|束花|捧花|康乃馨|玫瑰|礼物|礼品|送礼/,'人情往来 / 礼物'],
@@ -20,7 +21,7 @@ const expenseSubs=subs(expenses), incomeSubs=subs(incomes);
 function category(note,kind='expense',catalog) {
   if (!note) return '';
   const income=kind==='income', prefix=income?'i:':'e:';
-  const visible=path=>!catalog?.hidden?.includes(prefix+path) && !catalog?.hidden?.includes(prefix+path.split(' / ')[0]);
+  const visible=path=>canSuggest(catalog,kind,path);
   const custom=(catalog?.added || []).filter(path=>path.startsWith(prefix)).map(p=>p.slice(2))
     .filter(path=>visible(path) && path.split(' / ').pop().length>=2 && note.includes(path.split(' / ').pop()));
   if (custom.length===1) return custom[0];
