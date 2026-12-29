@@ -59,6 +59,7 @@ function session(state) {
     : { messages: [], draft: personal.withStarter(dialog.draftFrom(state.profile), state.starter), missing: [], undo: null };
 }
 Page({
+  ...require('./record')(store,session),
   data: {
     text: '',
     inputValue: '',
@@ -98,6 +99,7 @@ Page({
       ready: (path) => this.clipReady(path),
     };
     this.restore();
+    if (!this.data.locked && this.from==='entry' && !this.data.text) this.openComposer('记一笔 ');
     if (!this.data.locked && this.from === 'stats') this.openComposer(this.data.reviewPrompt);
     this.getOpenerEventChannel?.()?.on?.('compose',text=>this.openComposer(text));
   },
@@ -380,7 +382,7 @@ Page({
   async submit(raw) {
     const text = String(raw || '').trim();
     clearTimeout(this.tapTimer);
-    if (!text || this.sending || this.data.voicePhase !== 'idle') return;
+    if (!text || this.sending || this.undoing || this.data.locked || this.data.voicePhase !== 'idle') return;
     if (text.length > 1800) return ui.toast('请将这次内容精简到 1800 字以内');
     const scope = store.agentScope();
     this.resetSendTouch();
@@ -403,6 +405,11 @@ Page({
       wx.hideKeyboard();
       this.bottom();
       const version = store.chatVersion();
+      const payment=require('../../lib/bookkeeping').parse(text,CashPlan.today(),store.notebook().catalog);
+      if (payment) {
+        await this.recordExpense(payment,text,scope,version);
+        return;
+      }
       if (store.needsAssistantChoice()) {
         this.setData({ stage: '正在检查助手是否可用…' });
         await agent.chooseAssistant({ firstSend:true, current:() => this.alive && this.visible && this.sending });

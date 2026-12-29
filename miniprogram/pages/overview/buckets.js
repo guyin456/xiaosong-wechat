@@ -93,7 +93,7 @@ module.exports = {
     if (this.from==='family' && this.entryMonth===this.data.month) return wx.navigateBack();
     wx.navigateTo({url:'/pages/family/index?month='+this.data.month+'&from=jars'});
   },
-  editJar(e) {
+  editJar(e,quickDelete=false) {
     const shared = this.data.tab === 'family';
     if (this.data.saving || this.scope!==store.agentScope() || (shared && !this.familyBook)) return;
     const key=e.currentTarget.dataset.key || '';
@@ -104,7 +104,7 @@ module.exports = {
     const defs=shared ? records : jars.definitions(jars.settingsFor(store.status(),records));
     const def=defs.find(r=>r.key===key);
     if (key && !def) return;
-    const tree=choices(shared,store.checkedLedger().rows,catalog,records);
+    const tree=quickDelete ? [] : choices(shared,store.checkedLedger().rows,catalog,records);
     const link=store.familyLink();
     const canSync=!shared && custom && !!link;
     const publish=canSync && !!link.jarKeys?.includes(key);
@@ -112,6 +112,7 @@ module.exports = {
     const available=shared ? 0 : jars.freeBudget(jars.settingsFor(store.status(),records))+(info?.cents || 0);
     this.editContext={shared,records,defs,tree,familyId:link?.id,wasPublished:publish,book:this.familyBook,revision:store.notebook().revision,
       planRevision:store.status().revision,scope:this.scope};
+    if (quickDelete) return this.commitJar(true,{key,shared,custom,name:def.name,publish});
     this.setData({error:'',editing:false,jarEdit:{key,shared,custom,name:def?.name || '',
       amount:info?.cents ? String(info.cents/100):'',canSync,publish,
       ...selection(tree,selected,categories.parent(selected[0]||'')),available:cash(available)}});
@@ -140,18 +141,31 @@ module.exports = {
     this.setData({jarEdit:null,error:''});
   },
   saveJar() { return this.commitJar(false); },
-  deleteJar() { return this.commitJar(true); },
-  async commitJar(remove) {
-    const edit=this.data.jarEdit;
-    if (!edit || this.data.saving) return;
+  deleteJar(e) {
+    if (e?.currentTarget.dataset.key && !this.data.jarEdit) return this.editJar(e,true);
+    return this.commitJar(true);
+  },
+  async commitJar(remove,edit=this.data.jarEdit) {
+    if (!edit || this.data.saving || !this.editContext || (remove && (!edit.key || edit.key==='living-rest'))) return;
     const {shared,records,defs,book,revision,planRevision,scope,familyId,wasPublished}=this.editContext;
     this.setData({saving:true,error:''});
     try {
       const key=edit.key || 'custom-'+ui.id();
       const selected=remove ? [] : edit.selected;
-      const name=edit.name.trim();
+      const source=defs.find(d=>d.key===key);
+      const name=remove ? source.name : edit.name.trim();
       const next={key,paths:selected};
-      if (remove && !await ui.confirm('移除「'+name+'」？','流水保留，将按剩余关联重新分配。','移除')) return;
+      if (remove) {
+        const effect=shared ? '双方的共同预算都会移除这项，成员的个人钱罐不变。' :
+          wasPublished ? '家庭账本也将停止展示这个个人钱罐。' :
+          edit.custom ? '释放这个钱罐的预算和分类关联。' :
+          source.annual || source.rule || require('../../lib/fixed').list(store.status()).some(r=>key==='living-'+r.id) ?
+          '这会同时删除对应的固定或年度开销，停止后续预留。' : '移除这项预算分配，每月总预算保持不变。';
+        if (!await ui.confirm('删除「'+name+'」？',effect+' 保留所有流水，按剩余规则重新归类。','删除')) return;
+        if (scope!==store.agentScope() || revision!==store.notebook().revision ||
+            (!shared && (familyId!==store.familyLink()?.id || planRevision!==store.status().revision)))
+          throw new Error('账本已变化，请重新打开钱罐。');
+      }
       if (!remove && edit.custom) {
         if (!/^\d{1,9}(?:\.\d{1,2})?$/.test(edit.amount) || Number(edit.amount)<=0)
           throw new Error('请输入每月预算，最多两位小数。');
@@ -168,7 +182,7 @@ module.exports = {
         const prior=defs.find(d=>d.key===conflict.key);
         if (prior) throw new Error('「'+path+'」已分配给「'+prior.name+'」，请先在原罐解除关联。');
       }
-      const updated=others.filter(r=>defs.some(d=>d.key===r.key));
+      const updated=remove ? others : others.filter(r=>defs.some(d=>d.key===r.key));
       if (selected.length) updated.splice(Math.max(0,records.findIndex(r=>r.key===key)),0,next);
       if (scope!==store.agentScope()) throw new Error('账本已切换，请重新打开。');
       if (shared) {
@@ -196,17 +210,32 @@ module.exports = {
         const gap=jars.freeBudget(jars.settingsFor(state,updated));
         if (!remove && edit.custom && gap<0) throw new Error('超过可分配预算 '+cash(-gap)+'，请调低金额或增加每月预算。');
         const refresh=familyId && (wasPublished || edit.publish || store.familyLink()?.jarKeys?.length);
-        if (edit.publish && !wasPublished && !await ui.confirm('同步「'+name+'」？','家人可见钱罐名称、月预算和已共享的支出。其他流水和分类设置仍仅自己可见。','同步')) return;
-        const sync=refresh ? {id:familyId,jar:key,share:!remove && !!edit.publish} : undefined;
-        await store.updateJournal(draft=>{
-          const catalog=draft.catalog || (draft.catalog=journal.emptyCatalog());
-          catalog.jars=updated;
-        },revision,scope,sync);
-        if (sync) this.familyChecked=false;
+        if (!remove && edit.publish && !wasPublished && !await ui.confirm('同步「'+name+'」？','家人可见钱罐名称、月预算和已共享的支出。其他流水和分类设置仍仅自己可见。','同步')) return;
+        const planned=remove && !edit.custom;
+        if (planned) {
+          const next=require('../../lib/jar-plan').remove(state,source,store.agentState());
+          await store.saveAgent(next.profile,next.agent,planRevision,scope,undefined,store.chatVersion(),next.starter);
+        }
+        try {
+          if (!planned || records.some(r=>r.key===key)) {
+            const sync=refresh ? {id:familyId,jar:key,share:!remove && !!edit.publish} : undefined;
+            await store.updateJournal(draft=>{
+              const catalog=draft.catalog || (draft.catalog=journal.emptyCatalog());
+              catalog.jars=updated;
+            },revision,scope,sync);
+            if (sync) this.familyChecked=false;
+          }
+        } catch(error) {
+          if (!planned) throw error;
+          this.cancelJar();
+          this.render();
+          return this.setData({error:'预算已删除，但旧分类关联未清理。请刷新后重试。'});
+        }
+        if (remove && scope===store.agentScope()) store.forgetJar(key);
       }
       this.cancelJar();
       this.render();
-      ui.toast(remove?'已移除钱罐':'已更新钱罐');
+      ui.toast(remove?'已删除钱罐':'已更新钱罐');
     } catch (error) {
       const changed=['CONFLICT','MEMBERSHIP'].includes(error.code);
       if (changed) this.cancelJar();

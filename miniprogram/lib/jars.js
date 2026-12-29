@@ -105,15 +105,18 @@ function assignments(defs, rows, overrides = {}) {
   const available = new Set(defs.map((item) => item.key));
   const mapping = new Map();
   for (const def of defs) for (const path of def.paths || []) mapping.set(path,def.key);
-  const named = defs.filter((item) => item.key !== 'living-rest' && !item.paths?.length).map((item) => ({
+  const named = defs.filter((item) => item.key !== 'living-rest' && !item.paths?.length && !item.annual && item.rule?.interval!==12).map((item) => ({
     key: item.key,
     name: nameKey(item.name),
     aliases: (item.aliases || []).map(nameKey),
     cycle: !!(item.annual || item.rule),
   })).filter((item) => item.name);
+  const annualMatch = require('./bookkeeping').annualMatcher(defs);
   const order = (row) => row.source + ':' + row.order;
   const originals = new Map();
   function automatic(row) {
+    const annual=annualMatch(row);
+    if (annual) return annual;
     const path = row.categoryPath || require('./classification').standardPath(row.reportCategory || '');
     const mapped = mapping.get(path) || mapping.get(row.categoryGroup || path.split(' / ')[0]);
     if (mapped) return mapped;

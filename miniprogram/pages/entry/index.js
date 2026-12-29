@@ -51,6 +51,7 @@ Page({
   },
   openForm(options) {
     const ledger = store.notebook();
+    this.catalog=ledger.catalog;
     const jars=require('../../lib/jars');
     this.defs=jars.definitions(jars.settingsFor(store.status(),ledger.catalog?.jars));
     this.revision = ledger.revision;
@@ -84,6 +85,7 @@ Page({
     this.family = store.familyLink();
     this.linked = !!this.family?.linked.includes(this.id);
     this.override = !!this.family && !this.old && options.share === '1';
+    if (this.override || options.fixed==='1') this.setData({formChanged:true});
     const fields = { today, date, channel, cloud: store.status().cloud,
       canSync:!!this.family, linked:this.linked,
       sharing:this.linked || this.override || (!this.old && !!this.family?.enabled) };
@@ -112,11 +114,16 @@ Page({
   previewJar() {
     if (this.scope!==store.agentScope() || !this.defs) return;
     if (this.bill && !this.order) return this.setData({personalJar:'',sharedJar:''});
-    const {kind,category,note,sharing,date}=this.data;
+    const {kind,note,sharing,date}=this.data;
+    const automatic=!this.old && !this.order && !this.picked && !this.data.category && kind!=='refund' ?
+      require('../../lib/bookkeeping').category(note,kind,this.catalog) : '';
+    const category=this.data.category || automatic;
+    if (automatic!==this.data.autoCategory)
+      this.setData({autoCategory:automatic,autoIcon:automatic ? art.picture(automatic,kind,this.catalog) : ''});
     let personalJar='',sharedJar='';
-    if (kind!=='income' && (category || this.jar)) {
+    if (kind!=='income' && (category || this.jar || note)) {
       const base=categories.base(category,note);
-      const row={key:'preview',reportKind:kind,reportCategory:base,categoryPath:category,merchant:note};
+      const row={key:'preview',reportKind:kind,reportCategory:base,categoryPath:category,merchant:note,date};
       const jars = require('../../lib/jars');
       const key = this.order ? jars.assignments(this.defs,[this.order],store.jarChoices()).get(this.order.key)
         : jars.assignments(this.defs,[row],{preview:this.jar}).get(row.key);
@@ -142,6 +149,13 @@ Page({
     // with a warning while the next digit is being entered.
     this.setData({amount,expression,total:value?.result || '',error:''});
   },
+  sayEntry() {
+    if (this.data.busy || this.data.waiting || this.scope!==store.agentScope() || this.data.editing ||
+        this.data.amount || this.data.note || this.data.formChanged) return;
+    const url='/pages/assistant/index?from=entry';
+    if (wx.redirectTo) wx.redirectTo({url});
+    else wx.navigateTo({url});
+  },
   amountKey(event) {
     if (this.data.busy || this.data.disabled) return;
     const {key}=event.currentTarget.dataset;
@@ -165,6 +179,7 @@ Page({
   },
   select(event) {
     const { key, value } = event.currentTarget.dataset;
+    if (key==='kind' && value!==this.data.kind) this.picked=false;
     if (key === 'kind' && value !== this.data.kind && this.order) this.clearOrder();
     if (key === 'kind' && categories.prefix(value) !== categories.prefix(this.data.kind))
       this.setData({ category:'' });
@@ -175,11 +190,11 @@ Page({
     this.editedChannel=true;
     const channelIndex = Number(event.detail.value);
     const { key, label } = this.data.channels[channelIndex];
-    this.setData({ channelIndex, channel:key, channelName:label });
+    this.setData({ channelIndex, channel:key, channelName:label,formChanged:true });
   },
   category() {
     if (this.data.busy || this.data.waiting) return;
-    categories.open(this.data.kind,this.data.category, category => {
+    categories.open(this.data.kind,this.data.category || this.data.autoCategory, category => {
       this.setData({ category,icon:art.picture(category,this.data.kind,store.notebook().catalog),error:'' });
       this.picked = true;
       this.previewJar();
@@ -187,15 +202,15 @@ Page({
       if (before === this.revision) this.revision = revision;
     });
   },
-  toggle() { this.override = true; this.setData({ sharing: !this.data.sharing }); this.previewJar(); },
+  toggle() { this.override = true; this.setData({ sharing: !this.data.sharing, formChanged:true }); this.previewJar(); },
   syncTarget(row) {
     if (!this.family || (!this.data.sharing && !this.linked)) return;
     const target = {id:this.family.id,note:this.id,share:!!row && this.data.sharing,
       defaultOn:!this.old && !this.override,optIn:!!this.old && !!this.override};
     if (this.jar) target.pin=this.jar;
     if (target.share && row.kind!=='income') {
-      const match=require('../../lib/jar-rules').select(this.family.rules||[],this.data.category,row.category);
-      const path=match?.published?.find(p=>p===this.data.category || p===categories.parent(this.data.category));
+      const match=require('../../lib/jar-rules').select(this.family.rules||[],this.data.category || this.data.autoCategory,row.category);
+      const path=match?.published?.find(p=>p===(this.data.category || this.data.autoCategory) || p===categories.parent(this.data.category || this.data.autoCategory || ''));
       if (path && !this.family.allowed?.includes(path)) target.familyPath=path;
     }
     if (target.share && row.kind === 'refund' && this.order?.manualId &&
@@ -269,7 +284,8 @@ Page({
     const orderError = this.checkOrder(kind,cents,date);
     if (orderError) return this.setData({error:orderError});
     if (this.bill) return this.changeBill('save',cents);
-    const category = kind === 'income' ? '其他' : categories.base(this.data.category,note);
+    const path=this.data.category || this.data.autoCategory || '';
+    const category = kind === 'income' ? '其他' : categories.base(path,note);
     const row = { id: this.id, date, cents, note: note.trim(), kind, channel, category };
     const old = this.old;
     const target=this.syncTarget(row);
@@ -286,7 +302,7 @@ Page({
         else draft.rows.push(row);
         this.saveOrder(draft,kind);
         if (!this.order && (!old || this.picked || categories.prefix(old.kind) !== categories.prefix(kind)))
-          categories.tag(draft, 'manual:' + row.id, kind, this.data.category);
+          categories.tag(draft, 'manual:' + row.id, kind, path);
       }, this.revision, this.scope, target);
     } catch (error) {
       this.setData({ busy: false, error: error.message });

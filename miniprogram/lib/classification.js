@@ -65,7 +65,13 @@ function annotate(rows, catalog = emptyCatalog()) {
     const standard = standardPath(row.reportCategory);
     const primary = parent(standard);
     const fallback = (names.get(primary) || primary) + standard.slice(primary.length);
-    row.categoryPath = custom || imported || (kind === 'income' ? '其他收入' : fallback);
+    // Fill an unlabelled expense without overwriting imported or corrected paths.
+    const inferred=kind==='expense' && !custom && !imported && !row.chosenCategory &&
+      require('./bookkeeping').category(row.overrideNote || row.manualNote || row.note ||
+        [row.merchant,row.description].filter(Boolean).join(' '),kind,catalog);
+    const compatible=inferred && (row.reportCategory==='待分类' || row.reportCategory==='其他' || base(inferred)===row.reportCategory);
+    if (compatible) row.reportCategory=base(inferred);
+    row.categoryPath = custom || imported || (compatible && inferred) || (kind === 'income' ? '其他收入' : fallback);
     row.categoryGroup = parent(row.categoryPath);
     row.icon = require('./icons').picture(row.categoryPath,kind,catalog);
     if (row.reportKind === 'expense' || row.returnedCents) originals.set(row.key,row);

@@ -158,3 +158,18 @@ test('mini program settings use per-ledger consent, can verify and fall back wit
   assert.equal(store.ledger().length,1);
   assert.doesNotMatch(JSON.stringify([...cache]),/test-credential/);
 });
+
+test('agent expense classification sends a masked note only, never accepts arbitrary paths or tool-provided amounts',async t=>{
+  let path='餐饮 / 咖啡';
+  const {api,sent,docs}=setup(t,()=>mock({content:JSON.stringify({path,cents:5,share:true})}));
+  const body={task:'expenseCategory',message:'浓缩特调 13812345678',history:[{text:'私人聊天'}],plan:{income:9999}};
+  assert.deepEqual(await api().agentTurn({body,useAI:false}),{path:''});
+  assert.equal(sent.length,0);
+  assert.deepEqual(await api().agentTurn({body,useAI:true}),{path:'餐饮 / 咖啡'});
+  const payload=JSON.stringify(sent[0].body);
+  assert.doesNotMatch(payload,/13812345678|私人聊天|9999/);
+  assert.match(payload,/浓缩特调/);
+  path='家庭 / 秘密分类';
+  assert.deepEqual(await api().agentTurn({body,useAI:true}),{path:''});
+  assert.ok(![...docs.keys()].some(key=>key.endsWith('-journal')));
+});

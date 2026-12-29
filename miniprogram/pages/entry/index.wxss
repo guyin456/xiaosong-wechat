@@ -67,3 +67,6 @@
   .entry-page .key-grid { gap:9rpx; }
   .entry-page .key-grid button { min-height:84rpx; }
 }
+
+.entry-page button.say-entry { margin-left:auto; display:flex; align-items:center; gap:8rpx; font-size:25rpx; font-weight:560; min-height:66rpx; color:var(--primary); }
+.say-entry image { width:32rpx; height:32rpx; }

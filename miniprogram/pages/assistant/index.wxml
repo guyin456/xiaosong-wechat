@@ -21,12 +21,19 @@
     <view class="chat-content">
       <view wx:if="{{!messages.length && !busy}}" class="intro">
         <image src="/assets/pine/song.svg" mode="aspectFit" class="intro-avatar" aria-hidden="true"/>
-        <view class="section-title">想先看看哪笔钱？</view>
-        <view class="hint">{{monthTitle}} · {{known ? '已保存收支资料' : '从账单或预算开始'}}</view>
+        <view class="section-title">今天想记哪一笔？</view>
+        <view class="hint">试试「记一笔 午餐 28 元」，也可以问我预算。</view>
       </view>
       <view wx:for="{{messages}}" wx:key="id" class="turn {{item.role==='user'?'mine':'theirs'}}">
         <view wx:if="{{item.role==='assistant'}}" class="speaker"><image class="avatar" src="/assets/pine/song.svg" mode="aspectFit"/>小松<text wx:if="{{item.source}}" class="hint"> · {{item.source}}</text></view>
         <view class="bubble"><view class="message-text">{{item.text}}</view>
+          <view wx:if="{{item.receipt}}" class="receipt">
+            <view class="row-note">{{item.receipt.detail}}</view>
+            <view class="row receipt-actions">
+              <button class="link" disabled="{{busy}}" data-id="{{item.receipt.id}}" bindtap="editReceipt">查看记录</button>
+              <button class="link" disabled="{{busy}}" data-id="{{item.receipt.id}}" bindtap="undoReceipt">撤销记账</button>
+            </view>
+          </view>
           <view wx:if="{{item.caption}}" class="changes"><text class="change-title">{{item.caption}}</text><view wx:for="{{item.lines}}" wx:key="*this" wx:for-item="line" class="change-line">{{line}}</view></view>
           <view wx:if="{{item.card}}" class="budget-card">
             <view class="row"><text class="hint">{{item.card.month}} · {{item.card.title}}</text><text class="amount {{item.card.negative ? 'gap' : ''}}">{{item.card.value}}</text></view>
@@ -50,6 +57,7 @@
   <view class="compose {{keyboardHeight?'keyboard-open':''}}">
     <view wx:if="{{error}}" class="warn composer-error">{{error}}</view>
     <view wx:if="{{!busy && !hasText && !keyboardHeight && voicePhase === 'idle'}}" class="quick-prompts">
+      <button bindtap="prompt" data-text="记一笔 ">记一笔</button>
       <button bindtap="prompt" data-text="{{reviewPrompt}}">{{month}} 复盘</button>
       <button bindtap="prompt" data-text="{{known ? '结合我的收入和固定开支，帮我规划下个月的收支' : '我每月到手'}}">{{known ? '下月预算' : '填收入'}}</button>
       <button bindtap="prompt" data-text="按现在的预算，我每月能存多少？">能存多少</button>
@@ -61,7 +69,7 @@
           value="{{inputValue}}" focus="{{focus}}" bindfocus="inputFocus" bindinput="edit" bindblur="blur" bindconfirm="confirmSend"
           bindkeyboardheightchange="keyboard" confirm-type="send" hold-keyboard="{{true}}"
           adjust-position="{{false}}" show-confirm-bar="{{false}}" auto-height disabled="{{busy}}"
-          placeholder="{{busy ? '正在回复…' : '问问小松…'}}" placeholder-class="chat-placeholder"/>
+          placeholder="{{busy ? '正在回复…' : '记一笔，或问问小松…'}}" placeholder-class="chat-placeholder"/>
           <button class="send-btn {{!hasText || busy || voicePhase!=='idle' ? 'inactive' : ''}}" form-type="submit" bindtouchstart="startSendTouch" bindtouchend="endSendTouch" bindtouchcancel="endSendTouch" bindtap="tapSend" disabled="{{!hasText || busy || voicePhase!=='idle'}}" loading="{{busy}}">发送</button>
         </view>
         <view wx:if="{{dictationHint}}" class="dictation-tip">

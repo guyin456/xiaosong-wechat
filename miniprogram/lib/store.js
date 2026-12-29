@@ -4,7 +4,7 @@ const { starterFrom } = require('./personal');
 const journal = require('./journal');
 const { reconcile } = require('./reconcile');
 const PREFIX = 'squirrel-v1-';
-let catalogSync = false;
+let catalogSync = false, expenseCategory = false;
 let actor = '', generation = 0, chatVersion = 0;
 let active = 'device',
   connected = false,
@@ -50,7 +50,7 @@ function checkedLedger() {
 // journal edits bump its revision. Local rewrites also change the batch IDs.
 let home = null;
 function homeStamp(scope,uid,today,revision,count,version,index) {
-  return JSON.stringify([1,scope,uid,today,revision,count,version,index]);
+  return JSON.stringify([2,scope,uid,today,revision,count,version,index]);
 }
 function homeView(today, build) {
   context();
@@ -157,6 +157,14 @@ function chooseJar(key, jar) {
   if (jar) choices[key] = jar;
   else delete choices[key];
   write(active + '-jar-choices', choices);
+}
+function forgetJar(key) {
+  const choices=jarChoices();
+  let dirty=false;
+  for (const [id,choice] of Object.entries(choices)) {
+    if (choice===key) { delete choices[id]; dirty=true; }
+  }
+  if (dirty) write(active+'-jar-choices',choices);
 }
 function ownEntries(entries) {
   const normalized = bills.normalize({ entries, files: [] }).entries;
@@ -414,6 +422,7 @@ async function connect(enroll = false, expected = '') {
     if (read('last-account','') !== scope) write('last-account',scope);
     familySnapshot = null;
     currentFamily = info?.family || null;
+    expenseCategory=session.expenseCategory===true;
     chatVersion++;
   } catch (e) {
     ({ active, snapshot, connected, actor, catalogSync } = previous);
@@ -502,6 +511,16 @@ async function saveProfile(profile, expected, starter = null) {
   write(active + '-profile', next);
   snapshot = next;
   return next;
+}
+// Receipts only update the local conversation. No plan revision or network
+// write is needed after the journal transaction has already committed.
+function saveReceipt(agent,submitted) {
+  context();
+  if (active!=='device' && !connected) throw new Error('请先连接账本。');
+  const composer=snapshot.composer===submitted ? '' : snapshot.composer || '';
+  const next={...snapshot,agent:{...agent,baseRevision:snapshot.revision},composer};
+  write(active+'-profile',next);
+  snapshot=next;
 }
 function agentState() {
   context();
@@ -686,10 +705,11 @@ module.exports = {
   checkedLedger, homeView,
   savingGoal: () => checked ? checked.saving : notebook().saving,
   catalogLocalOnly: () => connected && !catalogSync,
+  canSuggestCategory: () => connected && expenseCategory,
   updateJournal, familyLink, rememberFamily, cachedFamily, cacheFamily,
   mergeJournal,
   jarChoices,
-  chooseJar,
+  chooseJar, forgetJar,
   saveProfile,
   agentState,
   saveAgent,
@@ -699,7 +719,7 @@ module.exports = {
   enableAssistant,
   setAI,
   composerText,
-  saveComposerText,
+  saveComposerText, saveReceipt,
   importEntries, importToken, migration,
   classifyNew,
   correct,

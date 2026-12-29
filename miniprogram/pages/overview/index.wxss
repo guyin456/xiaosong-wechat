@@ -232,7 +232,11 @@
 
 .page .scope-switch button { font-size:26rpx; padding:16rpx 0; }
 .page .jar-bind { grid-column:1/-1; width:100%; min-height:66rpx; text-align:left; border-top:1rpx solid var(--line); margin-top:16rpx; padding-top:12rpx; font-size:24rpx; color:var(--muted); }
-.jar-bind > text:first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.jar-grid .money-jar.remainder { grid-column:1/-1; order:1; background:var(--mist); }
+.page .jar-bind { gap:6rpx; padding-top:2rpx; margin-bottom:-14rpx; }
+.page button.jar-config { display:flex; align-items:center; gap:8rpx; min-width:0; flex:1; min-height:78rpx; }
+.page button.jar-delete { color:var(--danger); min-height:78rpx; min-width:74rpx; flex:none; }
+.jar-config > text:first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .bind-tip { white-space:nowrap; color:var(--primary); font-weight:600; }
 .household-other { margin-top:24rpx; }
 .family-line { padding:20rpx 0; border-bottom:1rpx solid var(--line); }

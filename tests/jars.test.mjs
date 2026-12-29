@@ -162,3 +162,41 @@ test('household totals reconcile once through holds, payments, refunds and unass
   assert.equal(details.get('custom-home').length,2);
   assert.equal(jars.household(book,'2025-04').summary.held,'¥1,000');
 });
+
+test('annual plans collect items across categories, distinguish parents, and let pins and refunds follow their original',()=>{
+  const {annualMatcher,category}=require('../miniprogram/lib/bookkeeping');
+  const defs=[
+    {key:'custom-gifts',name:'平时送礼',paths:['人情往来']},
+    {key:'fixed-mom',name:'母亲节礼物',rule:{interval:12}},
+    {key:'repeat-dad',name:'父亲节预算',annual:{reserveFrom:'2025-01-01'}},
+    {key:'repeat-insurance',name:'汽车保险',annual:{reserveFrom:'2025-01-01'}},
+    {key:'living-rest',name:'其他生活费'}
+  ];
+  const row=(key,date,note)=>({key,date,merchant:note,categoryPath:'人情往来 / 礼物',reportKind:'expense'});
+  const entries=[row('x','2026-05-10','给妈妈买鲜花'),row('y','2026-06-20','送爸爸礼物'),
+    row('z','2026-05-10','妈妈生日礼物'),row('a','2026-05-10','给妈妈生活费'),
+    row('b','2026-05-10','鲜花'),row('c','2026-05-01','母亲节大餐'),row('d','2026-05-11','车险续保'),
+    {key:'r',refundOf:'x',reportKind:'refund',date:'2026-06-03'}];
+  assert.deepEqual([...jars.assignments(defs,entries).values()],['fixed-mom','repeat-dad','custom-gifts','custom-gifts',
+    'custom-gifts','fixed-mom','repeat-insurance','fixed-mom']);
+  assert.equal(jars.assignments(defs,entries,{x:'custom-gifts'}).get('r'),'custom-gifts');
+  assert.equal(annualMatcher([...defs,{key:'another',name:'母亲节鲜花',annual:{}}])(entries[0]),null);
+  assert.equal(category('送妈妈鲜花'),'人情往来 / 礼物');
+  assert.equal(category('花店晚香玉','expense',{added:['e:自定义 / 晚香玉'],hidden:[]}),'自定义 / 晚香玉');
+});
+test('removing generated budget cards updates their source and keeps unrelated settings',()=>{
+  const {remove}=require('../miniprogram/lib/jar-plan');
+  const defs=jars.definitions(profile.settings);
+  for (const key of ['fixed-rent','fixed-internet','living-food','repeat-birthday','living-fixedOther']) {
+    const def=defs.find(d=>d.key===key);
+    assert.ok(def,key);
+    const state=remove({profile},def,null);
+    const next=finance.settingsFrom(state.profile.settings);
+    assert.ok(!jars.definitions(next).some(item=>item.key===key),key);
+    assert.equal(next.spend,profile.settings.spend);
+    assert.ok(next.recurring.some(r=>r.id==='fund'));
+    if(key!=='repeat-birthday') assert.equal(next.annualExpenses.length,1);
+    else assert.ok(!state.agent.draft.items.some(item=>item.id==='birthday'));
+  }
+  assert.throws(()=>remove({profile},{key:'living-rest'}),/预算/);
+});

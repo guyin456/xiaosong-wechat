@@ -101,4 +101,4 @@ function interpret(body) {
     reply: '当前使用基础规划。可以说「每月到手 12000，存款 3 万，生活费 4500，想存到 10 万」。' };
   return { intent: 'update', changes, reply: '请核对下面识别到的金额。' };
 }
-module.exports = { interpret };
+module.exports = { interpret, amount };

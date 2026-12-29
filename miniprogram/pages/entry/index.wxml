@@ -20,6 +20,7 @@
     <view class="row">
       <text wx:if="{{expression}}" class="equation">{{expression}}</text>
       <text wx:else class="caption">{{kind==='expense' ? '支出金额' : kind==='income' ? '收入金额' : kind==='refund' ? '退款金额' : '金额'}}</text>
+      <button wx:if="{{!editing && !waiting && !busy && !amount && !note && !category && !original && kind==='expense' && date===today && !formChanged}}" class="say-entry" bindtap="sayEntry"><image src="/assets/pine/chat.svg" aria-hidden="true"/>一句话记账</button>
       <picker mode="date" value="{{date}}" end="{{today}}" data-key="date" bindchange="input">
         <view class="date"><image class="small-icon" src="/assets/pine/calendar.svg" aria-hidden="true"/>{{date === today ? '今天' : date}} <view class="chevron"></view></view>
       </picker>
@@ -69,7 +70,7 @@
     </picker>
     <view wx:if="{{original}}" class="row option"><image class="small-icon" src="/assets/pine/grid.svg" aria-hidden="true"/><text>跟随原分类</text><text class="merchant">{{category}}</text></view>
     <button wx:else class="row option category" bindtap="category" disabled="{{busy || waiting}}">
-      <image class="small-icon" src="/assets/pine/grid.svg" aria-hidden="true"/><text>分类</text><view class="row"><image wx:if="{{category && icon}}" class="cat-icon" src="{{icon}}"/><text>{{category || '自动分类'}}</text> <view class="chevron"></view></view>
+      <image class="small-icon" src="/assets/pine/grid.svg" aria-hidden="true"/><text>分类</text><view class="row"><image wx:if="{{category && icon || autoIcon}}" class="cat-icon" src="{{category ? icon : autoIcon}}"/><text>{{category || autoCategory || '自动分类'}}</text> <view class="chevron"></view></view>
     </button>
     <button wx:if="{{canSync}}" class="share row" disabled="{{busy}}" bindtap="toggle" role="switch" aria-checked="{{sharing}}">
       <image class="small-icon" src="/assets/pine/shared.svg" aria-hidden="true"/><text>同步到家庭账本</text><view class="tick {{sharing ? 'on' : ''}}"><view/></view>
