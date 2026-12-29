@@ -1,4 +1,4 @@
-const { CashBills: bills } = require('./engine');
+const { CashBills: bills, CashPlan } = require('./engine');
 const logic = require('./plan');
 const { starterFrom } = require('./personal');
 const journal = require('./journal');
@@ -39,11 +39,49 @@ function checkedLedger() {
   context();
   if (checked) return checked.ledger;
   const book = notebook();
-  const result = reconcile(openedRows || ledger(), book);
+  const source = openedRows || ledger();
+  const result = reconcile(source, book);
   openedRows = null;
   require('./classification').annotate(result.rows, book.catalog);
-  checked = {ledger:result,saving:book.saving};
+  checked = {ledger:result,saving:book.saving,count:source.length,revision:book.revision};
   return result;
+}
+// Cloud imports are append-only, corrections bump the bill version and
+// journal edits bump its revision. Local rewrites also change the batch IDs.
+let home = null;
+function homeStamp(scope,uid,today,revision,count,version,index) {
+  return JSON.stringify([1,scope,uid,today,revision,count,version,index]);
+}
+function homeView(today, build) {
+  context();
+  if (!connected || !actor || background || syncMessage || !catalogSync) return build();
+  if (home?.today === today) return home.view;
+  const view=build();
+  if (!checked) return view;
+  home={today,view};
+  try {
+    const index=read(active+'-ledger',null);
+    const saved=read(active+'-bill-version',null);
+    if (index && saved?.uid===actor && Number.isSafeInteger(saved.version)) {
+      const stamp=homeStamp(active,actor,today,checked.revision,checked.count,saved.version,index);
+      write(active+'-home',{stamp,view});
+    }
+  } catch { /* A full storage quota must never prevent opening the ledger. */ }
+  return view;
+}
+// This is only called after WeChat confirmed BOTH account identifiers.
+// Reveal the matching totals before the batch reads, keeping every record
+// action locked until all pages have passed the existing integrity checks.
+function verifiedHome(scope,uid,info,index) {
+  if (!Number.isSafeInteger(info.count) || !Number.isSafeInteger(info.version) ||
+      !Number.isSafeInteger(info.notes?.revision)) return null;
+  const today=CashPlan.today();
+  const stamp=homeStamp(scope,uid,today,info.notes.revision,info.count,info.version,index);
+  const cached=wx.getStorageSync(PREFIX+scope+'-home');
+  const view=cached?.view;
+  return cached?.stamp===stamp && view?.today===today && view.month===today.slice(0,7) &&
+    Array.isArray(view.recent) && [view.netValue,view.income,view.balance].every(v=>typeof v==='string')
+    ? {today,view} : null;
 }
 let writingNotes = false, currentFamily = null, familySnapshot = null;
 function cachedFamily() { return connected && currentFamily?.id === familySnapshot?.id ? familySnapshot : null; }
@@ -102,7 +140,7 @@ async function updateJournal(change, expectedRevision, expectedScope, family) {
     }
     if (scope !== active) throw new Error('已保存到原账本，请重新打开。');
     write(scope + '-journal', saved);
-    checked = null;
+    home = checked = null;
     return saved;
   } finally { writingNotes = false; }
 }
@@ -149,7 +187,7 @@ function saveLedger(entries) {
     }
     write(active + '-ledger', swap);
     ledgerRevision++;
-    checked = openedRows = null;
+    home = checked = openedRows = null;
   } catch (e) {
     for (const doc of Object.values(swap)) wx.removeStorageSync(PREFIX + active + '-batch-' + doc);
     throw e;
@@ -166,7 +204,7 @@ function appendMigration(entries) {
   try {
     write(active + '-ledger', { ...index, [id]:id });
     ledgerRevision++;
-    checked = openedRows = null;
+    home = checked = openedRows = null;
   } catch (err) {
     wx.removeStorageSync(PREFIX + active + '-batch-' + id);
     throw err;
@@ -187,7 +225,7 @@ async function request(action, data = {}) {
   try {
     response = await wx.cloud.callFunction({ name: 'wealth', data: { ...(actor && action !== 'session' && { actor }), ...data, action } });
   } catch {
-    throw new Error('微信云账本暂时无法连接。你可以继续使用本机规划，稍后重试连接。');
+    throw Object.assign(new Error('暂时无法连接账本，请检查网络后重试。'), {code:'NETWORK'});
   }
   const result = response.result;
   if (!result || !result.ok)
@@ -198,9 +236,14 @@ async function request(action, data = {}) {
 }
 let background = null, reconnecting = null, syncMessage = '';
 const syncListeners = new Set();
-function watchSync(fn) {
+const previewListeners = new Set();
+function watchSync(fn,preview) {
+  if (preview) previewListeners.add(preview);
   syncListeners.add(fn);
-  return () => syncListeners.delete(fn);
+  return () => {
+    syncListeners.delete(fn);
+    if (preview) previewListeners.delete(preview);
+  };
 }
 function syncChanged() {
   for (const listener of syncListeners) {
@@ -228,19 +271,42 @@ async function downloadBills(credentials, attempt, minimum) {
 }
 // Called only AFTER session verifies the expected WeChat scope. The random
 // account id also has to match, including after closing and reopening a book.
-function verifiedCache(scope, uid, info) {
+function readBatch(key) {
+  if (!wx.getStorage) return wx.getStorageSync(key);
+  return new Promise(resolve => wx.getStorage({
+    key, success:res=>resolve(res.data), fail:()=>resolve(null),
+  }));
+}
+async function verifiedCache(scope, uid, info, attempt, preview) {
   if (!info || !uid || wx.getStorageSync(PREFIX + scope + '-uid') !== uid) return null;
   try {
     const index = wx.getStorageSync(PREFIX + scope + '-ledger');
     if (!index || typeof index !== 'object') return null;
+    let summary=null;
+    if (preview) {
+      try { summary=verifiedHome(scope,uid,info,index); } catch { /* optional cache */ }
+      if (summary) {
+        const {netValue,income,balance}=summary.view;
+        for (const listener of previewListeners) {
+          try { listener({netValue,income,balance}); } catch { /* closed page */ }
+        }
+      }
+    }
     const entries = [], byKey = new Map();
-    for (const id of Object.values(index)) {
-      const rows = wx.getStorageSync(PREFIX + scope + '-batch-' + id);
-      if (!Array.isArray(rows) || !rows.length) return null;
-      for (const row of rows) {
-        if (!row?.key || byKey.has(row.key) || !row.date || !Number.isSafeInteger(row.cents)) return null;
-        byKey.set(row.key,row);
-        entries.push(row);
+    // Keep the JS thread available for the keypad while a year's worth of
+    // bills crosses the storage bridge. Preserve page order and bound fan-out.
+    const ids = Object.values(index);
+    for (let i=0; i<ids.length; i+=6) {
+      assertAttempt(attempt);
+      const pages = await Promise.all(ids.slice(i,i+6).map(id=>readBatch(PREFIX + scope + '-batch-' + id)));
+      assertAttempt(attempt);
+      for (const rows of pages) {
+        if (!Array.isArray(rows) || !rows.length) return null;
+        for (const row of rows) {
+          if (!row?.key || byKey.has(row.key) || !row.date || !Number.isSafeInteger(row.cents)) return null;
+          byKey.set(row.key,row);
+          entries.push(row);
+        }
       }
     }
     const saved = wx.getStorageSync(PREFIX + scope + '-bill-version'); // Written only after a complete sync.
@@ -258,7 +324,7 @@ function verifiedCache(scope, uid, info) {
         else delete row[field];
       }
     }
-    return {entries,current:true,dirty:gap > 0};
+    return {entries,current:true,dirty:gap > 0,summary:gap ? null : summary};
   } catch { return null; }
 }
 function installBills(entries, info, dirty) {
@@ -269,7 +335,7 @@ function installBills(entries, info, dirty) {
   } else if (dirty) {
     write(active + '-bill-version',{uid:actor,version:info.version});
   }
-  checked = null;
+  home = checked = null;
   openedRows = entries;
 }
 async function refreshInBackground(credentials,attempt,info,minimum) {
@@ -282,7 +348,7 @@ async function refreshInBackground(credentials,attempt,info,minimum) {
     if (['AUTH','CLOSED','CLOSING'].includes(err.code)) {
       connected = false;
       actor = '';
-      checked = openedRows = null;
+      home = checked = openedRows = null;
       snapshot = {profile:null,revision:0};
       syncMessage = '请重新验证微信身份。';
     } else syncMessage = '显示上次同步的流水，下拉重试';
@@ -314,7 +380,9 @@ async function connect(enroll = false, expected = '') {
   const [page, notes] = info ? [info.page,info.notes] :
     await Promise.all([request('getPlan', credentials), request('getJournal', credentials)]);
   assertAttempt(attempt);
-  const cache = verifiedCache(scope,credentials.actor,info);
+  const cache = await verifiedCache(scope,credentials.actor,info,attempt,
+    !connected && active===scope && !!expected && session.catalogSync===true);
+  assertAttempt(attempt);
   const minimum = Math.max(cache?.entries.length || 0, info?.count || 0);
   const defer = !!(expected && cache?.entries.length && !cache.current);
   const reuse = cache?.current || defer;
@@ -324,30 +392,32 @@ async function connect(enroll = false, expected = '') {
   active = scope;
   actor = credentials.actor;
   connected = true;
-  checked = openedRows = null;
+  home = checked = openedRows = null;
   try {
-    if (read(scope + '-uid', '') && read(scope + '-uid', '') !== actor) purge(scope);
-    const localCatalog = read(scope + '-journal', {}).catalog;
+    const priorUid = read(scope + '-uid', '');
+    if (priorUid && priorUid !== actor) purge(scope);
+    const priorNotes = read(scope + '-journal',null);
+    const localCatalog = priorNotes?.catalog;
     catalogSync = session.catalogSync === true;
     const cachedNotes = !notes.catalog && localCatalog ? { ...notes, catalog:localCatalog } : notes;
     const validated = journal.validate(cachedNotes);
-    const priorNotes = read(scope + '-journal',null);
     const cached = read(scope + '-profile', {});
     snapshot = { profile: page.profile, starter: starterFrom(page.starter), revision: page.revision, composer: cached.composer || '' };
     if (cached.agent?.baseRevision === page.revision) snapshot.agent = cached.agent;
     if (defer) openedRows = entries;
     else installBills(entries,info,!reuse || cache.dirty);
+    if (cache?.summary) home=cache.summary;
     if (!priorNotes || priorNotes.revision !== validated.revision || !info ||
         JSON.stringify(priorNotes) !== JSON.stringify(validated)) write(scope + '-journal',validated);
     if (JSON.stringify(cached) !== JSON.stringify(snapshot)) write(scope + '-profile',snapshot);
-    if (read(scope + '-uid','') !== actor) write(scope + '-uid',actor);
+    if (priorUid !== actor) write(scope + '-uid',actor);
     if (read('last-account','') !== scope) write('last-account',scope);
     familySnapshot = null;
     currentFamily = info?.family || null;
     chatVersion++;
   } catch (e) {
     ({ active, snapshot, connected, actor, catalogSync } = previous);
-    checked = openedRows = null;
+    home = checked = openedRows = null;
     throw e;
   }
   if (defer) background = refreshInBackground(credentials,attempt,info,minimum);
@@ -364,14 +434,14 @@ function purge(scope) {
     for (let i=0;i<pending.total;i+=require('./migration').SIZE) wx.removeStorageSync(prefix + 'qing-job-' + pending.id + '-' + i);
   wx.removeStorageSync(prefix + 'qing-job');
   const cache = Object.values(wx.getStorageSync(prefix + 'ledger') || {}).map(v => 'batch-' + v);
-  for (const name of ['uid','profile','journal','ledger','bill-version','jar-choices','deepseek','speech',...cache])
+  for (const name of ['uid','profile','journal','ledger','bill-version','home','jar-choices','deepseek','speech',...cache])
     wx.removeStorageSync(prefix + name);
   for (const key of keys()) if (key.startsWith(prefix)) wx.removeStorageSync(key);
   wx.removeStorageSync('squirrel-channel-' + scope);
 }
 function device() {
   currentFamily = familySnapshot = null;
-  background = reconnecting = checked = openedRows = null;
+  background = reconnecting = home = checked = openedRows = null;
   syncMessage = '';
   generation++;
   chatVersion++;
@@ -613,7 +683,7 @@ module.exports = {
   allowSpeech: value => write(agentScope() + '-speech', value === true),
   ledger,
   notebook,
-  checkedLedger,
+  checkedLedger, homeView,
   savingGoal: () => checked ? checked.saving : notebook().saving,
   catalogLocalOnly: () => connected && !catalogSync,
   updateJournal, familyLink, rememberFamily, cachedFamily, cacheFamily,

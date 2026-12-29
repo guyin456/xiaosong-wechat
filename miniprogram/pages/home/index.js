@@ -4,10 +4,13 @@ const { CashPlan } = require('../../lib/engine');
 const { dashboard, cash, periods, recentRange, recentPage } = require('../../lib/ledger-view');
 
 Page({
-  data: { locked:true, lockError:'', busy:false, recent:[], periods, rangeOpen:false, customOpen:false, rangeError:'' },
+  data: { locked:true, preview:null, lockError:'', busy:false, recent:[], periods, rangeOpen:false, customOpen:false, rangeError:'' },
   onShow() {
+    this.visible = true;
     this.offSync?.();
-    this.offSync = store.watchSync(()=>this.render());
+    this.offSync = store.watchSync(()=>this.render(),totals=>{
+      if (this.data.locked && this.owner===store.agentScope()) this.setData({preview:totals});
+    });
     this.offJob?.();
     let first = true;
     this.offJob = store.migration.watch(job => {
@@ -18,10 +21,11 @@ Page({
     this.render();
     if (this.data.locked) return this.reconnect();
   },
-  onHide() { this.offJob?.(); this.offSync?.(); },
-  onUnload() { this.offJob?.(); this.offSync?.(); },
+  onHide() { this.visible=false; this.offJob?.(); this.offSync?.(); },
+  onUnload() { this.visible=false; this.offJob?.(); this.offSync?.(); },
   dismiss() { if (store.migration.status()?.state === 'done') store.migration.discard(); },
   pickMonth(e) {
+    if (this.data.locked) return;
     const value = e.detail?.value;
     if (!CashPlan.validDay(value + '-01') || value > CashPlan.today().slice(0,7)) return;
     this.chosen = value;
@@ -78,26 +82,38 @@ Page({
   },
   render() {
     if (this.owner !== store.agentScope()) {
+      if (this.data.lockError) this.setData({lockError:''});
       this.owner = store.agentScope();
       this.resetRecent();
       this.chosen = '';
     }
     const state = store.status();
+    const today = CashPlan.today();
     if (state.cloud && !state.connected) {
+      this.chosen = '';
       this.resetRecent();
-      this.setData({period:null,saving:null,recentCount:0,recentNet:'',rangeText:'', locked:true, lockError:state.syncMessage || this.data.lockError, recent:[], net:'', netValue:'', balance:'', income:'', hasBills:false, pending:0 });
+      this.setData({
+        today, month:today.slice(0,7), isCurrent:true,
+        monthName:today.slice(0,4) + ' 年 ' + Number(today.slice(5,7)) + ' 月',
+        locked:true, preview:null, lockError:state.syncMessage || this.data.lockError, syncing:false, syncMessage:'',
+        period:null, saving:null, recent:[], recentCount:0, recentPages:0, recentPage:0, recentNet:'',
+        rangeText:'', net:'', netValue:'', balance:'', income:'', hasBills:false, hasMonth:false,
+        pending:0, pendingMonth:'', job:null,
+      });
       return;
     }
-    const dashboardData=dashboard(store.checkedLedger(),CashPlan.today(),this.chosen || undefined,this.filter,this.recentIndex);
-    this.recentIndex=dashboardData.recentPage;
-    const goal=store.savingGoal();
-    const through=[CashPlan.today().slice(0,7),dashboardData.month].sort()[0];
-    const saved=goal?require('../../lib/savings').savedThrough(goal,through):0;
-    const saving=goal?{name:goal.name,percent:Math.min(100,Math.floor(saved*100/goal.cents)),
-      left:cash(Math.max(0,goal.cents-saved))}:null;
-    this.setData({ locked:false, lockError:'', cloud:state.cloud,saving,
-      syncing:state.syncing, syncMessage:state.syncMessage,
-      ...dashboardData });
+    const build=()=>{
+      const view=dashboard(store.checkedLedger(),today,this.chosen || undefined,this.filter,this.recentIndex);
+      const goal=store.savingGoal();
+      const through=[today.slice(0,7),view.month].sort()[0];
+      const saved=goal?require('../../lib/savings').savedThrough(goal,through):0;
+      const saving=goal?{name:goal.name,percent:Math.min(100,Math.floor(saved*100/goal.cents)),
+        left:cash(Math.max(0,goal.cents-saved))}:null;
+      return {...view,saving};
+    };
+    const view=!this.chosen && !this.filter && !this.recentIndex ? store.homeView(today,build) : build();
+    this.recentIndex=view.recentPage;
+    this.setData({locked:false,preview:null,lockError:'',cloud:state.cloud,syncing:state.syncing,syncMessage:state.syncMessage,...view});
   },
   async reconnect(refresh = false) {
     if (this.connecting) return;
@@ -107,9 +123,10 @@ Page({
       if (refresh === true && store.status().connected) await store.connect();
       else await store.ensureOnline();
     } catch (error) {
+      if (!this.visible) return;
       if (store.status().connected) ui.toast(error.message);
       else this.setData({ lockError:error.message });
-    } finally { this.connecting = false; this.render(); }
+    } finally { this.connecting = false; if (this.visible) this.render(); }
   },
   async onPullDownRefresh() {
     try {
@@ -148,7 +165,7 @@ Page({
       savings:'/pages/savings/index?month='+month, assistant:'/pages/assistant/index?month=' + month, jars:'/pages/overview/index?month=' + month, imported:'/statements/index?month=' + (this.data.job?.month || month), bills:'/statements/index?month=' + month,
       summary:'/statements/index?stats=1&month=' + month,
       check:'/statements/index?check=1&month=' + this.data.pendingMonth }[to];
-    if (this.data.locked && to !== 'account') return;
+    if (this.data.locked && to !== 'account' && to !== 'entry') return;
     if (to === 'day' && id) return wx.navigateTo({ url:'/pages/entry/index?id=' + encodeURIComponent(id) });
     if (to === 'day' && bill) return wx.navigateTo({url:'/pages/entry/index?bill=' + encodeURIComponent(bill)});
     if (to === 'day' && CashPlan.validDay(day))

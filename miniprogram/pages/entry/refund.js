@@ -1,4 +1,5 @@
 const links = require('../../lib/refunds');
+const { calculate } = require('../../lib/amount');
 const { cash,line } = require('../../lib/ledger-view');
 const { channelOf } = require('../../lib/reconcile');
 const { channels } = require('../../lib/journal');
@@ -42,8 +43,9 @@ module.exports = store => ({
     if (this.data.busy || store.agentScope()!==this.scope) return;
     const {key}=event.currentTarget.dataset;
     const paid=links.find(store.checkedLedger().rows,key);
-    if (!links.isPurchase(paid) || paid.date>this.data.date ||
-        links.available(paid)<Math.round(Number(this.data.amount)*100))
+    const {cents,error}=calculate(this.data.amount);
+    if (error) return this.setData({error});
+    if (!links.isPurchase(paid) || paid.date>this.data.date || links.available(paid)<cents)
       return this.setData({error:'请核对原订单、退款日期和金额。'});
     this.setOrder(paid,true);
   },
@@ -59,7 +61,10 @@ module.exports = store => ({
         const channel = channelOf(paid);
         if (channels[channel]) Object.assign(fields,{channel,channelName:channels[channel],
           channelIndex:this.data.channels.findIndex(c=>c.key===channel)});
-        if (!this.data.amount) fields.amount = String(links.available(paid,this.current)/100);
+        if (!this.data.amount) {
+          fields.amount = String(links.available(paid,this.current)/100);
+          this.amountEdited=false;
+        }
         if (this.family && !this.override)
           fields.sharing = this.family.enabled && !!paid.manualId && this.family.linked.includes(paid.manualId);
       }
@@ -71,7 +76,7 @@ module.exports = store => ({
     this.previewJar();
   },
   chooseOrder() {
-    if (this.data.busy || store.agentScope() !== this.scope) return;
+    if (this.data.busy || this.data.waiting || store.agentScope() !== this.scope) return;
     wx.hideKeyboard?.();
     const {date}=this.data;
     this.candidates = store.checkedLedger().rows.filter(row=>links.isPurchase(row) &&

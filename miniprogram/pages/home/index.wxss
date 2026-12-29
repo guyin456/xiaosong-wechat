@@ -67,3 +67,12 @@
 .range-summary { flex-wrap:wrap; font-size:24rpx; color:var(--muted); margin:0 4rpx 14rpx; }
 .range-summary .amount { color:var(--ink); font-size:25rpx; }
 .pagination { margin:18rpx 0 0; padding:0 8rpx; }
+
+.waiting .net,.waiting .figure { color:var(--caption); opacity:.55; }
+.recent-placeholder .section-title { margin:34rpx 4rpx 20rpx; }
+.placeholder-line { height:116rpx; }
+.placeholder-line view { height:24rpx; background:var(--mist); border-radius:16rpx; }
+.placeholder-line view:first-child { width:64rpx; height:64rpx; border-radius:50%; }
+.placeholder-line view:nth-child(2) { width:32%; margin-right:auto; }
+.placeholder-line view:last-child { width:16%; }
+.reconnect .row-note { margin-bottom:22rpx; }

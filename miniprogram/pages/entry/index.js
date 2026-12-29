@@ -6,16 +6,50 @@ const { channels, kinds } = require('../../lib/journal');
 const { familyKey } = require('../../lib/reconcile');
 const options = (map) => Object.keys(map).map((key) => ({ key, label: map[key] }));
 const art=require('../../lib/icons');
+const calculator=require('../../lib/amount');
+const keys=['7','8','9','÷','4','5','6','×','1','2','3','−','.','0','⌫','+'];
+const spoken={'÷':'除以','×':'乘以','−':'减','+':'加','⌫':'退格','.':'小数点'};
 const optionsList = () => options({...kinds,transfer:'划转',review:'待核对'});
 const preference = (scope) => 'squirrel-channel-' + scope;
 Page({
   ...require('./refund')(store),
   data: {
-    amount: '', note: '', date: '', kind: 'expense', channel: 'wechat', category: '',
+    keys:keys.map(key=>({key,label:spoken[key] || key,op:calculator.operator.test(key)})),
+    amount: '', total:'', expression:'', note: '', date: '', kind: 'expense', channel: 'wechat', category: '',
     kinds: options(kinds), channels: options(channels), sharing: false, error: '', busy: false,
   },
   onLoad(options = {}) {
     this.scope = store.agentScope();
+    const state = store.status();
+    if (state.cloud && !state.connected) {
+      // A draft can be typed immediately, but no cached preferences, records
+      // or family defaults are used until WeChat confirms the current book.
+      this.pendingOptions=options;
+      const today=CashPlan.today();
+      this.setData({today,date:CashPlan.validDay(options.date || '') ? options.date : today,
+        waiting:true,channelName:'请选择'});
+      return this.resumeEntry();
+    }
+    this.openForm(options);
+  },
+  onUnload() { this.gone=true; },
+  async resumeEntry() {
+    if (!this.pendingOptions || this.connecting) return;
+    this.connecting=true;
+    this.setData({connectionError:''});
+    try {
+      await store.ensureOnline();
+      if (this.gone) return;
+      if (this.scope!==store.agentScope() || !store.status().connected)
+        throw new Error('账本已切换，请返回重新记账。');
+      this.openForm(this.pendingOptions);
+      this.pendingOptions=null;
+      this.setData({waiting:false});
+    } catch (e) {
+      if (!this.gone) this.setData({connectionError:e.code==='NETWORK' ? '暂时无法连接，输入已保留在本页。' : e.message});
+    } finally { this.connecting=false; }
+  },
+  openForm(options) {
     const ledger = store.notebook();
     const jars=require('../../lib/jars');
     this.defs=jars.definitions(jars.settingsFor(store.status(),ledger.catalog?.jars));
@@ -43,8 +77,9 @@ Page({
     }
     const today = CashPlan.today();
     const last = wx.getStorageSync(preference(this.scope));
-    const channel = this.data.channels.some((item) => item.key === last) ? last : 'wechat';
-    const date = CashPlan.validDay(options.date || '') ? options.date : today;
+    const preferred=this.data.channels.some(item=>item.key===last) ? last : 'wechat';
+    const channel=this.editedChannel ? this.data.channel : preferred;
+    const date = this.data.date || (CashPlan.validDay(options.date || '') ? options.date : today);
     this.id = this.old?.id || 'm' + ui.id();
     this.family = store.familyLink();
     this.linked = !!this.family?.linked.includes(this.id);
@@ -63,7 +98,7 @@ Page({
       this.getOpenerEventChannel?.()?.on?.('charge', ({name,amount,jar,path}) => {
         this.jar=jar;
         const category = path || categories.fixedPath(name);
-        this.setData({ note:name, amount, category, icon:art.picture(category,'expense',ledger.catalog) });
+        this.setData({ note:name, amount, total:'', expression:'', category, icon:art.picture(category,'expense',ledger.catalog) });
         this.previewJar();
       });
     }
@@ -75,7 +110,7 @@ Page({
     this.previewJar();
   },
   previewJar() {
-    if (this.scope!==store.agentScope()) return;
+    if (this.scope!==store.agentScope() || !this.defs) return;
     if (this.bill && !this.order) return this.setData({personalJar:'',sharedJar:''});
     const {kind,category,note,sharing,date}=this.data;
     let personalJar='',sharedJar='';
@@ -97,9 +132,36 @@ Page({
     }
     this.setData({personalJar,sharedJar});
   },
+  showAmount(amount) {
+    const formula=calculator.operator.test(amount);
+    const pending=calculator.operator.test(amount.slice(-1));
+    const value=formula ? calculator.calculate(pending ? amount.slice(0,-1) : amount) : null;
+    const expression=formula ? amount.replace(/([+−×÷])/g,' $1 ').trim() + (pending ? '' : ' =') : '';
+    this.amountEdited=true;
+    // A zero can still become a decimal divisor. Do not move the keypad
+    // with a warning while the next digit is being entered.
+    this.setData({amount,expression,total:value?.result || '',error:''});
+  },
+  amountKey(event) {
+    if (this.data.busy || this.data.disabled) return;
+    const {key}=event.currentTarget.dataset;
+    const {amount}=this.data;
+    if (key==='=') {
+      const value=calculator.calculate(amount);
+      if (!value.result || value.cents<0) return this.setData({error:value.error});
+      this.showAmount(value.result);
+      this.amountEdited=false;
+      return;
+    }
+    try {
+      this.showAmount(calculator.press(amount,key,!this.amountEdited));
+    } catch (e) { this.setData({error:e.message}); }
+  },
   input(event) {
-    this.setData({ [event.currentTarget.dataset.key]: event.detail.value, error: '' });
-    if (event.currentTarget.dataset.key!=='amount') this.previewJar();
+    const key=event.currentTarget.dataset.key;
+    if (key==='amount') return this.showAmount(event.detail.value);
+    this.setData({ [key]:event.detail.value, error:'' });
+    this.previewJar();
   },
   select(event) {
     const { key, value } = event.currentTarget.dataset;
@@ -110,12 +172,13 @@ Page({
     this.previewJar();
   },
   channel(event) {
+    this.editedChannel=true;
     const channelIndex = Number(event.detail.value);
     const { key, label } = this.data.channels[channelIndex];
     this.setData({ channelIndex, channel:key, channelName:label });
   },
   category() {
-    if (this.data.busy) return;
+    if (this.data.busy || this.data.waiting) return;
     categories.open(this.data.kind,this.data.category, category => {
       this.setData({ category,icon:art.picture(category,this.data.kind,store.notebook().catalog),error:'' });
       this.picked = true;
@@ -198,12 +261,11 @@ Page({
     } catch (error) { this.setData({ busy: false, error: error.message }); }
   },
   async save() {
-    if (this.data.busy || this.data.disabled) return;
+    if (this.data.busy || this.data.disabled || this.data.waiting) return;
     const { kind, date, amount, note, channel, sharing } = this.data;
-    if (!/^\d{1,9}(\.\d{1,2})?$/.test(amount) || !(Number(amount) > 0))
-      return this.setData({ error: '金额需要大于 0，最多填两位小数。' });
+    const {cents,error}=calculator.calculate(amount);
+    if (error) return this.setData({error});
     if (date > this.data.today) return this.setData({ error: '请选择今天或之前的日期。' });
-    const cents = Math.round(Number(amount) * 100);
     const orderError = this.checkOrder(kind,cents,date);
     if (orderError) return this.setData({error:orderError});
     if (this.bill) return this.changeBill('save',cents);
