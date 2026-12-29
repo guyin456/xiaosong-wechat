@@ -73,7 +73,7 @@
         <view wx:if="{{info.missing}}" class="hint missing">此前有 {{info.missing}} 个月未核对。点上方月份可补录。</view>
         <view id="trial" wx:if="{{trial}}" class="trial">
           <view class="row slider-title">如果本月再花 <text class="number">{{info.extra}}</text></view>
-          <slider min="0" max="{{sliderMax}}" step="{{sliderStep}}" value="{{extra}}" activeColor="#1e5844" backgroundColor="#dec097" block-size="23" bindchanging="slide" bindchange="slide"/>
+          <slider min="0" max="{{sliderMax}}" step="{{sliderStep}}" value="{{extra}}" activeColor="{{sliderActive}}" backgroundColor="{{sliderTrack}}" block-size="23" bindchanging="slide" bindchange="slide"/>
           <view class="row result"><text>{{info.deficit?'预算缺口':'还能存'}} {{info.available}}</text><text>预计达成 {{info.eta}}</text></view>
         </view>
         <view class="actions" wx:if="{{info.selected}}">

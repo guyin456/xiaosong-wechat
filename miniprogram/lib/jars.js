@@ -221,7 +221,6 @@ function display(settings, month, rows, overrides) {
       name: item.name,
       paths:item.paths,
       linkText:item.paths.length ? item.paths.join('、') : '关联分类',
-      tone: cycle ? (item.rule ? 'clay' : 'honey') : ['plum', 'gold', 'rose'][bucket.length % 3],
       allocation: asMoney(item.allocation),
       spent: asMoney(item.spent),
       balance: asMoney(Math.abs(item.balance)),
@@ -245,10 +244,10 @@ function household(book,month,stats) {
   const family = require('./family');
   stats=stats||family.report(book,month);
   const rules = book.jars || [];
-  const buckets=rules.map((r,i)=>({...r,spent:0,entries:[],tone:['clay','gold','plum'][i%3]}));
+  const buckets=rules.map(r=>({...r,spent:0,entries:[]}));
   const members=[book.self || 'a',family.other(book.self || 'a')].flatMap((side,i)=>
     (book.views?.[side]?.jars||[]).map(j=>({...j,key:'member-'+side+'-'+j.key,
-      owner:i?'另一半':'我',tone:i?'gold':'rose',spent:0,entries:[]})));
+      owner:i?'另一半':'我',spent:0,entries:[]})));
   const rest={key:'other',name:'未分罐',spent:0,entries:[]};
   const fixed={key:'scheduled',name:'固定开销',spent:0,entries:[]};
   const byKey=new Map([...buckets,...members].map(b=>[b.key,b]));
@@ -282,7 +281,7 @@ function household(book,month,stats) {
   const actual=buckets.reduce((n,r)=>n+r.spent,0);
   const details=new Map([...buckets,...members,rest,fixed].map(b=>[b.key,b.entries.reverse()]));
   const card=b=>({
-    key:b.key,name:b.name,linkText:b.paths?.join('、') || '',owner:b.owner || '',count:b.entries.length,tone:b.tone,
+    key:b.key,name:b.name,linkText:b.paths?.join('、') || '',owner:b.owner || '',count:b.entries.length,
     allocation:asMoney(b.cents),spent:asMoney(b.spent),over:b.spent>b.cents,
     balance:asMoney(Math.abs(b.cents-b.spent)),fill:Math.round(100*Math.min(1,Math.max(0,1-b.spent/b.cents))),
   });

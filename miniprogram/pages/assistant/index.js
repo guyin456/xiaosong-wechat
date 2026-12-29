@@ -1,3 +1,4 @@
+const theme = require('../../lib/theme');
 const store = require('../../lib/store'),
   agent = require('../../lib/agent-client'),
   dialog = require('../../lib/dialog-plan'),
@@ -287,6 +288,7 @@ Page({
         : '点开手机输入法的工具栏，找到麦克风或「语音输入」。如果没有，请在输入法设置里启用语音输入，并允许该输入法访问麦克风。',
       showCancel: false,
       confirmText: '知道了',
+      confirmColor: theme.primary,
     });
   },
   resetSendTouch() {

@@ -1,8 +1,8 @@
 .privacy .hero {padding: 38rpx}
-.hero .row-note, .eyebrow {color: #d7eee5}
+.hero .row-note, .eyebrow {color: var(--caption)}
 .eyebrow {font-size: 24rpx; margin-bottom: 8rpx}
 .badges {display: flex; flex-wrap: wrap; gap: 10rpx; margin-top: 28rpx}
-.badges text {border-radius: 36rpx; padding: 9rpx 19rpx; background: rgba(255,255,255,.12); font-size: 23rpx}
+.badges text {border-radius: 36rpx; padding: 9rpx 19rpx; background: var(--surface); font-size: 23rpx}
 .privacy .explain {padding: 22rpx 0; border-bottom: 1rpx solid var(--line)}
 .privacy .list-sheet .row.hint {min-height: 92rpx; font-size: 24rpx}
 .subject {font-weight: 600; margin-top: 28rpx}

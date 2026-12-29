@@ -1,6 +1,6 @@
 <template name="collection">
   <view class="jar-grid {{items.length === 1 ? 'single' : ''}}">
-    <view role="button" wx:for="{{items}}" wx:key="key" class="money-jar {{item.tone}} {{item.over ? 'over' : ''}}"
+    <view role="button" wx:for="{{items}}" wx:key="key" class="money-jar {{item.over ? 'over' : ''}}"
       data-key="{{item.key}}" data-count="{{item.count}}" bindtap="openJar">
       <text wx:if="{{item.owner || item.published}}" class="jar-owner">{{item.owner || '已同步到家庭'}}</text>
       <view class="row jar-name">
@@ -164,7 +164,7 @@
         </view>
       </block>
       <block wx:elif="{{house}}">
-        <view class="hero household jar-hero">
+        <view class="hero jar-hero">
           <image class="scene" src="/assets/pine/ridges.svg" aria-hidden="true"/>
           <view class="pair foreground">
             <view><view class="hero-caption">共同钱罐预算</view><view class="amount">{{house.monthly.length ? house.allocation : '未设置'}}</view></view>

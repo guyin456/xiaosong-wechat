@@ -1,0 +1,35 @@
+// Shared by WXSS (node scripts/prepare.mjs --mini-only), native controls,
+// Canvas charts and the category icon generator.
+module.exports = {
+  ink: '#20283c',
+  muted: '#58647c',
+  faint: '#8996b1',
+  paper: '#f4f6fb',
+  surface: '#ffffff',
+  line: '#e6ebf4',
+  track: '#e7ecf6',
+  edge: '#bdcae5',
+
+  deep: '#1b2e58',
+  primary: '#3455a3',
+  progress: '#4a6bc2',
+  fill: '#86a4eb',
+  glass: '#bdcff9',
+  soft: '#e1eafe',
+  mist: '#eef3ff',
+  sky: '#e4edff',
+  valley: '#c2d5fa',
+  caption: '#3c527d',
+  divider: 'rgba(52,85,163,.17)',
+
+  // Target and actual have different line styles as well as different hues.
+  target: '#aa7135',
+  sand: '#e2b77f',
+  warning: '#845222',
+  attention: '#fff2e2',
+  danger: '#ac3d4d',
+  alert: '#fcecef',
+  shade: 'rgba(74,107,194,.24)',
+  clear: 'rgba(74,107,194,0)',
+  scrim: 'rgba(32,49,91,.38)',
+};

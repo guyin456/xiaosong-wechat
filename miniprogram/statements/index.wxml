@@ -115,7 +115,7 @@
       <block wx:for="{{calendar}}" wx:key="key">
         <view wx:if="{{!item.day}}" class="day-space"></view>
         <button wx:else class="day-cell {{item.active ? 'has-bill' : 'inactive'}} {{item.refund ? 'refund-day' : ''}}"
-          aria-label="{{item.label}}" disabled="{{!item.active}}" style="{{item.active && !item.refund ? 'background:rgba(239,149,79,' + (0.10 + item.intensity * 0.004) + ')' : ''}}" data-kind="day" data-key="{{item.key}}" bindtap="drill">
+          aria-label="{{item.label}}" disabled="{{!item.active}}" style="{{item.active && !item.refund ? '--heat:' + (0.15 + item.intensity * 0.005) : ''}}" data-kind="day" data-key="{{item.key}}" bindtap="drill">
           <text>{{item.day}}</text><text class="day-money">{{item.value}}</text>
         </button>
       </block>

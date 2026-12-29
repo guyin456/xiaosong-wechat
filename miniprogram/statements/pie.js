@@ -1,5 +1,18 @@
-// Arc geometry uses the same unsmoothed cents as the label and touch target.
-const palette = ['#187563','#F2B452','#689DBC','#DB7E61','#8AC6A7','#9884B6','#A98A62','#B1BB5B'];
+const theme = require('../lib/theme');
+// Alternate light and dark slices. Tint additional categories instead of
+// starting again with the first category's color at the top of the ring.
+const palette = [theme.primary, theme.fill, theme.sand, theme.deep, theme.glass, theme.progress, theme.faint, theme.target];
+function sliceColor(index) {
+  const base = palette[index % palette.length];
+  const band = Math.floor(index / palette.length);
+  if (!band) return base;
+  const tint = band % 2 ? 255 : 0;
+  const ratio = Math.ceil(band / 2) / (Math.ceil(band / 2) + 3);
+  return base.replace(/[\da-f]{2}/g, hex => {
+    const value = parseInt(hex, 16);
+    return Math.round(value + (tint - value) * ratio).toString(16).padStart(2,'0');
+  });
+}
 const full = Math.PI * 2;
 function distribution(rows,income) {
   const values = new Map();
@@ -15,7 +28,7 @@ function distribution(rows,income) {
     const start = offset / total;
     offset += cents;
     const percent = cents * 100 / total;
-    const color = palette[index] || 'hsl(' + (index*137%360) + ',38%,52%)';
+    const color = sliceColor(index);
     return {key,cents,color,start,end:offset/total,
       share:percent < 0.1 ? '<0.1%' : Number(percent.toFixed(1))+'%'};
   });
@@ -45,11 +58,11 @@ function draw(node,size,ratio,slices,title) {
   }
   ctx.textAlign='center';
   ctx.textBaseline='middle';
-  ctx.fillStyle='#163f39';
+  ctx.fillStyle=theme.deep;
   ctx.font='600 '+Math.round(width*.112)+'px sans-serif';
   ctx.fillText(title,r,r*.89);
   ctx.font=Math.round(width*.084)+'px sans-serif';
-  ctx.fillStyle='#657972';
+  ctx.fillStyle=theme.muted;
   ctx.fillText(slices.length+' 类',r,r*1.15);
 }
 module.exports = {distribution,hit,draw};

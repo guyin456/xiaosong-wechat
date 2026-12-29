@@ -1,3 +1,4 @@
+const theme = require('../lib/theme');
 const store = require('../lib/store'),
   { CashBills: bills } = require('../lib/engine'),
   ui = require('../lib/ui'),
@@ -115,7 +116,7 @@ Page({
     const slices = chart?.slices || [];
     const byCategory = new Map(slices.map(s=>[s.key,s]));
     const categories = stats ? breakdown(rows,null,this.data.incomeStats).map(item=>({...item,
-      color:byCategory.get(item.key)?.color || '#d6cac9',
+      color:byCategory.get(item.key)?.color || theme.edge,
       share:byCategory.get(item.key)?.share || '仅退款',
       icon:require('../lib/icons').picture(item.key,this.data.incomeStats ? 'income':'expense',book.catalog)})) : [];
     const chartVersion = this.chartVersion = (this.chartVersion || 0)+1;

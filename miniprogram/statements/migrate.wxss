@@ -10,10 +10,10 @@
 .filter .chevron { transform:rotate(135deg); margin:0 8rpx 6rpx; }
 .controls { padding-bottom:10rpx; }
 .controls .menu-row { min-height:86rpx; }
-.jump { color:var(--berry); font-weight:600; padding:10rpx 0; }
-.totals { margin-top:24rpx; padding-top:22rpx; border-top:1rpx solid rgba(215,238,229,0.2); font-size:24rpx; color:#d7eee5; align-items:flex-start; }
+.jump { color:var(--primary); font-weight:600; padding:10rpx 0; }
+.totals { margin-top:24rpx; padding-top:22rpx; border-top:1rpx solid var(--divider); font-size:24rpx; color:var(--caption); align-items:flex-start; }
 .totals > view { min-width:0; }
-.totals .amount { color:white; font-size:28rpx; margin-top:4rpx; }
+.totals .amount { color:var(--deep); font-size:28rpx; margin-top:4rpx; }
 .switcher { margin:32rpx 0 16rpx; }
 .line { padding:24rpx 0; border-bottom:1rpx solid var(--line); }
 .line:last-child { border:none; }
@@ -21,5 +21,5 @@
 .line .amount { max-width:40%; flex-shrink:0; }
 .pager { padding:14rpx 0; }
 
-.progress-line{height:12rpx;margin:24rpx 0;border-radius:12rpx;overflow:hidden;background:#ffffff29}
-.progress-line view{height:100%;background:#ffce98;border-radius:12rpx;transition:width .24s}
+.progress-line{height:12rpx;margin:24rpx 0;border-radius:12rpx;overflow:hidden;background:var(--divider)}
+.progress-line view{height:100%;background:var(--progress);border-radius:12rpx;transition:width .24s}

@@ -1,3 +1,4 @@
+const theme = require('./theme');
 const { cloudEnv } = require('../config');
 const { interpret } = require('./basic-plan');
 const store = require('./store');
@@ -26,7 +27,7 @@ async function chooseAssistant({ firstSend = false, current = () => true } = {})
   const choice = await new Promise(resolve => wx.showModal({
     title:'开启专属助手？',
     content:'一起开启智能对话、专属规划和连续对话。DeepSeek 会收到当次文字、收入与固定开支、预算测算、相关消费汇总及开启后最近 4 轮问答。不会补发旧聊天。\n\n按用量计费。除另有书面约定，输入输出经加密、去标识化后可能用于模型训练。可在账本设置关闭。',
-    confirmText:'同意开启', cancelText:firstSend ? '本机处理' : '取消', confirmColor:'#51243d',
+    confirmText:'同意开启', cancelText:firstSend ? '本机处理' : '取消', confirmColor:theme.primary,
     success: result => resolve(result.confirm === true ? 'enable' : result.cancel === true ? 'local' : 'dismiss'),
     fail: () => resolve('dismiss'),
   }));

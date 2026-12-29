@@ -1,17 +1,11 @@
+@import "./theme.wxss";
+
 page {
-  --ink: #192f2c;
-  --berry: #126352;
-  --muted: #617370;
-  --line: #e8eeeb;
-  --paper: #f5f7f5;
-  --peach: #fff4df;
-  --rust: #995421;
-  --danger: #b14434;
-  --mint: #e3f2eb;
-  --deep: #113f39;
-  --gold: #ffda91;
   --radius: 30rpx;
-  --shadow: 0 6rpx 24rpx rgba(28,62,51,.035);
+  --shadow: 0 6rpx 24rpx rgba(32,49,91,.04);
+  --lift: 0 2rpx 10rpx rgba(32,49,91,.08);
+  --wash: linear-gradient(115deg,var(--sky),var(--valley));
+  --fade: linear-gradient(165deg,var(--sky),var(--surface) 75%);
   background: var(--paper);
   color: var(--ink);
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -74,7 +68,7 @@ button[disabled] {
   overflow-wrap: anywhere;
 }
 .sheet, .cover {
-  background: white;
+  background: var(--surface);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
   overflow: hidden;
@@ -125,12 +119,12 @@ button[disabled] {
   font-weight: 600;
 }
 .page button.primary, .chat-app button.primary {
-  background: var(--berry);
-  color: white;
+  background: var(--primary);
+  color: var(--surface);
 }
 .page button.secondary {
-  background: var(--mint);
-  color: var(--berry);
+  background: var(--soft);
+  color: var(--primary);
 }
 .actions button {
   flex: 1;
@@ -142,7 +136,7 @@ button[disabled] {
   border-radius: 42rpx;
 }
 .page button.link, .chat-app button.link {
-  color: var(--berry);
+  color: var(--primary);
   font-weight: 520;
   font-size: 26rpx;
   min-height: 70rpx;
@@ -161,7 +155,7 @@ button[disabled] {
   flex-shrink: 0;
 }
 .menu-row .chevron {
-  color: #94a39f;
+  color: var(--faint);
 }
 .month-button {
   font-weight: 630;
@@ -175,7 +169,7 @@ button[disabled] {
 .switcher {
   display: flex;
   border-radius: 24rpx;
-  background: #e8edea;
+  background: var(--track);
   padding: 7rpx;
   margin: 0 0 24rpx;
 }
@@ -185,25 +179,25 @@ button[disabled] {
   padding: 15rpx 0;
   font-size: 27rpx;
   line-height: 1.5;
-  color: #60726c;
+  color: var(--muted);
   font-weight: 520;
 }
 .page .switcher button.selected {
-  color: var(--berry);
-  background: white;
+  color: var(--primary);
+  background: var(--surface);
   font-weight: 630;
-  box-shadow: 0 2rpx 10rpx rgba(24,64,53,.07);
+  box-shadow: var(--lift);
 }
 .hero {
   position: relative;
   overflow: hidden;
   border-radius: 36rpx;
-  background: linear-gradient(120deg,#113e38,#195c50);
-  color: #fff;
+  background: var(--wash);
+  color: var(--deep);
   padding: 32rpx;
 }
 .hero-caption {
-  color: #c7e1d7;
+  color: var(--caption);
   font-size: 25rpx;
 }
 .hero-amount {
@@ -217,13 +211,13 @@ button[disabled] {
 .hero-footer {
   margin-top: 28rpx;
   padding-top: 22rpx;
-  border-top: 1rpx solid rgba(209, 248, 230, .17);
+  border-top: 1rpx solid var(--divider);
   font-size: 24rpx;
-  color: #e0ede2;
+  color: var(--caption);
 }
 .warn, .notice {
-  background: var(--peach);
-  color: var(--rust);
+  background: var(--soft);
+  color: var(--deep);
   font-size: 25rpx;
   border-radius: 20rpx;
   padding: 18rpx 22rpx;
@@ -232,13 +226,13 @@ button[disabled] {
   overflow-wrap: anywhere;
 }
 .warn {
-  background: #fce9e2;
-  color: #92332a;
+  background: var(--alert);
+  color: var(--danger);
 }
 .page button.review-row {
   width: 100%;
-  background: var(--peach);
-  color: var(--rust);
+  background: var(--attention);
+  color: var(--warning);
   padding: 20rpx 24rpx;
   font-size: 26rpx;
   border-radius: 20rpx;

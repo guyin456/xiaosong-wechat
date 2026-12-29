@@ -4,21 +4,21 @@
 .breakdown { padding:26rpx 32rpx; margin:22rpx 0; }
 .month-button { font-size:25rpx; color:var(--muted); padding:10rpx 0; font-weight:500; }
 .verdict { flex-wrap:wrap; gap:10rpx; margin:4rpx 0 16rpx; }
-.balance { font-size:54rpx; font-weight:640; color:var(--berry); letter-spacing:-1.6rpx; overflow-wrap:anywhere; }
-.status { font-size:24rpx; font-weight:520; color:#187357; background:#e5f5eb; padding:7rpx 15rpx; border-radius:14rpx; overflow-wrap:anywhere; }
-.status.shortfall { background:#fff1dc; }
-.shortfall { color:var(--rust); }
-.item { min-height:68rpx; font-size:27rpx; color:#455956; }
+.balance { font-size:54rpx; font-weight:640; color:var(--primary); letter-spacing:-1.6rpx; overflow-wrap:anywhere; }
+.status { font-size:24rpx; font-weight:520; color:var(--primary); background:var(--soft); padding:7rpx 15rpx; border-radius:14rpx; overflow-wrap:anywhere; }
+.status.shortfall { background:var(--attention); }
+.shortfall { color:var(--warning); }
+.item { min-height:68rpx; font-size:27rpx; color:var(--ink); }
 .item image { width:46rpx; height:46rpx; flex:none; }
 .item .amount { margin-left:auto; text-align:right; color:var(--ink); font-size:29rpx; }
 .missing { margin-top:14rpx; }
 .breakdown .actions { margin-top:25rpx; }
 .breakdown .primary { flex:1.4; }
 .center { text-align:center; margin-top:16rpx; font-size:23rpx; }
-.insight { display:flex; gap:16rpx; align-items:center; background:#fff3df; padding:24rpx; border-radius:26rpx; font-size:26rpx; color:#70461e; line-height:1.65; margin-bottom:16rpx; }
+.insight { display:flex; gap:16rpx; align-items:center; background:var(--soft); padding:24rpx; border-radius:26rpx; font-size:26rpx; color:var(--deep); line-height:1.65; margin-bottom:16rpx; }
 .insight image { width:68rpx; height:64rpx; flex:none; }
 .copy { font-size:26rpx; line-height:1.7; margin:12rpx 6rpx; }
-.trial { padding:22rpx; margin:14rpx 0; border-radius:20rpx; background:#f3f8f5; color:var(--deep); }
+.trial { padding:22rpx; margin:14rpx 0; border-radius:20rpx; background:var(--mist); color:var(--deep); }
 .slider-title { font-size:26rpx; }
 .number { font-weight:640; font-size:32rpx; }
 .result { font-size:24rpx; font-weight:540; }
@@ -29,4 +29,4 @@
 .editor input,.pick { font-size:32rpx; height:94rpx; background:var(--paper); border-radius:18rpx; padding:0 20rpx; margin:12rpx 0 28rpx; font-weight:540; }
 .editor .balance { margin:6rpx 0 28rpx; }
 .dates>view { flex:1; }
-.notice { padding:24rpx; font-size:26rpx; color:var(--danger); background:#fce9df; border-radius:20rpx; margin-bottom:24rpx; }
+.notice { padding:24rpx; font-size:26rpx; color:var(--danger); background:var(--alert); border-radius:20rpx; margin-bottom:24rpx; }

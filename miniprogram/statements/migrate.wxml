@@ -71,7 +71,7 @@
         </picker>
         <view class="row filter" wx:if="{{canSign}}">
           <view>按正负号区分收支<view class="row-note">请先确认负数是支出，正数是收入</view></view>
-          <switch color="#51243d" checked="{{signed}}" bindchange="toggleSign" disabled="{{busy}}" />
+          <switch color="{{switchColor}}" checked="{{signed}}" bindchange="toggleSign" disabled="{{busy}}" />
         </view>
         <picker wx:for="{{fields}}" wx:key="key" range="{{columns}}" value="{{item.index}}" data-key="{{item.key}}" bindchange="mapField" disabled="{{busy}}">
           <view class="row filter"><text>{{item.label}}</text><view class="{{item.index ? '' : 'hint'}}">{{columns[item.index]}} <view class="chevron"></view></view></view>

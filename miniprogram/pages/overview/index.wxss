@@ -3,7 +3,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18rpx;
 }
-.jar-hero .pair>view+view { border-left:1rpx solid #ffffff33; padding-left:33rpx; }
+.jar-hero .pair>view+view { border-left:1rpx solid var(--divider); padding-left:33rpx; }
 .jar-hero .hero-footer { margin-top:23rpx; padding-top:16rpx; }
 .jar-hero { padding-bottom:23rpx; }
 .pair .amount {
@@ -14,7 +14,7 @@
   font-size: 34rpx;
 }
 .hero .ledger-link {
-  color: var(--gold);
+  color: var(--primary);
   font-size: 26rpx;
   padding: 6rpx 0;
 }
@@ -23,7 +23,7 @@
 }
 .jar-grid .money-jar {
   text-align: left;
-  background: white;
+  background: var(--surface);
   padding: 24rpx;
   border-radius: var(--radius);
   box-shadow: var(--shadow);
@@ -37,7 +37,7 @@
   overflow-wrap: anywhere;
 }
 .jar-name .chevron {
-  color: #92a49d;
+  color: var(--faint);
 }
 .jar-mid {
   display: flex;
@@ -100,11 +100,11 @@
   color: var(--ink);
 }
 .jar-due {
-  background: #faf5ee;
+  background: var(--mist);
   padding: 12rpx 15rpx;
   border-radius: 15rpx;
   margin-top: 18rpx;
-  color: #7e5643;
+  color: var(--primary);
   font-size: 23rpx;
   overflow-wrap: anywhere;
 }
@@ -116,24 +116,14 @@
   width: 88rpx;
   height: 100rpx;
   flex: 0 0 88rpx;
-  --outline: #296356;
-  --glass: #e7f6f0;
-  --liquid: #67c2a3;
-}
-.gold .bottle, .honey .bottle {
-  --outline: #95612d;
-  --glass: #fff5df;
-  --liquid: #ffc265;
-}
-.clay .bottle,.rose .bottle {
-  --outline: #3c6880;
-  --glass: #edf6fa;
-  --liquid: #91c1df;
+  --outline: var(--primary);
+  --glass: var(--mist);
+  --liquid: var(--fill);
 }
 .over .bottle {
-  --outline: #9c4639;
-  --glass: #fcebe6;
-  --liquid: #de856d;
+  --outline: var(--danger);
+  --glass: var(--alert);
+  --liquid: var(--danger);
 }
 .stopper,.glass,.lip {
   position:absolute;
@@ -158,7 +148,7 @@
   height:12rpx;
   top:12rpx;
   left:12rpx;
-  background:white;
+  background:var(--surface);
   border-radius:10rpx;
 }
 .glass {
@@ -177,7 +167,7 @@
   background:var(--liquid);
   border-radius:50% 50% 0 0 / 8rpx 8rpx 0 0;
   transition:height 260ms ease;
-  box-shadow:inset 0 6rpx 0 #ffffff55;
+  box-shadow:inset 0 3rpx 0 var(--glass);
 }
 .shine {
   position:absolute;
@@ -186,7 +176,7 @@
   border-radius:15rpx;
   left:10rpx;
   top:15rpx;
-  background:#fff;
+  background:var(--surface);
 }
 .tick-marks {
   position:absolute;
@@ -205,7 +195,7 @@
   overflow-wrap: anywhere;
 }
 .forecast-picker {
-  color: var(--rust);
+  color: var(--primary);
   font-size: 26rpx;
 }
 .saving-parts {
@@ -232,14 +222,13 @@
 .budget-edit input { flex:1; min-width:0; height:82rpx; font-size:40rpx; }
 .group-name { flex:1; min-width:0; overflow-wrap:anywhere; }
 .page button.new-budget { margin-top:24rpx; }
-.add-jar { color:var(--berry); font-size:24rpx; white-space:nowrap; }
+.add-jar { color:var(--primary); font-size:24rpx; white-space:nowrap; }
 .pair .amount { overflow-wrap:anywhere; }
 
 .page .scope-switch button { font-size:26rpx; padding:16rpx 0; }
 .page .jar-bind { grid-column:1/-1; width:100%; min-height:66rpx; text-align:left; border-top:1rpx solid var(--line); margin-top:16rpx; padding-top:12rpx; font-size:24rpx; color:var(--muted); }
 .jar-bind > text:first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.bind-tip { white-space:nowrap; color:var(--berry); font-weight:600; }
-.household { background:linear-gradient(132deg,#113f39,#255956); }
+.bind-tip { white-space:nowrap; color:var(--primary); font-weight:600; }
 .household-other { margin-top:24rpx; }
 .family-line { padding:20rpx 0; border-bottom:1rpx solid var(--line); }
 .capacity { margin:-15rpx 0 14rpx; }
@@ -247,14 +236,14 @@
 .budget-value text:first-child { flex:auto; }
 .budget-value input { width:235rpx; text-align:right; }
 .jar-form .hint { margin:12rpx 0; font-size:24rpx; }
-.more-path { font-size:25rpx; color:var(--rust); padding:14rpx 0; }
+.more-path { font-size:25rpx; color:var(--primary); padding:14rpx 0; }
 .category-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10rpx; margin:18rpx 0; }
 .page .category-grid button { font-size:23rpx; min-width:0; padding:12rpx 2rpx; display:flex; align-items:center; flex-direction:column; gap:6rpx; border:2rpx solid transparent; border-radius:18rpx; }
 .category-grid text { width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.page .category-grid button.chosen { border-color:#66a68c; background:var(--mint); }
+.page .category-grid button.chosen { border-color:var(--fill); background:var(--soft); }
 .picked { display:flex; flex-wrap:wrap; gap:10rpx; }
-.page .picked button { padding:8rpx 18rpx; font-size:25rpx; border-radius:24rpx; background:var(--berry); color:#fff; overflow-wrap:anywhere; }
-.jar-owner, .publish .pill.on { color:#256653; background:#e3f2eb; }
+.page .picked button { padding:8rpx 18rpx; font-size:25rpx; border-radius:24rpx; background:var(--primary); color:var(--surface); overflow-wrap:anywhere; }
+.jar-owner, .publish .pill.on { color:var(--primary); background:var(--soft); }
 .jar-owner { justify-self:start; align-self:flex-start; grid-column:1/-1; }
 .jar-owner, .publish .pill { padding:6rpx 16rpx; border-radius:30rpx; font-size:22rpx; display:inline-block; margin-bottom:12rpx; }
 .publish .pill { white-space:nowrap; color:var(--muted); background:var(--paper); }
@@ -262,6 +251,6 @@
 .page button.publish .hint { font-weight:400; }
 .category-strip { margin:26rpx 0; white-space:nowrap; width:100%; }
 .page .category-strip button { position:relative; vertical-align:top; display:inline-flex; align-items:center; flex-direction:column; font-size:24rpx; gap:6rpx; min-width:116rpx; padding:12rpx; border-radius:20rpx; }
-.page .category-strip .current { background:#e1f0e9; color:#225a49; font-weight:650; }
-.category-strip .badge { position:absolute; right:4rpx; top:4rpx; border-radius:30rpx; padding:0 8rpx; font-size:20rpx; color:white; background:#275d4c; }
+.page .category-strip .current { background:var(--soft); color:var(--primary); font-weight:650; }
+.category-strip .badge { position:absolute; right:4rpx; top:4rpx; border-radius:30rpx; padding:0 8rpx; font-size:20rpx; color:var(--surface); background:var(--primary); }
 .member-note { margin:-8rpx 0 22rpx; }

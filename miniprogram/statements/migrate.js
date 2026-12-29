@@ -1,3 +1,4 @@
+const theme = require('../lib/theme');
 const qing = require('./qing');
 const store = require('../lib/store');
 const ui = require('../lib/ui');
@@ -7,7 +8,7 @@ const distinct = list => [...new Set(list)];
 const pageSize = 24;
 
 Page({
-  data: { busy:false, ready:false, error:'', progress:'', saved:null, edit:false, skip:false },
+  data: { switchColor:theme.primary, busy:false, ready:false, error:'', progress:'', saved:null, edit:false, skip:false },
   onLoad() {
     this.alive = true;
     this.scope = store.agentScope();

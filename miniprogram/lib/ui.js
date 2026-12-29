@@ -1,8 +1,9 @@
+const theme = require('./theme');
 function toast(title) {
   wx.showToast({ title, icon: 'none', duration: 2800 });
 }
 function message(title, content) {
-  return new Promise((resolve) => wx.showModal({ title, content, showCancel: false, complete: resolve }));
+  return new Promise((resolve) => wx.showModal({ title, content, confirmColor: theme.primary, showCancel: false, complete: resolve }));
 }
 function confirm(title, content, confirmText = '确定') {
   return new Promise((resolve) =>
@@ -10,7 +11,7 @@ function confirm(title, content, confirmText = '确定') {
       title,
       content,
       confirmText,
-      confirmColor: '#51243d',
+      confirmColor: theme.primary,
       success: (r) => resolve(!!r.confirm),
       fail: () => resolve(false),
     }),

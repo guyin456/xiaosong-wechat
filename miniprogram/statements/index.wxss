@@ -1,6 +1,6 @@
 .compact-summary {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12rpx 24rpx;padding:26rpx 30rpx}
 .compact-summary .amount {font-size:39rpx;margin-top:4rpx}
-.compact-summary .breakdown {grid-column:1 / -1;border-top:1rpx solid #ffffff26;padding-top:16rpx}
+.compact-summary .breakdown {grid-column:1 / -1;border-top:1rpx solid var(--divider);padding-top:16rpx}
 .ledger-switcher {
   margin-top: 26rpx;
 }
@@ -13,11 +13,11 @@
   padding: 22rpx 0;
 }
 .category-line .chevron {
-  color: #859992;
+  color: var(--faint);
 }
 .cat-track {
   height: 11rpx;
-  background: #eff4f0;
+  background: var(--track);
   border-radius: 12rpx;
   overflow: hidden;
   margin-top: 13rpx;
@@ -25,10 +25,10 @@
 .cat-track .cat-fill {
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #197960, #6ab699);
+  background: var(--progress);
 }
 .cat-track .refund-bar {
-  background: #dc9c43;
+  background: var(--target);
 }
 .calendar {
   display: grid;
@@ -51,17 +51,30 @@
   font-size: 28rpx;
 }
 .calendar .day-cell.inactive {
-  color: #70847e;
+  color: var(--muted);
   opacity: 1;
   background: transparent;
 }
 .calendar .has-bill {
-  background: var(--peach);
-  color: #76391f;
+  color: var(--deep);
+  position: relative;
+  z-index: 0;
+}
+.calendar .has-bill::before {
+  content: '';
+  position: absolute;
+  top: 0; right: 0; bottom: 0; left: 0;
+  border-radius: inherit;
+  z-index: -1;
+  background: var(--fill);
+  opacity: var(--heat);
+}
+.calendar .refund-day::before {
+  background: var(--attention);
+  opacity: 1;
 }
 .calendar .refund-day {
-  color: #2b6958;
-  background: #e6f3ec;
+  color: var(--warning);
 }
 .day-money {
   display: block;
@@ -90,12 +103,12 @@
   width: 100%;
   border: 2rpx solid var(--line);
   border-radius: 24rpx;
-  background: white;
+  background: var(--surface);
   font-size: 28rpx;
 }
 .bill-search .search {flex:1;min-width:0}
-.page button.refund-filter {font-size:25rpx;font-weight:550;color:var(--berry);background:var(--mint);padding:21rpx 22rpx;border-radius:24rpx}
-.page button.refund-filter.active {background:var(--berry);color:white}
+.page button.refund-filter {font-size:25rpx;font-weight:550;color:var(--primary);background:var(--soft);padding:21rpx 22rpx;border-radius:24rpx}
+.page button.refund-filter.active {background:var(--primary);color:var(--surface)}
 .refund-stats {margin:2rpx 0 16rpx 6rpx}
 .entry-text {
   flex: 1;
@@ -111,12 +124,12 @@
   max-width: 47%;
 }
 .credit {
-  color: #26715e;
+  color: var(--primary);
 }
 .sheet-shade {
   position: fixed;
   inset: 0;
-  background: rgba(47, 24, 35, 0.38);
+  background: var(--scrim);
   z-index: 3;
 }
 .choice-sheet {
@@ -124,7 +137,7 @@
   bottom: 0;
   left: 0;
   right: 0;
-  background: white;
+  background: var(--surface);
   border-radius: 36rpx 36rpx 0 0;
   padding: 26rpx 32rpx calc(26rpx + env(safe-area-inset-bottom));
   z-index: 4;
@@ -148,19 +161,19 @@
   overflow-wrap: anywhere;
 }
 .choices .chosen {
-  color: white;
-  background: var(--berry);
+  color: var(--surface);
+  background: var(--primary);
 }
 .audit-hero {padding:26rpx 32rpx}
-.audit-caption {font-size:24rpx;color:#d1ecdf}
+.audit-caption {font-size:24rpx;color:var(--caption)}
 .audit-filters {margin-top:20rpx;display:flex;gap:12rpx}
-.page .filter {flex:1;font-size:24rpx;border-radius:22rpx;background:white;color:var(--muted);padding:16rpx 0 18rpx;width:100%}
-.page .filter.active {background:var(--mint);color:var(--deep);box-shadow:inset 0 0 0 2rpx #7cbdab}
+.page .filter {flex:1;font-size:24rpx;border-radius:22rpx;background:var(--surface);color:var(--muted);padding:16rpx 0 18rpx;width:100%}
+.page .filter.active {background:var(--soft);color:var(--deep);box-shadow:inset 0 0 0 2rpx var(--fill)}
 .filter .number {font-size:38rpx;line-height:1.25;color:var(--ink);font-weight:620;margin-bottom:5rpx}
 .audit-help {margin:22rpx 4rpx}
 .audit-card {margin-bottom:20rpx;padding:18rpx 28rpx 22rpx}
 .audit-head {border-bottom:1rpx solid var(--line);margin-bottom:8rpx;padding-bottom:8rpx}
-.audit-tag {font-size:25rpx;color:var(--rust);font-weight:620}
+.audit-tag {font-size:25rpx;color:var(--primary);font-weight:620}
 .page .audit-card .pencil {min-height:56rpx;font-size:24rpx;margin-left:auto}
 .detail-line {padding:13rpx 0}
 .audit-card .actions {margin-top:15rpx}
@@ -185,12 +198,12 @@
 .report-card .hero-amount {margin:10rpx 0;font-size:60rpx}
 .report-card .hero-amount.compact {font-size:46rpx}
 .report-card .hero-footer {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18rpx}
-.report-card .hero-footer .amount {font-size:34rpx;color:#fffaf4;overflow-wrap:anywhere}
+.report-card .hero-footer .amount {font-size:34rpx;color:var(--deep);overflow-wrap:anywhere}
 .month-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12rpx;padding:16rpx}
 .month-grid .period-cell {text-align:left;width:100%;padding:15rpx 14rpx 20rpx;background:var(--paper);border-radius:18rpx}
 .period-cell .amount {font-size:26rpx;letter-spacing:-0.7rpx;overflow-wrap:anywhere}
-.period-cell .credit {color:#26715e}
-.period-cell .cat-track {height:7rpx;background:#e3ebe7}
+.period-cell .credit {color:var(--primary)}
+.period-cell .cat-track {height:7rpx;background:var(--track)}
 
 .chart-sheet .cadence {width:212rpx;margin:0}
 .chart-body {display:flex;align-items:center;gap:36rpx;margin:24rpx 0 12rpx}

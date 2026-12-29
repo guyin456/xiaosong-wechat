@@ -1,30 +1,30 @@
-.goal-board { padding:30rpx 32rpx; }
+.goal-board { background:linear-gradient(165deg,var(--sky),var(--surface) 48%); padding:30rpx 32rpx; }
 .goal-heading { margin-bottom:22rpx; gap:12rpx; }
 .goal-heading .section-title { min-width:0; overflow-wrap:anywhere; flex:1; }
 .goal-heading image { flex:none; width:48rpx; height:48rpx; }
 .page .goal-heading button.link { min-height:56rpx; font-size:25rpx; }
 .goal-values { min-width:0; overflow-wrap:anywhere; }
-.goal-values .hint { font-size:24rpx; }
+.goal-values .hint { color:var(--caption); font-size:24rpx; }
 .saved { color:var(--deep); font-size:64rpx; line-height:1.23; margin:3rpx 0 7rpx; font-weight:640; letter-spacing:-2rpx; }
 .saved.long { font-size:44rpx; letter-spacing:-1rpx; }
-.dial { position:relative; width:142rpx; height:142rpx; flex:none; margin-right:4rpx; border-radius:50%; background:#e6f1eb; }
+.dial { position:relative; width:142rpx; height:142rpx; flex:none; margin-right:4rpx; border-radius:50%; background:var(--track); }
 .dial-clip { position:absolute; top:0; width:50%; height:100%; overflow:hidden; }
 .dial-clip.right { right:0; }
 .dial-clip.left { left:0; }
-.dial-clip view { width:100%; height:100%; background:#279878; position:absolute; }
+.dial-clip view { width:100%; height:100%; background:var(--progress); position:absolute; }
 .dial-clip.right view { left:-100%; transform-origin:100% 50%; border-radius:100% 0 0 100% / 50% 0 0 50%; }
-.dial-clip.left view { left:100%; transform-origin:0 50%; border-radius:0 100% 100% 0 / 0 50% 50% 0; background:#16755e; }
-.dial-center { position:absolute; top:16rpx; left:16rpx; width:110rpx; height:110rpx; border-radius:50%; background:white; color:var(--berry); text-align:center; font-size:24rpx; font-weight:560; line-height:110rpx; }
+.dial-clip.left view { left:100%; transform-origin:0 50%; border-radius:0 100% 100% 0 / 0 50% 50% 0; }
+.dial-center { position:absolute; top:16rpx; left:16rpx; width:110rpx; height:110rpx; border-radius:50%; background:var(--surface); color:var(--primary); text-align:center; font-size:24rpx; font-weight:560; line-height:110rpx; }
 .dial-center text { font-size:36rpx; letter-spacing:-1rpx; font-weight:660; }
 .plot { margin-top:24rpx; }
 .curve { width:100%; height:160rpx; display:block; }
 .plot-key { color:var(--muted); font-size:21rpx; gap:4rpx; }
-.legend { display:flex; gap:16rpx; font-size:22rpx; color:#4b625b; }
-.legend text::before { content:''; display:inline-block; width:23rpx; margin-right:6rpx; vertical-align:middle; border-top:4rpx solid #158467; }
-.legend text:nth-child(2)::before { border-top:3rpx dashed #cf8726; }
-.legend text:nth-child(3)::before { border-top:4rpx dotted #158467; }
+.legend { display:flex; gap:16rpx; font-size:22rpx; color:var(--muted); }
+.legend text::before { content:''; display:inline-block; width:23rpx; margin-right:6rpx; vertical-align:middle; border-top:4rpx solid var(--progress); }
+.legend text:nth-child(2)::before { border-top:3rpx dashed var(--target); }
+.legend text:nth-child(3)::before { border-top:4rpx dotted var(--progress); }
 .goal-end { padding-top:22rpx; margin-top:22rpx; border-top:1rpx solid var(--line); }
 .goal-end .hint { font-size:24rpx; }
 .goal-end .amount { font-size:34rpx; margin-top:4rpx; color:var(--deep); }
 .goal-end>view:last-child { text-align:right; }
-.goal-end>view:last-child .amount { color:var(--berry); }
+.goal-end>view:last-child .amount { color:var(--primary); }

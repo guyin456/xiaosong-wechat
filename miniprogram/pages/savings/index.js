@@ -1,3 +1,4 @@
+const theme = require('../../lib/theme');
 const store=require('../../lib/store');
 const {CashPlan}=require('../../lib/engine');
 const {factsFrom}=require('../../lib/plan');
@@ -18,7 +19,7 @@ function amount(text,zero) {
   return Math.round(Number(value)*100);
 }
 Page({
-  data:{shared:false,ready:false,busy:false,mode:'',error:'',info:null,trial:false,extra:0,details:false},
+  data:{sliderActive:theme.primary,sliderTrack:theme.edge,shared:false,ready:false,busy:false,mode:'',error:'',info:null,trial:false,extra:0,details:false},
   onLoad(options={}) {
     this.local=options.local==='1';
     this.owner=store.agentScope();
