@@ -57,14 +57,20 @@ Page({
         throw new Error('请选择小松账本导出的 JSON 备份。');
       }
       const next = require('../lib/plan').backup(raw);
+      const previous=store.notebook(),before=store.ledger(),all=new Map(next.entries.map(x=>[x.key,x]));
+      for(const entry of before)all.set(entry.key,entry);
+      const merged=next.journal?require('../lib/journal').merge(previous,next.journal):previous;
+      const after=require('../lib/reconcile').reconcile([...all.values()],merged).rows;
+      const dates=after.map(x=>x.date).sort();
+      const preview=dates.length?'合并后 '+dates[0]+' 至 '+dates[dates.length-1]+'，净支出 '+require('../lib/ledger-view').totals(after).net+'。':'';
       if (next.starter && store.status().profile) throw new Error('当前已有完整规划，无法用基础收支资料覆盖。');
-      if (!next.profile && !next.starter && !next.entries.length && !next.journal?.rows.length && !next.journal?.catalog && !next.journal?.saving) throw new Error('备份中没有规划或流水。');
+      if (!next.profile && !next.starter && !next.entries.length && !next.journal?.rows.length && !next.journal?.tools && !next.journal?.catalog && !next.journal?.saving) throw new Error('备份中没有规划或流水。');
       if (
         !(await ui.confirm(
           '导入账本备份',
           (next.profile || next.starter ? '将使用备份中的个人规划资料。' : '') +
             (next.journal?.saving ? (store.notebook().saving?'保留当前攒钱计划。':'恢复备份中的攒钱计划。') : '') +
-            '合并 ' +
+            preview+'家庭授权需重新确认。合并 ' +
             next.entries.length +
             ' 笔流水和 ' + (next.journal?.rows.length || 0) + ' 笔手记，重复交易自动跳过。',
           '导入',
@@ -224,12 +230,13 @@ Page({
     try {
       const message = [summary.range, '新增 ' + entries.length + ' 笔，跳过 ' + summary.skipped + ' 行。',
         '收入 ' + summary.income + '，净支出 ' + summary.net + '。',
-        '不改变余额、规划或家庭账本。'].join('\n');
+        '不改变期初余额、规划或家庭账本。已绑定渠道的账户会更新余额。'].join('\n');
       if (!await ui.confirm('导入' + target + '？', message, '确认导入') || !this.alive) return;
       if (this.token !== store.importToken()) return this.reset('账本有更新，请重新选择文件。');
       if (store.status().cloud) {
         const month = summary.range.slice(-10,-3);
-        store.migration.begin(entries,{range:summary.range,month,skipped:summary.skipped});
+        store.migration.begin(entries,{range:summary.range,month,skipped:summary.skipped,
+          breakdown:{repeat:summary.repeat,conflict:summary.conflict,unsupported:summary.skipped-summary.repeat-summary.conflict}});
         return;
       }
       started = true;

@@ -36,8 +36,9 @@ function change(book, action, self, paired) {
   const name = action.name;
   const cents = action.cents;
   const items = book.items.slice();
-  const shared=book.jars ? {jars:book.jars} : {};
-  if (action.type === 'jars') return {goal:book.goal,items,jars:jarRules.validate(action.jars)};
+  const shared={...(book.jars&&{jars:book.jars}),...(book.coop&&{coop:book.coop})};
+  if(action.type==='coop')return {...book,coop:require('./family-plan').change(book,action,self)};
+  if (action.type === 'jars') return {...shared,goal:book.goal,items,jars:jarRules.validate(action.jars)};
   if (action.type==='goal' || action.type==='reviewGoal') {
     const goal=require('./saving-goal').change(book.goal,action,true);
     return {...shared,goal,items};
@@ -127,7 +128,8 @@ function change(book, action, self, paired) {
 }
 
 function report(book, month) {
-  const rows = book.items.filter((row) => active(row, month));
+  const omitted=require('./family-plan').omitted(book);
+  const rows = book.items.filter((row) => active(row, month)&&!omitted.has(row.id));
   const purchases = new Map(), credits = new Map();
   for (const r of book.items) {
     if (r.kind==='expense' || r.kind==='payment') purchases.set(r.id,r);

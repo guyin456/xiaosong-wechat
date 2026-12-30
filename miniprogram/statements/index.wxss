@@ -222,3 +222,7 @@
 
 .split-total .cat-icon {width:50rpx;height:50rpx;--glyph-size:25rpx}
 .split-total .sub-name {flex:1;min-width:0}
+
+.tools {margin:8rpx 0 12rpx}
+.batch-mark {color:var(--primary);font-size:36rpx}
+.batch-bar {position:sticky;top:0;z-index:4;box-shadow:var(--shadow)}

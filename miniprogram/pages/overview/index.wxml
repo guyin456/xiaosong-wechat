@@ -57,6 +57,7 @@
           <text>每月预算</text><text>¥</text>
           <input data-field="amount" value="{{jarEdit.amount}}" bindinput="jarInput" type="digit" maxlength="12" placeholder="0.00"/>
         </view>
+        <button wx:if="{{jarEdit.key}}" class="link" bindtap="jarTiming">新金额从{{jarEdit.later?'下月':'本月'}}起生效 · 切换</button>
         <view class="hint">{{jarEdit.shared ? (house.remote ? '家庭成员可查看和调整这份预算。' : '保存在本机家庭账本。') : hasBudget ? '可分配 ' + jarEdit.available : '填写这个钱罐每月可花的金额'}}</view>
       </block>
       <view wx:else class="section-title">{{jarEdit.name}}</view>

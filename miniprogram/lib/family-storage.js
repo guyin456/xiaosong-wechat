@@ -7,7 +7,7 @@ function local() {
     if (!Array.isArray(rows)) throw new Error('家庭记录缓存缺失，请使用备份恢复。');
     return rows;
   }) : saved.items;
-  return { goal: saved.goal || null, ...(saved.jars && {jars:saved.jars}), items, self: 'a' };
+  return { goal: saved.goal || null, ...(saved.coop&&{coop:saved.coop}), ...(saved.jars && {jars:saved.jars}), items, self: 'a' };
 }
 function save(book) {
   const old = wx.getStorageSync(key)?.blocks || [];
@@ -26,7 +26,7 @@ function save(book) {
       blocks.push(id);
       created.push(id);
     }
-    wx.setStorageSync(key, { goal: book.goal, blocks, ...(book.jars && {jars:book.jars}) });
+    wx.setStorageSync(key, { goal: book.goal, blocks,...(book.coop&&{coop:book.coop}), ...(book.jars && {jars:book.jars}) });
   } catch (error) {
     for (const id of created) wx.removeStorageSync(id);
     throw error;
@@ -76,6 +76,14 @@ function restore(raw) {
     if (row.until) book = family.change(book, { type: 'remove', id: row.id, month: row.until }, 'a', false);
   }
   if (raw.jars) book = family.change(book,{type:'jars',jars:raw.jars},'a',false);
+  for(const r of raw.coop?.rules||[]){
+    book=family.change(book,{...r,type:'coop',op:'reserve',payer:side(r.payer),ref:r.key},'a',false);
+    for(const [month,payment] of Object.entries(r.paid||{})){
+      if(!payment||book.items.some(x=>x.id===payment&&x.month===month))
+        book=family.change(book,{type:'coop',op:'payment',ref:r.key,month,payment},'a',false);
+    }
+    if(r.until)book=family.change(book,{type:'coop',op:'stop',ref:r.key,from:r.until},'a',false);
+  }
   return book;
 }
 function clear() {

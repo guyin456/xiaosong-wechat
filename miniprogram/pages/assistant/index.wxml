@@ -57,7 +57,7 @@
   <view class="compose {{keyboardHeight?'keyboard-open':''}}">
     <view wx:if="{{error}}" class="warn composer-error">{{error}}</view>
     <view wx:if="{{!busy && !hasText && !keyboardHeight && voicePhase === 'idle'}}" class="quick-prompts">
-      <button bindtap="prompt" data-text="记一笔 ">记一笔</button>
+      <button bindtap="openReceipts">截图 / 多笔</button>
       <button bindtap="prompt" data-text="{{reviewPrompt}}">{{month}} 复盘</button>
       <button bindtap="prompt" data-text="{{known ? '结合我的收入和固定开支，帮我规划下个月的收支' : '我每月到手'}}">{{known ? '下月预算' : '填收入'}}</button>
       <button bindtap="prompt" data-text="按现在的预算，我每月能存多少？">能存多少</button>

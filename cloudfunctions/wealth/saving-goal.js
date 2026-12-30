@@ -27,6 +27,13 @@ function validate(raw,legacy=false) {
       goal.reviews[month]=value;
     }
   }
+  if(raw.snapshots){
+    goal.snapshots={};
+    for(const [month,n] of Object.entries(raw.snapshots)){
+      if(!validMonth(month)||!Number.isSafeInteger(n))throw new Error('请检查核对记录。');
+      if(goal.reviews?.[month]!=null)goal.snapshots[month]=n;
+    }
+  }
   return goal;
 }
 function change(current,action,legacy=false) {
@@ -34,7 +41,7 @@ function change(current,action,legacy=false) {
     // Editing metadata (including on an older client) never replaces confirmations.
     if (current?.start) {
       const {name,cents,start=current.start,end=current.end,opening=current.opening}=action;
-      return validate({name,cents,start,end,opening,reviews:current.reviews});
+      return validate({name,cents,start,end,opening,reviews:current.reviews,snapshots:current.snapshots});
     }
     return validate(action,legacy);
   }
@@ -45,6 +52,9 @@ function change(current,action,legacy=false) {
   const reviews={...current.reviews};
   if (cents===null) delete reviews[month];
   else reviews[month]=cents;
-  return validate({...current,reviews});
+  const snapshots={...current.snapshots};
+  if(cents===null||action.snapshot==null)delete snapshots[month];
+  else snapshots[month]=action.snapshot;
+  return validate({...current,reviews,...((current.snapshots||action.snapshot!=null)&&{snapshots})});
 }
 module.exports={change,validate,validMonth,index,offset};

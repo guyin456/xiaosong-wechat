@@ -45,7 +45,7 @@ Page({
     const full = !!e.currentTarget.dataset.full;
     this.setData({busy:true,error:''});
     try {
-      const label = full ? '完整备份含个人规划、手记和原始流水（含回收站）。' : '导出 ' + this.data.count + ' 笔已确认收支，含备注。';
+      const label = full ? '完整备份含个人规划、账户、分类规则、钱罐指定、手记和原始流水（含回收站）。' : '导出 ' + this.data.count + ' 笔已确认收支，含备注。';
       if (!await ui.confirm(full ? '导出完整备份' : '导出账单',label+'文件未加密，请妥善保管。','导出')) return;
       this.check();
       if (this.token !== store.importToken()) { this.filter(); throw new Error('账本有更新，请重新确认。'); }

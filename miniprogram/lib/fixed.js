@@ -106,4 +106,22 @@ function refreshAgent(agent, previous, next) {
   const items = [...agent.draft.items.filter(i=>!synced.has(id(i))), ...draft.items.filter(i=>types.includes(i.kind))];
   return { ...agent, draft:{...agent.draft,items}, undo:null };
 }
-module.exports = {list, change, budgetIncrease, refreshAgent};
+function due(state,rows,today,book={}) {
+  const month=today.slice(0,7);
+  if(!list(state).some(r=>r.anchor)&&!state.profile?.settings.annualExpenses?.length)return [];
+  const jars=require('./jars');
+  const settings=jars.settingsFor(state,book.catalog?.jars,month);
+  const paid=rows.filter(r=>r.reportKind==='expense'&&r.date.startsWith(month));
+  // Follow exactly the same payment assignment as the savings calculation.
+  const due=jars.snapshot(settings,month,paid,book.tools?.pins)
+    .filter(j=>j.due?.startsWith(month)&&j.due<=today&&!j.paidCount);
+  if(!due.length)return [];
+  const assigned=jars.assignments(jars.definitions(settings),paid,book.tools?.pins);
+  return due.map(j=>{
+    const possible=paid.filter(r=>!r.parts&&!/^(fixed|repeat)-/.test(assigned.get(r.key)||'')&&
+      (r.cents===j.target||[r.manualNote,r.note,r.merchant,r.reportCategory].includes(j.name)));
+    return {key:j.key,name:j.name,date:j.due,cents:j.target,
+      choices:possible.sort((a,b)=>Math.abs(a.cents-j.target)-Math.abs(b.cents-j.target)).slice(0,5).map(x=>x.key)};
+  });
+}
+module.exports = {due,list, change, budgetIncrease, refreshAgent};

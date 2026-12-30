@@ -44,9 +44,10 @@ function personalBudget(state,rows,settings,overrides,month,today) {
 
 function familyBudget(book,month,today,stats=family.report(book,month),summary=jars.household(book,month,stats)) {
   const fixed=stats.expenses.reduce((n,r)=>n+(r.kind==='fixed'?r.cents:0),0);
-  const baseline=fixed+(book.jars||[]).reduce((n,j)=>n+j.cents,0);
+  const cycle=require('./family-plan').budget(book,month,stats);
+  const baseline=fixed+cycle.baseline+(book.jars||[]).reduce((n,j)=>n+require('./jar-rules').amountAt(j,month),0);
   return {income:stats.receipts.a+stats.receipts.b,net:stats.paid,held:stats.held,
-    reserve:0,release:0,daily:month<today?0:summary.remaining,baseline};
+    reserve:cycle.reserve,release:cycle.release,daily:month<today?0:summary.remaining,baseline};
 }
 function available(b) {return b.income-b.net-b.held-b.reserve+b.release-b.daily;}
 

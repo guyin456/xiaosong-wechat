@@ -104,6 +104,8 @@ Page({
     }
     const build=()=>{
       const view=dashboard(store.checkedLedger(),today,this.chosen || undefined,this.filter,this.recentIndex);
+      const due=view.isCurrent?require('../../lib/fixed').due(state,store.checkedLedger().rows,today,store.notebook()):[];
+      if(due.length)view.pending+=due.length;
       const goal=store.savingGoal();
       const through=[today.slice(0,7),view.month].sort()[0];
       const saved=goal?require('../../lib/savings').savedThrough(goal,through):0;

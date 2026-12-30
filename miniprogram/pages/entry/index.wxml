@@ -1,4 +1,5 @@
 <view class="page entry-page">
+  <view wx:if="{{failed}}" class="sheet row"><text>有一笔未保存</text><button class="link" bindtap="useFailed">继续填写</button><button class="link" data-drop="1" bindtap="useFailed">丢弃</button></view>
   <block wx:if="{{choosingOrder}}">
     <view class="row order-heading"><text>选择原订单</text><button class="link" bindtap="closeOrders">取消</button></view>
     <input class="order-search" placeholder="搜索商户、分类、金额或日期" value="{{query}}" bindinput="searchOrders" confirm-type="search" aria-label="搜索原订单"/>
@@ -80,7 +81,7 @@
     <view wx:if="{{personalJar}}">个人钱罐 · {{personalJar}}</view>
     <view wx:if="{{sharedJar}}" class="family-target">共同钱罐 · {{sharedJar}}</view>
   </view>
-  <view wx:if="{{canSync}}" class="hint footer">{{sharing ? '同步收支和匹配的钱罐，备注仅自己可见。' : linked ? '保存后移除这笔家庭记录。' : '仅自己可见'}}</view>
+  <view wx:if="{{canSync}}" class="hint footer">{{sharing ? '对方可见月份、金额、收支类型、基础分类、记账人和关联的钱罐。备注仅自己可见。' : linked ? '保存后移除这笔家庭记录。' : '仅自己可见'}}</view>
   <view wx:elif="{{editing || sharing && kind === 'expense'}}" class="hint footer">{{editing ? '只修改个人记录，原始流水和已共享记录不变。' : '先保存个人记录，再确认家庭开销。私人备注不共享。'}}</view>
   <view class="keypad">
     <view wx:if="{{connectionError}}" class="warn" role="alert">

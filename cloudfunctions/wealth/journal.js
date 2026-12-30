@@ -136,7 +136,8 @@ function validate(data) {
   if (data.refunds != null) normalized.refunds = refundLinks(data.refunds, rows);
   if (data.changes != null) normalized.changes = changesFrom(data.changes);
   if (data.catalog) normalized.catalog = validateCatalog(data.catalog, ids);
-  if (JSON.stringify(normalized).length > 240000) throw new Error('手记存储空间不足，请先导出备份。');
+  if (data.tools) normalized.tools=require('./finance-tools').validate(data.tools,validPath);
+  require('./journal-parts').split(normalized);
   return normalized;
 }
 
@@ -156,6 +157,7 @@ function merge(current, incoming) {
   if (current.refunds || normalized.refunds) next.refunds = {...normalized.refunds,...current.refunds};
   if (current.changes || normalized.changes) next.changes = {...normalized.changes,...current.changes};
   if (current.catalog || normalized.catalog) next.catalog = mergeCatalog(current.catalog, normalized.catalog);
+  if(current.tools||normalized.tools) next.tools=require('./finance-tools').merge(current.tools,normalized.tools);
   return validate(next);
 }
 module.exports = { applyChanges, channels, kinds, empty, validate, merge, emptyCatalog, validPath, mergeCatalog };

@@ -20,6 +20,8 @@ const kindNames = {
 };
 Page({
   ...check.actions,
+  ...require('./organize'),
+  toggleGross(){this.setData({gross:!this.data.gross});this.render()},
   data: {
     busy: false,
     mode: '流水', annual:false, incomeStats:false,
@@ -36,6 +38,7 @@ Page({
     password: '',
   },
   onLoad(options = {}) {
+    this.setData({gross:options.gross==='1'});
     this.fromAssistant = options.from === 'assistant' ? options.month : '';
     if (options.check === '1') this.setData({ mode: '对账' });
     if (options.stats === '1') this.setData({mode:'统计',annual:options.annual === '1'});
@@ -89,9 +92,12 @@ Page({
   render() {
     this.result = store.checkedLedger();
     const book=store.notebook();
+    if(this.owner&&this.owner!==store.agentScope()){this.chosen=null;this.undoTags=null;this.setData({batch:false})}
+    this.setData({undoReady:!!this.undoTags&&this.undoTags.revision===book.revision});
     this.revision = book.revision;
     this.owner = store.agentScope();
-    const all = this.result.rows;
+    const split=this.data.mode==='统计'||['category','jar'].includes(this.data.scope?.kind);
+    const all=split?require('../lib/allocation').expand(this.result.rows):this.result.rows;
     const months = [...new Set(all.map((e) => e.date.slice(0, 7)))].sort().reverse();
     const scope = this.data.scope;
     const stats = this.data.mode === '统计';
@@ -104,7 +110,8 @@ Page({
         .filter((e) => e.date.startsWith(period))
         .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time)),
       { report, income, net, spent, refunded } = totals(rows);
-    this.monthRows = rows;
+    const breakdownRows=this.data.gross&&!this.data.incomeStats?rows.filter(r=>r.reportKind!=='refund'):rows;
+    this.monthRows = scope?.kind==='category'?breakdownRows:rows;
     const credits = rows.filter(r=>r.reportKind==='refund');
     if (scope?.kind === 'jar') {
       const defs = jars.definitions(jars.settingsFor(store.status(),store.notebook().catalog?.jars));
@@ -112,19 +119,19 @@ Page({
       this.monthRows = rows.filter((row) => assigned.get(row.key) === scope.key);
       this.setData({ scopeTitle: defs.find((item) => item.key === scope.key)?.name || '钱罐流水' });
     }
-    const chart = stats ? pie.distribution(rows,this.data.incomeStats,book.catalog) : null;
+    const chart = stats ? pie.distribution(rows,this.data.incomeStats,book.catalog,!this.data.gross) : null;
     const slices = chart?.slices || [];
     const byCategory = new Map(slices.map(s=>[s.key,s]));
-    const categories = stats ? breakdown(rows,null,this.data.incomeStats).map(item=>({...item,
+    const categories = stats ? breakdown(breakdownRows,null,this.data.incomeStats).map(item=>({...item,
       color:byCategory.get(item.key)?.color || theme.edge,
-      share:byCategory.get(item.key)?.share || '仅退款',
+      share:byCategory.get(item.key)?.share || (item.refund?'退款超出支出':item.width?'净支出':'净额为零'),
       icon:require('../lib/icons').picture(item.key,this.data.incomeStats ? 'income':'expense',book.catalog)})) : [];
     const chartVersion = this.chartVersion = (this.chartVersion || 0)+1;
     this.slices = slices;
     this.setData({
       months,
       month,
-      period, summary: stats ? periodSummary(all,period) : null,
+      period, summary: stats ? periodSummary(this.result.rows,period) : null,
       monthLabel: annual ? period + ' 年' : month ? month.slice(0, 4) + ' 年 ' + Number(month.slice(5)) + ' 月' : '',
       monthIndex: months.indexOf(month),
       net, income, spent, refunded, hasRefund:report.refund > 0,
@@ -134,9 +141,9 @@ Page({
       review:report.review,
       duplicates: report.duplicates,
       calendar:stats && !annual ? calendar(month, report.days, rows) : [],
-      categories, chartTotal:chart ? asMoney(chart.total) : '',
+      categories, signedChart:!!chart?.signed, chartTotal:chart ? asMoney(chart.total) : '',
       legend:slices.slice(0,5).map(({key,color,share})=>({key,color,share})),
-      subgroups:['category','income'].includes(scope?.kind) ? breakdown(rows,scope,scope.kind === 'income')
+      subgroups:['category','income'].includes(scope?.kind) ? breakdown(breakdownRows,scope,scope.kind === 'income')
         .map(item=>({...item,icon:require('../lib/icons').picture(item.key,scope.kind,book.catalog)})) : [],
     },()=>{ if (slices.length) this.paintPie(chartVersion); });
     if (!stats) this.refreshDetails();
@@ -173,16 +180,23 @@ Page({
     this.refreshDetails();
   },
   refreshDetails() {
-    const rows = this.monthRows || [];
+    const rows = this.data.allMonths&&!this.data.scope?this.result.rows.slice().sort((a,b)=>b.date.localeCompare(a.date)):this.monthRows||[];
     const selected = selectRows(this.data.refundsOnly ? rows.filter(r=>r.reportKind==='refund') : rows,
       this.data.scope, this.data.keyword);
+    if(!this.data.scope){
+      const refunds=rows.filter(r=>r.reportKind==='refund');
+      this.setData({creditCount:refunds.length,linkedCount:refunds.filter(r=>r.refundOf).length,
+        smartCount:refunds.filter(r=>r.smartRefund).length,hasRefund:!!refunds.length});
+    }
+    this.visibleRows=selected;
     const summary = bills.summarize(selected);
     this.setData({
       scopeAmount: this.data.scope?.kind === 'income' ? totals(selected).income : asMoney(summary.spend - summary.refund),
       count: selected.length,
       more: selected.length > this.data.limit,
       details: selected.slice(0,this.data.limit).map(e => ({
-        ...line(e), shortDate:e.date.slice(5),
+        ...line(e),shortDate:this.data.allMonths?e.date:e.date.slice(5),picked:!!this.chosen?.has(e.key),
+        allocation:e.splitConflict?'金额已变，请重新拆分':e.parts?'已拆 '+e.parts.length+' 项':e.originalKey?'拆分明细':'',
         origin:isQing(e) ? [e.description, e.reason].filter(Boolean).join(' · ') : '',
       })),
     });
@@ -224,6 +238,7 @@ Page({
         '/statements/index?month=' +
         encodeURIComponent(this.data.month) +
         (this.data.annual ? '&annual=1' : '') +
+        (this.data.gross?'&gross=1':'') +
         '&kind=' +
         kind +
         '&key=' +
@@ -238,8 +253,8 @@ Page({
     this.refreshDetails();
   },
   month(e) {
-    this.tab = '';
-    this.setData({
+    this.tab = '';this.chosen=null;
+    this.setData({batch:false,allMonths:false,
       status: '',
       month: this.data.months[Number(e.detail.value)],
       keyword: '', refundsOnly:false,
@@ -249,7 +264,8 @@ Page({
   },
   mode(e) {
     if (this.data.busy) return;
-    this.setData({ mode:e.currentTarget.dataset.mode, annual:false, status:'', keyword:'',refundsOnly:false,limit:60 });
+    this.chosen=null;
+    this.setData({allMonths:false,batch:false,mode:e.currentTarget.dataset.mode, annual:false, status:'', keyword:'',refundsOnly:false,limit:60 });
     this.tab = '';
     this.render();
   },
@@ -409,7 +425,9 @@ Page({
   },
   edit(e) {
     if (this.data.busy) return;
-    const row = this.monthRows.find(entry => entry.key === e.currentTarget.dataset.key);
+    const key=e.currentTarget.dataset.key;
+    if(this.data.batch)return this.selectOne(key);
+    const row=this.result.rows.find(entry=>entry.key===key.split('~')[0]);
     if (!row) return;
     if (row.source === 'manual') return this.openEntry({currentTarget:{dataset:{id:row.manualId}}});
     wx.navigateTo({url:'/pages/entry/index?bill=' + encodeURIComponent(row.key),
@@ -417,11 +435,16 @@ Page({
   },
   moreActions(e) {
     if (this.data.busy) return;
-    const key = e.currentTarget.dataset.key;
-    const row = this.monthRows.find((entry) => entry.key === key);
+    const key=e.currentTarget.dataset.key.split('~')[0];
+    const row=this.result.rows.find(entry=>entry.key===key);
+    const allocate=()=>wx.navigateTo({url:'/statements/assets?key='+encodeURIComponent(key)});
     if (row?.source === 'manual') {
-      const options = ['修改手记', '查看对账'];
+      const options = ['修改手记', '查看对账','账户、拆分与报销'];
+      if(row.reportKind==='expense')options.push('调整钱罐','修改分类');
       return wx.showActionSheet({ itemList: options, success: ({ tapIndex }) => {
+        if(tapIndex===2)return allocate();
+        if(tapIndex===3)return this.chooseCorrection(key,'jar',jars.definitions(jars.settingsFor(store.status(),store.notebook().catalog?.jars)));
+        if(tapIndex===4)return this.category(row);
         if (tapIndex === 0) this.openEntry({ currentTarget: { dataset: { id: row.manualId } } });
         else if (tapIndex === 1) wx.navigateTo({url: '/statements/index?check=1&month=' + row.date.slice(0,7)});
       } });
@@ -438,10 +461,12 @@ Page({
       itemList.push('是同一笔，不重复计入', '是两笔，分别计入');
     }
     if (row.reason === '银行卡扣款疑似重复') itemList.push('确认重复，不计收支');
+    if(['income','expense','refund'].includes(row.reportKind)&&itemList.length<6)itemList.push('账户、拆分与报销');
     wx.showActionSheet({
       itemList,
       success: (r) => {
         const selected = itemList[r.tapIndex];
+        if(selected==='账户、拆分与报销')return allocate();
         if (selected === '修改分类') return this.category(row);
         if (selected === '分享至家庭账本') return check.share(row);
         if (selected === '修改手记') return this.openEntry({ currentTarget: { dataset: { id: row.manualId } } });
@@ -465,9 +490,11 @@ Page({
     classification.open(kind, row.categoryPath, async path => {
       if (scope !== store.agentScope()) return;
       try {
+        const remember=await this.offerRule(row,kind,path);
         if (!path && row.chosenCategory) await store.correct(row.key,'chosenCategory','');
         await store.updateJournal(draft => {
           classification.tag(draft,row.key,kind,path);
+          if(remember)this.learn(draft,row,path);
         },revision,scope);
         this.render();
       } catch (err) { this.setData({ error:err.message }); }
@@ -479,8 +506,8 @@ Page({
     this.editKey = key;
     this.editField = field;
     this.editValues = values;
-    const entry = this.monthRows.find((row) => row.key === key);
-    const selected = field === 'jar' ? store.jarChoices()[key] : entry?.[field];
+    const entry=this.result.rows.find(row=>row.key===key);
+    const selected = field === 'jar' ? (store.jarChoices()[key]||store.jarChoices()['manual:'+entry?.manualId]) : entry?.[field];
     this.setData({
       choiceTitle: { chosenKind: '收支用途', chosenCategory: '交易分类', jar: '调整钱罐' }[field],
       choices: values.map((value, index) => ({
@@ -494,7 +521,7 @@ Page({
   async apply(e) {
     const value = this.editValues[Number(e.currentTarget.dataset.index)];
     try {
-      if (this.editField === 'jar') store.chooseJar(this.editKey, value);
+      if (this.editField === 'jar') await store.setJar(this.editKey,value,this.revision,this.owner);
       else await store.correct(this.editKey, this.editField, value);
       this.setData({ choices: null });
       this.render();

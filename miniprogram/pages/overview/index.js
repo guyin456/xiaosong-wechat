@@ -55,7 +55,7 @@ Page({
       }
       this.scope = store.agentScope();
       const catalog = store.notebook().catalog;
-      const settings = jars.settingsFor(state,catalog?.jars);
+      const settings = jars.settingsFor(state,catalog?.jars,this.month||finance.asMonth(finance.today()));
       const plan = overview(state.profile, this.forecastMonth);
       const items = plan ? expenseRows(state.profile.settings) : [];
       const all = store.checkedLedger().rows;

@@ -23,7 +23,7 @@ function project(book,side,link,notes) {
     if (!linked.has(row.id) || !['expense','refund'].includes(row.kind)) continue;
     const tag=notes.catalog?.tags?.['manual:'+row.id];
     const path=tag?.startsWith('e:') ? tag.slice(2) : (['房租','水电燃气'].includes(row.category) ? '住房水电 / '+row.category : row.category);
-    const key=link.pins?.[row.id] || privatePaths.get(path) || privatePaths.get(path.split(' / ')[0]);
+    const key=notes.tools?.pins?.["manual:"+row.id] || link.pins?.[row.id] || privatePaths.get(path) || privatePaths.get(path.split(' / ')[0]);
     const id='auto_'+row.id;
     if (key && enabled.has(key)) view.own[id]=key;
     // A partner cannot discover a private custom label by inventing a matching rule.
@@ -44,7 +44,7 @@ async function rebuild(tx,book,owner,consent,AppError) {
     if (scope===owner && Array.isArray(consent)) {
       link.allowed=[...new Set([...(link.allowed||[]),...consent])];
     }
-    const notes=link.linked?.length || link.jarKeys?.length ? await tx.get(scope+'-journal') : null;
+    const notes=link.linked?.length || link.jarKeys?.length ? await require('./journal-db').read(tx,scope,await tx.get(scope+'-journal')) : null;
     project(book,i?'b':'a',link,notes);
     writes.push([scope,link]);
   }

@@ -1,0 +1,8 @@
+.wallets .sheet{margin-bottom:24rpx}
+.wallets .sheet .row{min-height:90rpx;gap:14rpx;overflow-wrap:anywhere}
+.wallets input{min-height:82rpx;padding:8rpx 20rpx;background:var(--mist);border-radius:18rpx}
+.wallets .row input{flex:1;min-width:110rpx;max-width:300rpx;text-align:right}
+.wallets .copy{margin:18rpx 4rpx 26rpx}
+.wallets .actions{margin-top:32rpx}
+.wallets .amount{white-space:nowrap}
+.wallets .warn{position:sticky;top:0;z-index:3}

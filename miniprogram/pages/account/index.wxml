@@ -1,6 +1,7 @@
 <view class="page">
   <block wx:if="{{!assistant}}">
-    <view wx:if="{{!connected}}" class="sheet">
+    <view class="hint" wx:if="{{sync||failed||used>=70}}">{{sync?'上次同步 '+sync:''}}{{failed?' · 有未保存手记':''}}{{used>=70?' · 手记容量已用 '+used+'%':''}}</view>
+    <view wx:if="{{!connected}}"  class="sheet">
       <view class="row identity">
         <image class="book" src="/assets/pine/book.svg" aria-hidden="true"/>
         <view class="name">
@@ -11,7 +12,8 @@
       </view>
     </view>
     <view class="sheet list-sheet group">
-      <button class="menu-row" bindtap="preferences" data-page="categories" disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/grid.svg"/>收支分类</view><view class="chevron"></view></button>
+      <button class="menu-row" bindtap="assets" disabled="{{busy||locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/book.svg"/>资产账户</view><view class="hint">余额、转账与报销 <view class="chevron"/></view></button>
+      <button class="menu-row" bindtap="preferences" data-page="categories"  disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/grid.svg"/>收支分类</view><view class="chevron"></view></button>
       <button class="menu-row" bindtap="preferences" data-page="overview" disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/jar.svg"/>我的钱罐</view><view class="chevron"></view></button>
       <button class="menu-row" bindtap="preferences" data-page="fixed" disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/calendar.svg"/>固定开销</view><view class="chevron"></view></button>
       <button class="menu-row" bindtap="preferences" data-page="saving" disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/goal.svg"/>攒钱计划</view><view class="chevron"></view></button>
@@ -19,6 +21,7 @@
     <view class="sheet list-sheet group">
       <button class="menu-row" bindtap="migrate" disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/scan.svg"/>账单导入</view><view class="hint">{{importStatus || '历史明细与备份'}} <view class="chevron"></view></view></button>
       <button class="menu-row" bindtap="exportBills" disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/book.svg"/>账单导出</view><view class="chevron"></view></button>
+      <button wx:if="{{undoable}}" class="menu-row" bindtap="undoImport" disabled="{{busy||locked}}">撤回最近导入<text class="hint">{{undoable}} 笔可撤回</text></button>
       <button wx:if="{{removed.length}}" class="menu-row" bindtap="trash">流水回收站 · {{removed.length}}<view class="chevron"></view></button>
       <block wx:if="{{showTrash && removed.length}}">
         <view class="hint">保留原始流水，重新导入也不会重复记账。</view>

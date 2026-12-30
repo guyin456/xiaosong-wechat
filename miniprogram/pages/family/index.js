@@ -24,6 +24,7 @@ function parse(amount, name, kind) {
   return { name:name.trim() || fallback[kind] || '', cents:Math.round(Number(match[1]) * (match[2] ? 1000000 : 100)) };
 }
 Page({
+  ...require('./insights'),
   data: {
     enabled: !!cloudEnv, busy: false, ready: false, error: '', month: '', draft: '', kind: '',
     invite: '', code: '', challenge: '', joining: false, manage: false, tab: 'expenses',
@@ -67,6 +68,7 @@ Page({
       this.clearDraft();
       this.book = this.imported = null;
     }
+    this.closeFunds();
     this.scope = owner;
     let remote = null;
     if (this.data.enabled) {
@@ -134,6 +136,7 @@ Page({
     const {summary,routes,routeKeys}=allocation;
     const historic=!!book.archived && !goal?.reviews;
     const budget=require('../../lib/saving-budget').familyBudget(book,this.data.month,today,stats,allocation);
+    this.insights(book,stats,budget);
     const curve=this.curve=historic?savings.series(book,this.data.month,today)
       :savings.progress(goal,this.data.month,today,{budget});
     const received=stats.receipts.a+stats.receipts.b;
@@ -145,6 +148,8 @@ Page({
     })).reverse();
     const start = this.offset || 0;
     this.setData({
+      events:(book.events||[]).map(e=>({who:labels[e.side],what:e.what,
+        note:[new Date(e.at).toLocaleDateString(),e.month,e.cents!=null?currency(e.cents):''].filter(Boolean).join(' · ')})),
       monthLabel:this.data.month.slice(0,4)+' 年 '+Number(this.data.month.slice(5))+' 月',
       first: start + 1, hasPrev: start > 0, hasExpenses: rows.length > start + 50,
       hasRecords: stats.records.length > start + 50, rowCount: rows.length, recordCount: stats.records.length,
@@ -233,6 +238,7 @@ Page({
     this.paint(this.book);
     wx.pageScrollTo?.({ selector: '#details', duration: 120 });
   },
+  events(){this.setData({showEvents:!this.data.showEvents})},
   toggle() { this.setData({ manage: !this.data.manage }); },
   clearDraft() {
     this.source = '';
@@ -362,7 +368,7 @@ Page({
   create() {
     return this.run(async () => {
       const { goal, items, jars } = local();
-      const initial = { goal, items, ...(jars && {jars}) };
+      const initial = { goal, items,...(this.book.coop&&{coop:this.book.coop}), ...(jars && {jars}) };
       if (!(await ui.confirm('创建双人账本', '将本机家庭目标和 ' + initial.items.length +
         ' 条家庭记录及家庭钱罐同步到云端，使用微信身份记录操作时间。新记的账默认同步，可逐笔取消。备注、历史和批量导入不共享。', '创建'))) return;
       await this.remote('familyCreate', { initial });
@@ -413,9 +419,11 @@ Page({
   },
   backup() {
     return this.run(async () => {
-      if (!await ui.confirm('导出家庭明细', '备份为明文，包含双方的收入、开销和存入记录。请仅发送给可信的接收人。', '导出')) return;
-      const { goal, items, self, jars } = this.book;
-      await ui.shareBackup('小松家庭账本', { format: 'squirrel-family-v1', self, goal, items, ...(jars && {jars}) });
+      if (!await ui.confirm('导出家庭明细', '备份为明文，包含双方合并去重后的流水和共同预留，净资产快照与操作日志不导出。请仅发送给可信的接收人。', '导出')) return;
+      const {goal,items,self,jars,coop}=this.book;
+      const excluded=require('../../lib/family-plan').omitted(this.book);
+      await ui.shareBackup('小松家庭账本',{format:'squirrel-family-v1',self,goal,
+        items:items.filter(row=>!excluded.has(row.id)),...(coop?.rules?.length&&{coop:{rules:coop.rules}}),...(jars&&{jars})});
     });
   },
   restoreFamily() {

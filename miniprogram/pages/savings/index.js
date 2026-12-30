@@ -101,7 +101,7 @@ Page({
   calculate(notes) {
     const {shared,month,today}=this.data;
     const source=shared?{book:this.book}:{state:store.status(),rows:store.checkedLedger().rows,overrides:store.jarChoices()};
-    if (!shared) source.settings=jars.settingsFor(source.state,(notes||store.notebook()).catalog?.jars);
+    if (!shared) source.settings=jars.settingsFor(source.state,(notes||store.notebook()).catalog?.jars,month);
     this.ctx=budget.context({...source,month,today});
     this.paint(0);
   },
@@ -111,7 +111,10 @@ Page({
     const {chart,info}=savings.view(this.goal,month,today,this.ctx,extra*100);
     this.chart=chart;
     const max=Math.max(1000,Math.min(10000000,Math.ceil(Math.max(chart.free+extra*100,chart.need)/50000)*1000));
-    this.setData({info,extra,sliderMax:max,sliderStep:max>10000?100:max>2000?50:10});
+    const b=this.ctx.budget;
+    const breakdown='到账 '+cash(b.income)+' − 净支出 '+cash(b.net)+' − 待付 '+cash(b.held)+' − 周期预留 '+cash(b.reserve)+' + 抵回 '+cash(b.release)+' − 剩余预算 '+cash(b.daily);
+    const before=this.goal?.snapshots?.[month];
+    this.setData({recheck:before!=null&&before!==budget.available(b),breakdown,info,extra,sliderMax:max,sliderStep:max>10000?100:max>2000?50:10});
     this.draw();
   },
   draw() {
@@ -198,7 +201,7 @@ Page({
     this.setData({busy:true,error:''});
     try {
       const action=mode==='goal'?{type:'goal',name:form.name,cents:amount(form.target,false),start:form.start,end:form.end,
-        opening:amount(form.opening || '0',true),reviews:{}}:{type:'reviewGoal',month,cents:undo?null:amount(form.value,true)};
+        opening:amount(form.opening || '0',true),reviews:{}}:{type:'reviewGoal',month,snapshot:budget.available(this.ctx.budget),cents:undo?null:amount(form.value,true)};
       if (mode==='goal' && action.start>current()) throw new Error('开始月份不能晚于本月。');
       const updated=goalRules.change(this.goal,action);
       if (undo && !await ui.confirm('撤回 '+month+' 的核对？','只移除本月的确认金额，账单和其他月份不变。','撤回')) return;

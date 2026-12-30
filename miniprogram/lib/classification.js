@@ -55,14 +55,16 @@ function original(row) {
   const name = qingDetails(row).category;
   return name !== '待分类' && validPath(prefix(row.kind) + name) ? name : '';
 }
-function annotate(rows, catalog = emptyCatalog()) {
+function annotate(rows, catalog = emptyCatalog(),tools) {
   const names = preferred(rows);
   const originals = new Map(), refunds = [];
   for (const row of rows) {
     const key = row.manualId ? 'manual:' + row.manualId : row.key;
     const tag = catalog.tags[row.key] || catalog.tags[key];
     const kind = ['review','transfer','duplicate'].includes(row.reportKind) ? row.kind : row.reportKind;
-    const custom = tag?.startsWith(prefix(kind)) ? tag.slice(2) : '';
+    const learned=tools?.rules&&!tag&&!row.chosenCategory&&['expense','income'].includes(kind)
+      ?require('./finance-tools').rule(tools,row.merchant||row.note,kind):'';
+    const custom=tag?.startsWith(prefix(kind))?tag.slice(2):learned&&require('./category-library').canSuggest(catalog,kind,learned)?learned:'';
     const imported = !row.chosenCategory && !row.manualId && prefix(kind) === prefix(row.kind) ? original(row) : '';
     if (custom && kind !== 'income') row.reportCategory = base(custom);
     const standard = standardPath(row.reportCategory);

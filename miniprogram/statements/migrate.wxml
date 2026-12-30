@@ -7,7 +7,8 @@
       <view class="hero-caption">{{job.range}}{{job.eta ? ' · 剩余' + job.eta : ''}}</view>
     </view>
     <view class="sheet steps" wx:if="{{job.state === 'done'}}">
-      <view class="row-note">已同步 {{job.total}} 笔 · 预览时跳过 {{job.skipped}} 行</view>
+      <view class="row-note">新写入 {{job.added}} 笔 · 已有 {{job.total-job.added}} 笔 · 预览跳过 {{job.skipped}} 行</view>
+      <view class="hint" wx:if="{{job.breakdown && job.skipped}}">其中已导入 {{job.breakdown.repeat}} 行 · 相似待核对 {{job.breakdown.conflict}} 行 · 未支持或缺字段 {{job.breakdown.unsupported}} 行</view>
       <button class="primary wide" bindtap="view">查看 {{job.month}} 流水</button>
       <button class="secondary wide" wx:if="{{saved && month}}" bindtap="rest">继续导入其他月份</button>
       <button class="link wide" bindtap="choose">换一份文件</button>
@@ -43,6 +44,7 @@
       <view class="hero-caption">{{target}}</view>
       <view class="screen-heading">已新增 {{saved.count}} 笔</view>
       <view class="hero-caption">{{summary.range}} · 跳过 {{saved.skipped}} 行</view>
+      <view class="hero-caption" wx:if="{{saved.skipped}}">已导入 {{summary.repeat+saved.skipped-summary.skipped}} · 相似待核对 {{summary.conflict}} · 未支持或缺字段 {{summary.skipped-summary.repeat-summary.conflict}}</view>
     </view>
     <view class="sheet steps">
       <button class="primary wide" bindtap="view">查看 {{saved.month}} 流水</button>

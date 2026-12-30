@@ -1,3 +1,27 @@
+<view class="sheet" wx:for="{{shared}}" wx:key="key">
+  <view class="row"><view><view class="title">{{item.label}}</view><view class="hint">{{item.summary}}</view></view>
+  <button class="link" bindtap="reviewShared" data-key="{{item.key}}" disabled="{{busy}}">同步到家庭</button></view>
+  <button wx:if="{{item.parent}}" class="link" bindtap="reviewShared" data-key="{{item.key}}" data-skip="{{true}}">仅自己可见</button>
+</view>
+<view class="sheet list-sheet" wx:for="{{due}}" wx:key="key">
+  <button class="menu-row" bindtap="fixedDue" data-key="{{item.key}}">
+    <view>{{item.name}} · {{item.amount}}<view class="hint">{{item.date}} 到期，核对是否已付</view></view>
+    <text class="link">{{openedDue===item.key?'收起':'核对'}}</text>
+  </button>
+  <block wx:if="{{openedDue===item.key}}">
+    <view class="hint">仅核对本次实付，后续计划不变。</view>
+    <button wx:for="{{item.choices}}" wx:for-item="bill" wx:key="key" class="menu-row" bindtap="linkDue" data-key="{{item.key}}" data-bill="{{bill.key}}" disabled="{{busy}}">
+      <view>{{bill.label}}<view class="hint">{{bill.info}}</view></view><text>关联 {{bill.amount}}</text>
+    </button>
+    <button class="link wide" data-key="{{item.key}}" bindtap="payDue" disabled="{{busy}}">还没记，新增实付</button>
+  </block>
+</view>
+<view wx:if="{{attention.length}}" class="sheet list-sheet">
+  <button class="menu-row" wx:for="{{attention}}" wx:key="key" bindtap="edit" data-key="{{item.key}}">
+    <view>{{item.label}}<view class="hint">{{item.hint}} · {{item.info}}</view></view>{{item.amount}} <view class="chevron"/>
+  </button>
+  <button wx:if="{{moreAttention}}" bindtap="nextChecks" class="link wide">查看更多</button>
+</view>
 <view class="audit-filters">
   <button wx:for="{{check.tabs}}" wx:key="key" class="filter {{check.tab === item.key ? 'active' : ''}}" data-tab="{{item.key}}" bindtap="section">
     <view class="number">{{item.count}}</view>{{item.label}}

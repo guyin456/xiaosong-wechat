@@ -50,7 +50,49 @@ function share(row) {
     cents: row.cents, name: row.reportCategory === '待分类' ? '共同开销' : row.reportCategory };
   wx.navigateTo({ url: '/pages/family/index', success: (result) => result.eventChannel.emit('expense', entry) });
 }
+const matching=require('../lib/matching');
 const actions = {
+  fixedDue(e){
+    const key=e.currentTarget.dataset.key;
+    this.setData({openedDue:key===this.data.openedDue?'':key});
+  },
+  payDue(e){
+    const rule=this.data.due.find(x=>x.key===e.currentTarget.dataset.key);
+    if(!rule||this.owner!==store.agentScope())return;
+    wx.navigateTo({url:'/pages/entry/index?fixed=1',success:res=>res.eventChannel.emit('charge',{
+      jar:rule.key,name:rule.name,amount:String(rule.cents/100)})});
+  },
+  async linkDue(e){
+    const {key,bill}=e.currentTarget.dataset;
+    const rule=this.data.due.find(x=>x.key===key),candidate=rule?.choices.find(x=>x.key===bill);
+    if(this.data.busy||!candidate)return;
+    const revision=this.revision,owner=this.owner,plan=store.status().revision;
+    if(!await ui.confirm('认领本次实付？',candidate.label+' '+candidate.amount+' 将转入「'+rule.name+'」钱罐。只调整这笔的个人归属，不新增支出，不更改以后各期金额。','关联'))return;
+    this.setData({busy:true,error:''});
+    try{
+      if(plan!==store.status().revision)throw Error('固定开销已变更，请刷新。');
+      await store.setJar(bill,key,revision,owner);
+      ui.toast('已关联实付');
+    }catch(e){this.setData({error:e.message})}
+    finally{this.setData({busy:false});this.render()}
+  },
+  async reviewShared(event){
+    const {key,skip}=event.currentTarget.dataset;
+    const issue=this.result.household?.find(x=>x.key===key),family=store.familyLink();
+    const bill=this.result.rows.find(x=>x.key===key);
+    if(!issue||!bill||!family)return;
+    if(skip&&issue.parent)return this.recordDecision(draft=>{
+      require('../lib/finance-tools').set(draft,'dismissed',key,issue.token);
+    });
+    if(!await ui.confirm(issue.parent?'同步这笔退款？':'更新已共享的记录？',
+      bill.date+' · '+value(bill.cents)+(issue.parent?'，将冲减家庭原订单。':'，同步支付月份和金额。')+'备注和原始账单仅自己可见。','确认同步'))return;
+    const note=issue.note||'m'+ui.id();
+    return this.recordDecision(draft=>{
+      if(issue.parent)matching.credit(draft,bill,issue.parent,note);
+      else matching.settle(draft,draft.rows.find(r=>r.id===note),bill);
+    },issue.parent?{id:family.id,note,share:true,parentNote:issue.parent,requireParent:true,alternate:familyKey(key)}
+      :matching.target(note,key,family));
+  },
   openEntry(event) {
     const { id, day } = event.currentTarget.dataset;
     const query = id ? '?id=' + encodeURIComponent(id) : day ? '?date=' + day : '';
@@ -61,7 +103,17 @@ const actions = {
     if (!this.result || this.data.scope) return;
     const check = monthView(this.result, this.data.month, this.tab, this.checkLimit || 24);
     this.tab = check.tab;
-    this.setData({ check });
+    const shared=(this.result.household||[]).filter(x=>x.date.startsWith(this.data.month)).map(x=>({
+      key:x.key,parent:!!x.parent,label:x.parent?'已共享原单的退款':x.month+' 已共享 '+value(x.old),
+      summary:x.date+' · '+value(x.cents)}));
+    const today=require('../lib/engine').CashPlan.today();
+    const due=this.data.month===today.slice(0,7)?require('../lib/fixed').due(store.status(),this.result.rows,today,store.notebook())
+      .map(x=>({...x,amount:value(x.cents),choices:x.choices.map(k=>billView(this.result.rows.find(r=>r.key===k)))})):[];
+    this.setData({due});
+    check.pending+=shared.length+due.length;
+    const unresolved=matching.attention(this.result.rows,this.data.month);
+    check.pending+=unresolved.length;
+    this.setData({check,shared,attention:unresolved.slice(0,this.checkLimit||24).map(r=>({...billView(r),hint:r.reportKind==='refund'?'待关联退款':'待分类'})),moreAttention:unresolved.length>(this.checkLimit||24)});
   },
   section(event) {
     this.tab = event.currentTarget.dataset.tab;
@@ -72,11 +124,11 @@ const actions = {
     this.checkLimit = (this.checkLimit || 24) + 24;
     this.showCheck();
   },
-  async recordDecision(change) {
+  async recordDecision(change,target) {
     if (this.data.busy || !this.result) return;
     this.setData({ busy: true, error: '' });
     try {
-      await store.updateJournal(change, this.revision, this.owner);
+      await store.updateJournal(change, this.revision, this.owner,target);
       this.closeMatch();
       this.tab = '';
       ui.toast('对账已更新');
@@ -116,25 +168,26 @@ const actions = {
     const bill = this.result.free.find((entry) => entry.key === key);
     if (!item || !bill || bill.reportKind !== item.row.kind) return;
     const row = item.row;
+    const target=matching.target(row.id,key,store.familyLink());
     const body = '手记 ' + row.date + ' ' + value(row.cents) + '\n' +
       sourceName(bill) + ' ' + bill.date + ' ' + billName(bill) + ' ' + value(bill.cents) +
-      '\n合并后只按账单统计，保留手记原文。已共享的家庭金额需单独核对。';
+      (target?'\n同时按实付金额和月份更新已共享的同一笔。备注仅自己可见，撤销配对可恢复原值。':'\n按支付账单统计，保留手记原文。');
     if (!await ui.confirm('确认是同一笔？', body, '按账单记')) return;
     return this.recordDecision((draft) => {
       const record = draft.rows.find((entry) => entry.id === row.id);
-      delete record.separate;
-      record.link = key;
-    });
+      if(target)matching.settle(draft,record,bill);
+      else { delete record.separate; record.link=key; }
+    },target);
   },
   async separate(event) {
     const { id, action } = event.currentTarget.dataset;
     if (action === 'split' && !await ui.confirm('单独计入这笔手记？', '手记和账单将分别计入总额。可以在「已处理」中恢复自动匹配。', '单独计入')) return;
     return this.recordDecision((draft) => {
       const record = draft.rows.find((entry) => entry.id === id);
-      delete record.link;
+      matching.undo(draft,record);
       if (action === 'split') record.separate = true;
       else delete record.separate;
-    });
+    },matching.target(id,null,store.familyLink()));
   },
   async accept(event) {
     const { key, undo } = event.currentTarget.dataset;

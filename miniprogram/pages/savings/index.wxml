@@ -86,9 +86,10 @@
         <image src="/assets/pine/song.svg" mode="aspectFit" aria-hidden="true"/>
         <view>{{info.note}}</view>
       </view>
+      <view class="notice" wx:if="{{recheck}}">核对后，预计可存金额有变化。已确认的存款保持不变，可重新核对。</view>
       <button class="menu-row more" bindtap="explain">预计能存的金额怎么算？<view class="chevron {{details?'down':''}}"/></button>
       <view wx:if="{{details}}" class="hint copy">
-        <view>{{shared?'家庭只看共享的到账收入和净支出，扣除未付固定开销和共同钱罐剩余预算。成员钱罐只作对照，不重复扣减。':'当月只算已到账收入，扣掉净支出、未付固定开销、周期预留和钱罐剩余预算。季付或年付时，前期已预留部分会抵回。'}}</view>
+        <view>{{breakdown}}</view><view>{{shared?'家庭只看共享收支、周期预留、待付款和共同预算。成员钱罐只作对照，不重复扣减。':'当月只算已到账收入，扣掉净支出、未付固定开销、周期预留和钱罐剩余预算。季付或年付时，前期已预留部分会抵回。'}}</view>
         <view>过往月份不再扣剩余日常预算。{{info.basis?'未来月份参考'+info.basis+'。':'填好收入或积累整月流水后，可以估算达成时间。'}}</view>
         <button wx:if="{{!shared}}" class="link" bindtap="advanced">收入与长期测算 <view class="chevron"/></button>
       </view>

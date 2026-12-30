@@ -31,6 +31,7 @@
         <view class="row field"><text>付款日期</text><view>{{anchor || (index ? '选一次付款日期' : '选填')}} <view class="chevron"></view></view></view>
       </picker>
     </view>
+    <view wx:if="{{key}}" class="hint">保存会更新周期计划，不改已记账的金额。只改本次付款，请返回点「记实付」。</view>
     <view class="actions"><button class="secondary" bindtap="render" disabled="{{busy}}">取消</button><button class="primary" bindtap="save" disabled="{{busy}}" loading="{{busy}}">保存</button></view>
     <button class="link wide" wx:if="{{key}}" bindtap="remove" disabled="{{busy}}">移除固定开销</button>
   </block>

@@ -87,7 +87,9 @@ function dashboard(result, today, month = today.slice(0,7),filter={},page=0) {
   const { income, net, balance } = totals(rows);
   let pending = 0;
   function count(row) { if (row.date.startsWith(month)) pending++; }
+  pending+=require('./matching').attention(rows,month).length;
   result.reviews.forEach(count);
+  (result.household||[]).forEach(count);
   for (const item of result.cases) if (item.state === 'check') count(item.row);
   const range=recentRange(today,month,filter);
   const list=recentPage(range.key==='month'?rows:result.rows,today,range,page);

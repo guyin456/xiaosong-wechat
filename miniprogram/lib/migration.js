@@ -73,7 +73,7 @@ function createMigration({ owner, load, save, remove, send, append, keys }) {
             reply.added > expected.size || reply.entries.length !== expected.size ||
             !reply.entries.every(row => expected.delete(row.key)))
           throw new Error('同步结果不完整，请刷新后继续。');
-        append(reply.entries);
+        append(reply.entries,reply.addedKeys||[],task.id,offsets[i]);
         for (const row of reply.entries) seen.add(row.key);
         latest.done += batches[i].length;
         latest.added += reply.added;
@@ -127,7 +127,7 @@ function createMigration({ owner, load, save, remove, send, append, keys }) {
     if (old && old.done < old.total) throw new Error('请先处理上一次导入。');
     if (old) discard();
     const task = {id:Date.now().toString(36) + Math.random().toString(36).slice(2,9),
-      total:entries.length, done:0, added:0, skipped:info.skipped, month:info.month, range:info.range };
+      total:entries.length, done:0, added:0, skipped:info.skipped, ...(info.breakdown&&{breakdown:info.breakdown}), month:info.month, range:info.range };
     try {
       for (let i=0; i<entries.length; i+=SIZE) save(part(task.id,i),entries.slice(i,i+SIZE));
       save(name,task);

@@ -21,12 +21,38 @@ Page({
   onHide() { this.offJob?.(); },
   onUnload() { this.offJob?.(); },
   assistantSettings() { wx.navigateTo({ url:'/pages/account/index?assistant=1' }); },
+  assets(){wx.navigateTo({url:'/statements/assets'})},
   trash() { this.setData({showTrash:!this.data.showTrash}); },
+  undoImport(){
+    const stamp=store.importToken();
+    return this.run(async()=>{
+      const ids=store.reversible();
+      if(!ids.length)throw new Error('没有可撤回的记录。');
+      if(!await ui.confirm('撤回最近一次导入？','将本机最近一批新增且未修改、未配对的 '+ids.length+' 笔移入回收站，关联退款和家庭独立副本保留。','撤回'))return;
+      if(stamp!==store.importToken())throw new Error('账本已更新，请重新核对。');
+      await store.updateJournal(book=>{
+        book.changes=book.changes||{};
+        for(const key of ids)book.changes[key]={deleted:true};
+      },this.trashRevision,this.trashScope);
+    });
+  },
   async bringBack(e) {
     const key = e.currentTarget.dataset.key;
     if (this.data.busy || this.data.locked) return;
     await this.run(async () => {
       await store.updateJournal(book => {
+        const saved=book.tools?.trash?.[key];
+        if(saved){
+          const row={...saved.row};
+          if(book.rows.some(x=>x.id===row.id)) throw new Error('手记已存在。');
+          if(row.link&&(book.accepted.includes(row.link)||book.rows.some(x=>x.link===row.link)))delete row.link;
+          book.rows.push(row);
+          if(saved.tag)require('../../lib/classification').tag(book,key,row.kind,saved.tag.slice(2));
+          if(saved.pin)require('../../lib/finance-tools').set(book,'pins',key,saved.pin);
+          if(saved.refund)book.refunds={...book.refunds,[key]:saved.refund};
+          delete book.tools.trash[key];
+          return;
+        }
         const patch = book.changes?.[key];
         if (!patch?.deleted) throw new Error('记录已更新，请刷新。');
         if (patch.date) { const {deleted,...value} = patch; book.changes[key]=value; }
@@ -133,8 +159,13 @@ Page({
       return {key:row.key,date:patch.date || row.date,label:patch.note || row.merchant || row.description || row.category,
         amount:require('../../lib/ledger-view').cash(patch.cents || row.cents)};
     });
+    for(const [key,{row}] of Object.entries(book.tools?.trash||{}))removed.push({
+      key,date:row.date,label:(row.note||row.category)+' · 手记，恢复后仅个人',amount:require('../../lib/ledger-view').cash(row.cents)});
+    const stamp=store.lastSync();
+    const used=Math.round(JSON.stringify(book).length/58000);
     this.setData({
-      removed,
+      sync:stamp?new Date(stamp).toTimeString().slice(0,5):'',
+      used,failed:!!store.failedDraft(),removed,undoable:store.reversible().length,
       ai: store.aiPreferences(), locked:s.cloud && !s.connected,
       planningView: budgetView.describe(s), canSaveDraft,
       partial: !!s.starter && !s.profile,

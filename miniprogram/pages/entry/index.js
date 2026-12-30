@@ -52,6 +52,7 @@ Page({
   openForm(options) {
     const ledger = store.notebook();
     this.catalog=ledger.catalog;
+    this.rules=ledger.tools;
     const jars=require('../../lib/jars');
     this.defs=jars.definitions(jars.settingsFor(store.status(),ledger.catalog?.jars));
     this.revision = ledger.revision;
@@ -71,6 +72,9 @@ Page({
       wx.setNavigationBarTitle({title:'修改流水'});
       return;
     }
+    const retry=!options.id&&!options.fixed&&!options.refundOf&&!this.data.amount&&store.failedDraft();
+    if(retry&&ledger.rows.some(x=>x.id===retry.id))store.failedDraft(null);
+    else if(retry)this.failed=retry;
     this.old = ledger.rows.find((item) => item.id === options.id);
     if (options.id && !this.old) {
       this.setData({ error: '该手记已变动，请返回刷新。', disabled: true });
@@ -108,16 +112,32 @@ Page({
     fields.channelIndex = this.data.channels.findIndex(c => c.key === fields.channel);
     fields.channelName = channels[fields.channel];
     if (fields.category) fields.icon=art.picture(fields.category,fields.kind,ledger.catalog);
+    if(this.old)this.jar=ledger.tools?.pins?.['manual:'+this.id];
+    if(this.failed)fields.failed=true;
     this.setData(fields);
     this.initOrder(options);
     this.previewJar();
+  },
+  useFailed(e){
+    if(this.scope!==store.agentScope()||!this.failed||this.data.busy)return;
+    if(e.currentTarget.dataset.drop)store.failedDraft(null);
+    else{
+      const {id,kind,amount,date,note,channel,category,sharing,family}=this.failed;
+      this.id=id;this.override=true;
+      this.setData({amount,date,note,kind,channel,category,sharing:!!sharing&&!!family&&family===this.family?.id,
+        channelName:channels[channel],channelIndex:this.data.channels.findIndex(x=>x.key===channel),formChanged:true});
+      this.previewJar();
+    }
+    this.setData({failed:false});
   },
   previewJar() {
     if (this.scope!==store.agentScope() || !this.defs) return;
     if (this.bill && !this.order) return this.setData({personalJar:'',sharedJar:''});
     const {kind,note,sharing,date}=this.data;
+    const learned=require('../../lib/finance-tools').rule(this.rules,note,kind);
     const automatic=!this.old && !this.order && !this.picked && !this.data.category && kind!=='refund' ?
-      require('../../lib/bookkeeping').category(note,kind,this.catalog) : '';
+      (learned&&require('../../lib/category-library').canSuggest(this.catalog,kind,learned)?learned:
+      require('../../lib/bookkeeping').category(note,kind,this.catalog)) : '';
     const category=this.data.category || automatic;
     if (automatic!==this.data.autoCategory)
       this.setData({autoCategory:automatic,autoIcon:automatic ? art.picture(automatic,kind,this.catalog) : ''});
@@ -242,6 +262,10 @@ Page({
     if (this.data.busy || !this.bill) return;
     const {key,manualId} = this.bill;
     const {kind,date,note,category} = this.data;
+    const link=store.familyLink(),shared=!!manualId&&link?.linked.includes(manualId);
+    const revised=shared&&action==='save'&&(this.bill.cents!==cents||this.bill.date!==date||kind!==this.originalKind);
+    if(revised&&kind!==this.originalKind)return this.setData({error:'请先在个人手记中取消共享，再改收支类型。'});
+    if(revised&&!await ui.confirm('更新已共享的交易？','个人手记和家庭账本将一起使用新金额和月份，私人备注保留。','一起更新'))return;
     if (action!=='save' && this.current?.returnedCents)
       return this.setData({error:'请先在退款记录中解除关联，再删除或恢复原订单。'});
     if (action === 'delete' && !await ui.confirm('移到回收站？',
@@ -265,10 +289,11 @@ Page({
             categories.tag(book,key,kind,category);
           if (manualId && (this.bill.cents !== cents || this.bill.date !== date || kind !== this.originalKind)) {
             const row = book.rows.find(row => row.id === manualId);
-            if (row) delete row.link;
+            if(row&&revised)require('../../lib/matching').settle(book,row,{key,date,cents});
+            else if (row) delete row.link;
           }
         }
-      },this.revision,this.scope);
+      },this.revision,this.scope,revised?require('../../lib/matching').target(manualId,key,link):undefined);
       this.getOpenerEventChannel?.()?.emit?.('saved',date.slice(0,7));
       wx.navigateBack({success:()=>ui.toast(action === 'delete' ? '已移到回收站' : '已保存')});
     } catch (e) { this.setData({busy:false,error:e.message}); }
@@ -278,10 +303,13 @@ Page({
     if (this.bill) return this.changeBill('delete');
     if (this.data.busy || !this.old) return;
     if (this.current?.returnedCents) return this.setData({error:'请先在退款记录中解除关联，再删除原订单。'});
-    if (!(await ui.confirm('删除这笔手记？', this.linked ? '对应的家庭记录会一起删除。原始支付流水保留。' : '保留导入的原始流水和已经记入家庭的记录。', '删除'))) return;
+    if (!(await ui.confirm('移到回收站？', this.linked ? '对应的家庭记录会一起删除。恢复时默认仅自己可见。' : '可在账本设置恢复。原始支付流水保留。', '删除'))) return;
     this.setData({ busy: true });
     try {
       await store.updateJournal((draft) => {
+        const key='manual:'+this.id;
+        require('../../lib/finance-tools').set(draft,'trash',key,{row:this.old,refund:draft.refunds?.[key],tag:draft.catalog?.tags[key],pin:draft.tools?.pins?.[key]});
+        if(draft.tools.pins)delete draft.tools.pins[key];
         this.saveOrder(draft,'');
         draft.rows = draft.rows.filter((row) => row.id !== this.id);
       }, this.revision, this.scope, this.syncTarget(null));
@@ -314,19 +342,26 @@ Page({
       await store.updateJournal((draft) => {
         if (old) draft.rows = draft.rows.map((entry) => entry.id === row.id ? row : entry);
         else draft.rows.push(row);
+        if(this.jar&&kind==='expense') require('../../lib/finance-tools').set(draft,'pins','manual:'+row.id,this.jar);
         this.saveOrder(draft,kind);
         if (!this.order && (!old || this.picked || categories.prefix(old.kind) !== categories.prefix(kind)))
           categories.tag(draft, 'manual:' + row.id, kind, path);
       }, this.revision, this.scope, target);
     } catch (error) {
-      this.setData({ busy: false, error: error.message });
+      let hint='';
+      if(!old&&kind!=='refund'&&this.scope===store.agentScope()){
+        try{
+          if(!store.notebook().rows.some(x=>x.id===row.id)&&(!store.failedDraft()||store.failedDraft().id===row.id)){
+            store.failedDraft({id:row.id,kind,amount,date,note,channel,category:path,sharing,family:this.family?.id||''});
+            hint=' 草稿已保存在本机，重新打开记账页可继续。';
+          }
+        }catch{}
+      }
+      this.setData({ busy: false, error: error.message+hint });
       return;
     }
+    try{ if(store.failedDraft()?.id===row.id)store.failedDraft(null); }catch{}
     try { wx.setStorageSync(preference(this.scope), channel); } catch {}
-    if (this.jar && kind === 'expense' && store.agentScope() === this.scope) {
-      try { store.chooseJar('manual:'+row.id,this.jar); }
-      catch { ui.toast('流水已保存，请在明细中重新选钱罐。'); }
-    }
     const event = this.getOpenerEventChannel?.();
     event?.emit?.('saved', date.slice(0,7));
     if (!this.family && sharing && kind === 'expense') {

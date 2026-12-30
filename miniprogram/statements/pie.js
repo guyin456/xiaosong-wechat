@@ -33,15 +33,19 @@ function sliceColors(keys,income,catalog) {
   }
   return result;
 }
-function distribution(rows,income,catalog) {
+function distribution(rows,income,catalog,net=false) {
   const values = new Map();
   let total = 0;
   for (const row of rows) {
-    if (row.reportKind !== (income ? 'income' : 'expense') || !(row.cents > 0)) continue;
+    const refund=net&&!income&&row.reportKind==='refund';
+    if ((!refund&&row.reportKind !== (income ? 'income' : 'expense')) || !(row.cents > 0)) continue;
     const key = row.categoryGroup || row.reportCategory;
-    values.set(key,(values.get(key) || 0)+row.cents);
-    total += row.cents;
+    const delta=refund?-row.cents:row.cents;
+    values.set(key,(values.get(key) || 0)+delta);
+    total+=delta;
   }
+  if([...values.values()].some(v=>v<0))return {total,signed:true,slices:[]};
+  for(const [k,v] of values)if(!v)values.delete(k);
   const colors = sliceColors(values.keys(),income,catalog);
   let offset = 0;
   const slices = [...values].sort((a,b)=>b[1]-a[1]).map(([key,cents])=>{

@@ -4,6 +4,8 @@ const { starterFrom } = require('./personal');
 const journal = require('./journal');
 const { reconcile } = require('./reconcile');
 const PREFIX = 'squirrel-v1-';
+let journalVersion=0,lastSync=0;
+const parts=require("./journal-parts");
 let catalogSync = false, expenseCategory = false, orderSync = false;
 let actor = '', generation = 0, chatVersion = 0;
 let active = 'device',
@@ -32,7 +34,73 @@ function ledger() {
 }
 function notebook() {
   context();
-  return read(active + '-journal', journal.empty());
+  const book=readNotes(active)||journal.empty();
+  const legacy=read(active+'-jar-choices',null);
+  if(legacy)book.tools={...book.tools,pins:{...legacy,...book.tools?.pins}};
+  return book;
+}
+function readNotes(scope){
+  const head=read(scope+'-journal',null);
+  if(!head?.blocks)return head;
+  return parts.join(head.blocks.map(id=>read(scope+'-jp-'+id,null)),head.revision);
+}
+function writeNotes(scope,book){
+  const key=scope+'-journal',before=read(key,{}),old=before.blocks||[];
+  const chunks=parts.split(book),blocks=[],created=[];
+  const nonce=Date.now().toString(36)+Math.random().toString(36).slice(2);
+  try{
+    if(chunks.length>1)chunks.forEach((chunk,i)=>{
+      if(old[i]&&read(scope+'-jp-'+old[i],null)===chunk)return blocks.push(old[i]);
+      const id=nonce+'-'+i;
+      write(scope+'-jp-'+id,chunk);
+      blocks.push(id);created.push(id);
+    });
+    write(key,blocks.length?{revision:book.revision,blocks}:book);
+  }catch(e){
+    for(const id of created)wx.removeStorageSync(PREFIX+scope+'-jp-'+id);
+    throw new Error('本机剩余空间不足，请释放空间并刷新后核对。');
+  }
+  const keep=new Set(blocks);
+  for(const id of old)if(!keep.has(id))wx.removeStorageSync(PREFIX+scope+'-jp-'+id);
+}
+async function saveNotes(next,old,family){
+  const action=family?'saveFamilyNote':'saveJournal';
+  const chunks=parts.split(next);
+  const uid=actor,epoch=generation;
+  if(!connected||(!uid&&chunks.length>1))throw new Error('请重新连接账本。');
+  if(journalVersion!==2&&(next.tools||chunks.length>1))throw new Error('请先更新账本云服务，再保存这项修改。');
+  if(chunks.length===1)return request(action,{journal:next,...(family&&{family})});
+  const token=Date.now().toString(36)+Math.random().toString(36).slice(2);
+  const legacy=read(active+'-jar-choices',null);
+  const prior=legacy?[]:parts.split(old),changed=[];
+  chunks.forEach((part,i)=>{if(i===0||part!==prior[i])changed.push(i)});
+  const upload={token,revision:next.revision,total:chunks.length,changed};
+  const guard=()=>{if(!connected||actor!==uid||generation!==epoch)throw new Error('请重新打开当前账本。')};
+  for(let j=0;j<changed.length;j+=3){
+    guard();
+    await Promise.all(changed.slice(j,j+3).map(i=>request('putJournalPart',{i,token,part:chunks[i],revision:next.revision})));
+  }
+  guard();
+  const response=await request(action,{upload,...(family&&{family})});
+  const ack=family?response.journal:response;
+  if(!ack?.committed||ack.revision!==old.revision+1)throw new Error('请刷新后确认保存结果。');
+  const saved={...next,revision:ack.revision};
+  return family?{...response,journal:saved}:saved;
+}
+async function downloadNotes(head,credentials,attempt,scope){
+  if(!head?.pages)return head;
+  const local=wx.getStorageSync(PREFIX+scope+'-journal');
+  if(local?.blocks?.length===head.pages&&head.revision===local.revision&&
+      wx.getStorageSync(PREFIX+scope+'-uid')===credentials.actor){
+    try{return parts.join(local.blocks.map(id=>wx.getStorageSync(PREFIX+scope+'-jp-'+id)),head.revision)}catch{}
+  }
+  const chunks=[];
+  for(let i=0;i<head.pages;i+=3){
+    assertAttempt(attempt);
+    chunks.push(...await Promise.all(Array.from({length:Math.min(3,head.pages-i)},(_,j)=>
+      request('getJournalPart',{...credentials,i:i+j,revision:head.revision}))));
+  }
+  return parts.join(chunks,head.revision);
 }
 let checked = null, openedRows = null;
 function checkedLedger() {
@@ -42,15 +110,17 @@ function checkedLedger() {
   const source = openedRows || ledger();
   const result = reconcile(source, book);
   openedRows = null;
-  require('./classification').annotate(result.rows, book.catalog);
+  require('./classification').annotate(result.rows,book.catalog,book.tools);
+  require("./allocation").mark(result.rows,book.tools);
+  result.household=require('./matching').review(result,familyLink(),book);
   checked = {ledger:result,saving:book.saving,count:source.length,revision:book.revision};
   return result;
 }
 // Cloud imports are append-only, corrections bump the bill version and
 // journal edits bump its revision. Local rewrites also change the batch IDs.
 let home = null;
-function homeStamp(scope,uid,today,revision,count,version,index) {
-  return JSON.stringify([3,scope,uid,today,revision,count,version,index]);
+function homeStamp(scope,uid,today,revision,count,version,index,plan,link) {
+  return JSON.stringify([5,scope,uid,today,revision,count,version,index,plan,link?.id,link?.linked]);
 }
 function homeView(today, build) {
   context();
@@ -63,7 +133,7 @@ function homeView(today, build) {
     const index=read(active+'-ledger',null);
     const saved=read(active+'-bill-version',null);
     if (index && saved?.uid===actor && Number.isSafeInteger(saved.version)) {
-      const stamp=homeStamp(active,actor,today,checked.revision,checked.count,saved.version,index);
+      const stamp=homeStamp(active,actor,today,checked.revision,checked.count,saved.version,index,snapshot.revision,currentFamily);
       write(active+'-home',{stamp,view});
     }
   } catch { /* A full storage quota must never prevent opening the ledger. */ }
@@ -76,7 +146,7 @@ function verifiedHome(scope,uid,info,index) {
   if (!Number.isSafeInteger(info.count) || !Number.isSafeInteger(info.version) ||
       !Number.isSafeInteger(info.notes?.revision)) return null;
   const today=CashPlan.today();
-  const stamp=homeStamp(scope,uid,today,info.notes.revision,info.count,info.version,index);
+  const stamp=homeStamp(scope,uid,today,info.notes.revision,info.count,info.version,index,info.page?.revision,info.family);
   const cached=wx.getStorageSync(PREFIX+scope+'-home');
   const view=cached?.view;
   return cached?.stamp===stamp && view?.today===today && view.month===today.slice(0,7) &&
@@ -92,6 +162,7 @@ function cacheFamily(book,owner) {
 function familyLink() { return connected ? currentFamily : null; }
 function rememberFamily(link, owner) {
   if (connected && owner === active) {
+    if(JSON.stringify(currentFamily)!==JSON.stringify(link)) home=checked=null;
     currentFamily = link || null;
     if (!link || link.id !== familySnapshot?.id) familySnapshot = null;
   }
@@ -107,6 +178,7 @@ async function updateJournal(change, expectedRevision, expectedScope, family) {
         (expectedRevision != null && expectedRevision !== old.revision))
       throw new Error('账本有更新，请返回后重新核对。');
     const draft = { revision: old.revision, rows: old.rows.map((row) => ({ ...row })), accepted: [...old.accepted] };
+    if(old.tools) draft.tools=JSON.parse(JSON.stringify(old.tools));
     if (old.saving) draft.saving={...old.saving,reviews:{...old.saving.reviews}};
     if (old.refunds) draft.refunds = { ...old.refunds };
     if (old.changes) draft.changes = { ...old.changes };
@@ -116,14 +188,14 @@ async function updateJournal(change, expectedRevision, expectedScope, family) {
     try {
       if (family) {
         if (!connected || currentFamily?.id !== family.id) throw new Error('家庭已变更，请重新打开记账页。');
-        const result = await request('saveFamilyNote',{journal:next,family});
+        const result = await saveNotes(next,old,family);
         rememberFamily(result.family,scope);
-        if (family.jar) familySnapshot=null;
+        familySnapshot=null;
         saved = result.journal;
       } else if (connected) {
         // During the client rollout an older cloud function still syncs the base journal.
         const { catalog, ...base } = next;
-        saved = await request('saveJournal', { journal:catalogSync ? next : base });
+        saved = await saveNotes(catalogSync ? next : base,old);
         if ((next.changes && !saved.changes) || (catalog?.icons && !saved.catalog?.icons))
           throw Object.assign(new Error('云端版本暂不支持修改，请刷新后重试。'),{code:'CONFLICT'});
         if (catalog && !saved.catalog) saved = { ...saved, catalog };
@@ -143,32 +215,42 @@ async function updateJournal(change, expectedRevision, expectedScope, family) {
       throw error;
     }
     if (scope !== active) throw new Error('已保存到原账本，请重新打开。');
-    write(scope + '-journal', saved);
+    writeNotes(scope,saved);
+    if(saved.tools?.pins)wx.removeStorageSync(PREFIX+scope+'-jar-choices');
+    if(connected)lastSync=Date.now();
     home = checked = null;
     return saved;
   } finally { writingNotes = false; }
 }
 function mergeJournal(incoming) {
-  if (incoming?.rows?.length || incoming?.accepted?.length || incoming?.catalog || incoming?.saving || incoming?.changes || incoming?.refunds)
+  if (incoming?.tools || incoming?.rows?.length || incoming?.accepted?.length || incoming?.catalog || incoming?.saving || incoming?.changes || incoming?.refunds)
     return updateJournal((current) => journal.merge(current, incoming));
+}
+function failedDraft(data){
+  const scope=agentScope();
+  if(scope!=='device'&&!connected)return null;
+  const k=scope+'-entry-draft';
+  if(data===null)wx.removeStorageSync(PREFIX+k);
+  else if(data)write(k,data);
+  return read(k,null);
 }
 function jarChoices() {
   context();
-  return read(active + '-jar-choices', {});
+  return {...notebook().tools?.pins};
+}
+async function setJar(key,jar,expected,scope){
+  const match=checkedLedger().rows.find(r=>r.key===key);
+  if(!match)throw new Error('请刷新流水。');
+  const id=match.manualId,link=familyLink();
+  const target=id&&link?.linked.includes(id)?{id:link.id,note:id,share:true,pin:jar||'',updatePin:true}:undefined;
+  return updateJournal(draft=>{
+    const set=require('./finance-tools').set;
+    set(draft,'pins',key,null);
+    set(draft,'pins',id?'manual:'+id:key,jar||null);
+  },expected,scope,target);
 }
 function chooseJar(key, jar) {
-  const choices = jarChoices();
-  if (jar) choices[key] = jar;
-  else delete choices[key];
-  write(active + '-jar-choices', choices);
-}
-function forgetJar(key) {
-  const choices=jarChoices();
-  let dirty=false;
-  for (const [id,choice] of Object.entries(choices)) {
-    if (choice===key) { delete choices[id]; dirty=true; }
-  }
-  if (dirty) write(active+'-jar-choices',choices);
+  return setJar(key,jar,notebook().revision,agentScope());
 }
 function ownEntries(entries) {
   const normalized = bills.normalize({ entries, files: [] }).entries;
@@ -208,13 +290,38 @@ function saveLedger(entries) {
 }
 // Append only the confirmed batch. Rewriting the full year for every small
 // checkpoint would make the cost grow quadratically.
-function appendMigration(entries) {
+// A local receipt records only source IDs explicitly acknowledged as NEW.
+// Rollback is a reversible journal correction, never deletion of the source file.
+function rememberImport(batch,added,offset=0){
+  if(!added.length)return;
+  try{
+    const old=read(active+'-last-import',null);
+    const head=old?.batch===batch?old:{batch,blocks:[]};
+    const id='receipt-'+batch+'-'+offset;
+    write(active+'-'+id,added);
+    if(!head.blocks.includes(id))head.blocks.push(id);
+    write(active+'-last-import',head);
+    if(old&&old.batch!==batch)for(const key of old.blocks)wx.removeStorageSync(PREFIX+active+'-'+key);
+  }catch{} // A receipt must not cancel the successful import.
+}
+function reversible(){
+  const head=read(agentScope()+'-last-import',null);
+  if(!head||['running','waiting','paused'].includes(migration.status()?.state))return [];
+  const keys=new Set(head.blocks.flatMap(id=>read(active+'-'+id,[])));
+  const book=notebook(),locked=new Set([...book.accepted,...Object.values(book.refunds||{})]);
+  const all=checkedLedger().rows;
+  return all.filter(r=>keys.has(r.key)&&!r.manualId&&!r.chosenKind&&!r.chosenCategory&&!locked.has(r.key)&&
+    !book.changes?.[r.key]&&!book.catalog?.tags?.[r.key]&&!book.tools?.pins?.[r.key]&&!book.refunds?.[r.key]&&
+    !book.tools?.expenses?.[r.key]&&!book.tools?.bindings?.[r.key]&&!r.returnedCents&&!r.refundOf).map(r=>r.key);
+}
+function appendMigration(entries,added,batch,offset) {
   if (!entries.length) return;
   const index = read(active + '-ledger', {});
   const id = 'qing-' + require('./ui').id();
   write(active + '-batch-' + id, entries);
   try {
     write(active + '-ledger', { ...index, [id]:id });
+    rememberImport(batch,added,offset);
     ledgerRevision++;
     home = checked = openedRows = null;
   } catch (err) {
@@ -355,6 +462,7 @@ async function refreshInBackground(credentials,attempt,info,minimum) {
     const entries = await downloadBills(credentials,attempt,minimum);
     assertAttempt(attempt);
     installBills(entries,info,true);
+    lastSync=Date.now();
   } catch (err) {
     if (!validAttempt(attempt)) return;
     if (['AUTH','CLOSED','CLOSING'].includes(err.code)) {
@@ -382,15 +490,16 @@ async function connect(enroll = false, expected = '') {
   const attempt = ++generation;
   background = null;
   syncMessage = '';
-  const session = await request('session', { enroll, expected, sync:1 });
+  const session = await request('session', { enroll, expected, sync:1, journalVersion:2 });
   assertAttempt(attempt);
   if (!/^[a-f0-9]{32}$/.test(session.scope) || (expected && expected !== session.scope))
     throw new Error('无法识别当前微信账户。');
   const scope = 'wx-' + session.scope;
   const credentials = { actor: session.uid || '' };
   const info = session.startup;
-  const [page, notes] = info ? [info.page,info.notes] :
-    await Promise.all([request('getPlan', credentials), request('getJournal', credentials)]);
+  const [page, header] = info ? [info.page,info.notes] :
+    await Promise.all([request('getPlan', credentials), request('getJournal', {...credentials,paged:true})]);
+  const notes=await downloadNotes(header,credentials,attempt,scope);
   assertAttempt(attempt);
   const cache = await verifiedCache(scope,credentials.actor,info,attempt,
     !connected && active===scope && !!expected && session.catalogSync===true);
@@ -408,7 +517,8 @@ async function connect(enroll = false, expected = '') {
   try {
     const priorUid = read(scope + '-uid', '');
     if (priorUid && priorUid !== actor) purge(scope);
-    const priorNotes = read(scope + '-journal',null);
+    let priorNotes;
+    try{priorNotes=readNotes(scope)}catch{priorNotes=null}
     const localCatalog = priorNotes?.catalog;
     catalogSync = session.catalogSync === true;
     let cachedNotes = !notes.catalog && localCatalog ? { ...notes, catalog:localCatalog } : notes;
@@ -422,7 +532,7 @@ async function connect(enroll = false, expected = '') {
     else installBills(entries,info,!reuse || cache.dirty);
     if (cache?.summary) home=cache.summary;
     if (!priorNotes || priorNotes.revision !== validated.revision || !info ||
-        JSON.stringify(priorNotes) !== JSON.stringify(validated)) write(scope + '-journal',validated);
+        JSON.stringify(priorNotes) !== JSON.stringify(validated)) writeNotes(scope,validated);
     if (JSON.stringify(cached) !== JSON.stringify(snapshot)) write(scope + '-profile',snapshot);
     if (priorUid !== actor) write(scope + '-uid',actor);
     if (read('last-account','') !== scope) write('last-account',scope);
@@ -430,6 +540,8 @@ async function connect(enroll = false, expected = '') {
     currentFamily = info?.family || null;
     expenseCategory=session.expenseCategory===true;
     orderSync=session.categoryOrder===true;
+    journalVersion=session.journalVersion||0;
+    lastSync=defer?0:Date.now();
     chatVersion++;
   } catch (e) {
     ({ active, snapshot, connected, actor, catalogSync } = previous);
@@ -516,6 +628,7 @@ async function saveProfile(profile, expected, starter = null) {
   if (scope !== active) throw new Error('账本已切换。');
   next = { ...next, composer: snapshot.composer || '' };
   write(active + '-profile', next);
+  if(snapshot.revision!==next.revision)home=null;
   snapshot = next;
   return next;
 }
@@ -556,6 +669,7 @@ async function saveAgent(profile, agent, expected, expectedScope, submittedText,
     composer: composer === submittedText ? '' : composer,
   };
   write(scope + '-profile', next);
+  if(snapshot.revision!==next.revision)home=null;
   snapshot = next;
   return next;
 }
@@ -625,7 +739,7 @@ async function importEntries(incoming, onProgress, migrationOptions) {
 async function importRows(incoming, onProgress, migration) {
   context();
   await ensureOnline();
-  const scope = active, pending = [];
+  const scope = active, pending = [], fresh=[];
   const guard = () => {
     if (migration && migration.token !== importToken()) throw new Error('账本有更新，请重新选择文件预览。');
   };
@@ -647,6 +761,7 @@ async function importRows(incoming, onProgress, migration) {
       if (scope !== active) throw new Error('账本已切换，请重新打开。');
       pending.push(...(result.pendingKeys || []));
       for (const e of result.entries) map.set(e.key, e);
+      fresh.push(...(result.addedKeys||[]));
       added += result.added;
       modelCount += result.modelCount || 0;
       cloudFallback ||= !!result.modelUnavailable;
@@ -654,10 +769,15 @@ async function importRows(incoming, onProgress, migration) {
       for (const e of entries)
         if (!map.has(e.key)) {
           map.set(e.key, e);
+          fresh.push(e.key);
           added++;
         }
   }
   saveLedger([...map.values()]);
+  if(fresh.length){
+    const batch=require('./ui').id();
+    for(let i=0;i<fresh.length;i+=1000)rememberImport(batch,fresh.slice(i,i+1000),i);
+  }
   if (!migration && pending.length) {
     const ai = await classifyNew(pending, scope, onProgress);
     if (scope !== active) throw new Error('账本已切换，请重新打开。');
@@ -716,8 +836,9 @@ module.exports = {
   canSuggestCategory: () => connected && expenseCategory,
   updateJournal, familyLink, rememberFamily, cachedFamily, cacheFamily,
   mergeJournal,
+  failedDraft, lastSync:()=>connected?lastSync:0,
   jarChoices,
-  chooseJar, forgetJar,
+  chooseJar, setJar,
   saveProfile,
   agentState,
   saveAgent,
@@ -728,7 +849,7 @@ module.exports = {
   setAI,
   composerText,
   saveComposerText, saveReceipt,
-  importEntries, importToken, migration,
+  importEntries, importToken, migration,reversible,
   classifyNew,
   correct,
   connect,

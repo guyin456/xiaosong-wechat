@@ -1,0 +1,79 @@
+<view class="page wallets">
+ <view wx:if="{{error}}" class="warn" role="alert">{{error}}</view>
+ <block wx:if="{{ready}}">
+  <block wx:if="{{!mode}}">
+   <view class="hero"><view class="hero-caption">个人净资产 · 已登记账户</view><view class="hero-amount">{{total}}</view>
+    <view class="hero-footer">{{accounts.length?accounts.length+' 个账户':'从最常用的账户开始'}}{{unassigned?' · '+unassigned+' 笔未指定账户':''}}</view></view>
+   <view class="section"><text class="section-title">我的账户</text><button class="link" bindtap="add">＋ 添加</button></view>
+   <view class="sheet list-sheet">
+    <button class="menu-row" wx:for="{{accounts}}" wx:key="id" bindtap="add" data-id="{{item.id}}">
+     <view>{{item.name}}<view class="hint">{{item.credit?'信用卡 · ':''}}{{item.channel}} · {{item.day}} 起</view>
+     <view wx:if="{{item.check}}" class="row-note">{{item.check}}</view></view><view class="amount">{{item.value}} <view class="chevron"/></view>
+    </button>
+    <button wx:if="{{!accounts.length}}" class="menu-row" bindtap="add">设置期初余额<view class="chevron"/></button>
+   </view>
+   <view class="hint copy">点击账户核对期末余额。支付方式只匹配唯一账户，有多张卡时请在「流水 → •••」指定。</view>
+   <button wx:if="{{accounts.length>1}}" class="secondary wide" bindtap="transfer">转账或信用卡还款</button>
+   <view wx:if="{{moves.length}}" class="sheet"><view class="row" wx:for="{{moves}}" wx:key="id">
+    <view>{{item.label}}<view class="hint">{{item.day}} · {{item.value}}</view></view><button class="link" data-field="moves" data-id="{{item.id}}" bindtap="remove">撤销</button>
+   </view></view>
+   <block wx:if="{{pending.length}}"><view class="section"><text class="section-title">待报销</text><text class="amount">{{due}}</text></view>
+    <view class="sheet list-sheet"><button wx:for="{{pending}}" wx:key="key" class="menu-row" bindtap="review" data-key="{{item.key}}">
+     <view>{{item.name}}<view class="hint">{{item.day}}</view></view>{{item.value}} <view class="chevron"/>
+    </button></view>
+   </block>
+   <block wx:if="{{rules.length}}"><view class="section"><text class="section-title">我的分类规则</text></view>
+    <view class="sheet"><view class="row" wx:for="{{rules}}" wx:key="id"><view>{{item.name}}<view class="hint">{{item.path}}</view></view>
+     <button class="link" data-field="rules" data-id="{{item.id}}" bindtap="remove">移除</button></view></view>
+   </block>
+  </block>
+  <block wx:if="{{mode==='account'}}">
+   <view class="sheet">
+    <input placeholder="账户名，如工资卡" maxlength="20" data-field="name" value="{{name}}" bindinput="field"/>
+    <picker range="{{types}}" value="{{type}}" data-field="type" bindchange="select"><view class="row">类型<text>{{types[type]}} ›</text></view></picker>
+    <picker range="{{channelNames}}" value="{{channel}}" data-field="channel" bindchange="select"><view class="row">关联支付方式<text>{{channelNames[channel]}} ›</text></view></picker>
+    <picker mode="date" end="{{today}}" value="{{day}}" data-field="day" bindchange="field"><view class="row">起算日<text>{{day}} ›</text></view></picker>
+    <view class="row">{{type?'期初欠款':'期初余额'}}<input type="digit" data-field="opening" value="{{opening}}" placeholder="0.00" bindinput="field"/></view>
+    <view class="hint">填写起算日第一笔交易发生前的金额。</view>
+   </view>
+   <view class="section"><text class="section-title">核对账单余额</text><text class="hint">选填</text></view>
+   <view class="sheet">
+    <picker mode="date" end="{{today}}" start="{{day}}" value="{{asOf}}" data-field="asOf" bindchange="field"><view class="row">对账日<text>{{asOf}} ›</text></view></picker>
+    <view class="row">{{type?'当日末欠款':'当日末余额'}}<input type="digit" data-field="statement" value="{{statement}}" placeholder="账单上的金额" bindinput="field"/></view>
+   </view>
+   <button wx:if="{{id}}" class="link" bindtap="remove" data-field="accounts" data-id="{{id}}">移除账户</button>
+  </block>
+  <view wx:if="{{mode==='move'}}" class="sheet">
+    <picker range="{{names}}" value="{{from}}" data-field="from" bindchange="select"><view class="row">转出<text>{{names[from]}} ›</text></view></picker>
+    <picker range="{{names}}" value="{{to}}" data-field="to" bindchange="select"><view class="row">转入<text>{{names[to]}} ›</text></view></picker>
+    <picker mode="date" end="{{today}}" value="{{day}}" data-field="day" bindchange="field"><view class="row">日期<text>{{day}} ›</text></view></picker>
+    <input type="digit" value="{{amount}}" data-field="amount" bindinput="field" placeholder="转账金额"/>
+    <view class="hint copy">只调整两边余额，不计收支。已导入的还款流水请标为划转。</view>
+  </view>
+  <block wx:if="{{mode==='assign'}}">
+   <view class="sheet"><view class="row"><text>{{label}}</text><text class="amount">{{value}}</text></view>
+    <picker range="{{accountNames}}" value="{{selected}}" data-field="selected" bindchange="select"><view class="row">账户<text>{{accountNames[selected]}} ›</text></view></picker>
+    <picker wx:if="{{isExpense}}" range="{{expenseModes}}" value="{{expenseMode}}" data-field="expenseMode" bindchange="select"><view class="row">报销<text>{{expenseModes[expenseMode]}} ›</text></view></picker>
+    <input wx:if="{{expenseMode===2}}" type="digit" value="{{received}}" data-field="received" bindinput="field" placeholder="累计到账金额"/>
+    <view class="hint" wx:if="{{expenseMode}}">这里跟进报销进度。到账以真实收款流水为准。</view>
+   </view>
+   <block wx:if="{{isExpense}}">
+    <view class="section"><text class="section-title">按分类拆分</text><text class="hint" wx:if="{{parts.length}}">剩余 {{left}}</text></view>
+    <view class="sheet">
+     <view class="row" wx:for="{{parts}}" wx:key="index"><button class="link" bindtap="choosePart" data-i="{{index}}">{{item.name}}</button>
+      <input type="digit" data-field="parts[{{index}}].amount" bindinput="field" value="{{item.amount}}" placeholder="金额"/>
+      <button class="link" bindtap="dropPart" data-i="{{index}}">移除</button>
+     </view>
+     <button class="link" bindtap="choosePart">＋ 添加分类</button>
+     <view class="hint">仅影响个人分类统计与钱罐。原始付款保留一笔，退款按拆分顺序冲减。</view>
+    </view>
+   </block>
+   <button class="primary wide" bindtap="saveAllocation" disabled="{{busy}}">保存分配</button>
+  </block>
+  <view class="actions" wx:if="{{mode==='account'||mode==='move'}}">
+    <button class="secondary" bindtap="close">取消</button>
+    <button wx:if="{{mode==='account'}}" class="primary" bindtap="saveAccount" disabled="{{busy}}">保存账户</button>
+    <button wx:else class="primary" bindtap="saveMove" disabled="{{busy}}">确认转账</button>
+  </view>
+ </block>
+</view>

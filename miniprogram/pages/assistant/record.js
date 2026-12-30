@@ -58,7 +58,8 @@ module.exports=(store,session)=>({
       if (!await ui.confirm('可能已经记过',date+' 已有一笔 '+cash(cents)+'。这是另一笔吗？','再记一笔')) return;
       guard();
     }
-    let path=input.path,model=false;
+    const learned=require('../../lib/finance-tools').rule(book.tools,note,kind);
+    let path=learned&&require('../../lib/category-library').canSuggest(book.catalog,kind,learned)?learned:input.path,model=false;
     if (!path && kind==='expense' && prefs.chat && wx.cloud && store.canSuggestCategory()) {
       this.setData({stage:'正在识别消费分类…'});
       let reply;

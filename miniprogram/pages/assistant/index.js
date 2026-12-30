@@ -379,11 +379,18 @@ Page({
     const nativeText = e?.detail?.value?.message;
     return this.submit(typeof nativeText === 'string' && nativeText.trim() ? nativeText : this.data.text);
   },
+  openReceipts(){
+    if(!this.sending)wx.navigateTo({url:'/statements/receipts'});
+  },
   async submit(raw) {
     const text = String(raw || '').trim();
     clearTimeout(this.tapTimer);
     if (!text || this.sending || this.undoing || this.data.locked || this.data.voicePhase !== 'idle') return;
     if (text.length > 1800) return ui.toast('请将这次内容精简到 1800 字以内');
+    if(/^批量记账/.test(text)||/^记一笔[^。；;\n]*[；;\n]/.test(text)){
+      wx.navigateTo({url:'/statements/receipts',success:r=>r.eventChannel.emit('entries',text.replace(/^批量记账[，,:：\s]*/,''))});
+      return;
+    }
     const scope = store.agentScope();
     this.resetSendTouch();
     this.sending = true;

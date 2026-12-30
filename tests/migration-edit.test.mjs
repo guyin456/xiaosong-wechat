@@ -40,6 +40,9 @@ function fixture(t) {
     }},
   };
   const load = () => {
+    for(const file of ['statements/check','pages/family/insights','statements/organize']){
+      if(existsSync(new URL('../miniprogram/'+file+'.js',import.meta.url)))delete require.cache[require.resolve('../miniprogram/'+file)];
+    }
     delete require.cache[require.resolve('../miniprogram/pages/overview/buckets')];
     delete require.cache[require.resolve('../miniprogram/lib/store')];
     return require('../miniprogram/lib/store');
@@ -1400,7 +1403,7 @@ test('one tap deletes published, joint and fixed jars without destroying transac
   const entry=page('pages/entry/index');
   entry.setData({amount:'48',note:'午饭',category:'餐饮 / 午餐'});
   await entry.save();
-  store.chooseJar('manual:'+entry.id,key);
+  await store.chooseJar('manual:'+entry.id,key);
   await view.switchTab(tap({tab:'family'}));
   await add('一起吃饭');
   const shared=view.data.house.monthly[0].key;
@@ -1620,4 +1623,161 @@ test('personal category order follows the user across devices and jar selection,
   assert.deepEqual((await api().getJournal()).catalog.order,{});
   await store.connect();
   assert.equal(page('pages/categories/index').data.subs[0].name,'早餐');
+});
+
+test('10k private hand entries and tags survive page writes, a new phone, lost stage and retry',async t=>{
+  const {load,docs,cache,calls}=fixture(t);
+  const store=load();await store.connect();
+  await store.updateJournal(book=>{
+    book.catalog=journal.emptyCatalog();
+    for(let i=0;i<10000;i++){
+      const id='mtestlarge'+i;
+      book.rows.push({id,date:'2026-11-12',note:'工作午餐'+i,channel:'cash',kind:i%5?'expense':'income',cents:i+1,category:'餐饮'});
+      book.catalog.tags['manual:'+id]=i%5?'e:餐饮 / 午餐':'i:工资';
+    }
+  });
+  assert.ok(calls.includes('putJournalPart'));
+  assert.ok([...docs].filter(([k])=>k.includes('-j-')).every(([,v])=>v.vault===1));
+  const old=store.notebook();
+  assert.equal(old.rows.length,10000);
+  const cloud=wx.cloud.callFunction;
+  wx.cloud.callFunction=req=>req.data.action==='putJournalPart'?Promise.reject(Error('offline')):cloud(req);
+  await assert.rejects(store.updateJournal(b=>{b.rows[10].cents=9000}));
+  wx.cloud.callFunction=cloud;
+  assert.deepEqual(store.notebook(),old);
+  await store.updateJournal(b=>{b.rows[10].cents=9000});
+  cache.clear();
+  const second=load();await second.connect();
+  assert.ok(calls.includes('getJournalPart'));
+  assert.equal(second.notebook().rows[10].cents,9000);
+  assert.equal(second.notebook().catalog.tags['manual:mtestlarge9999'],'e:餐饮 / 午餐');
+  assert.deepEqual(second.notebook(),store.notebook());
+  await second.updateJournal(b=>{b.rows=b.rows.slice(0,3)});
+  assert.equal(second.notebook().rows.length,3);
+});
+test('confirmed shared payment changes amount and month together and can be undone',async t=>{
+  const {load,page,api}=fixture(t);
+  await api().familyCreate({});
+  const store=load();await store.connect();
+  const note=page('pages/entry/index');
+  note.setData({amount:'65',date:'2026-11-30',channel:'wechat',category:'餐饮 / 外卖',note:'外卖'});
+  await note.save();
+  const key='wechat:meal2026';
+  await store.importEntries([{key,date:'2026-12-01',time:'08:00:00',cents:6800,source:'wechat',kind:'expense',category:'餐饮',merchant:'外卖'}]);
+  const view=page('statements/index',{month:'2026-11',check:'1'});await tick();
+  await view.pair(tap({id:note.id,key}));
+  assert.equal(view.data.error,'');
+  const remote=()=>api().familyGet();
+  assert.equal(family.report(await remote(),'2026-11').paid,0);
+  assert.equal(family.report(await remote(),'2026-12').paid,6800);
+  assert.equal(store.notebook().rows[0].note,'外卖');
+  await view.separate(tap({id:note.id,action:'undo'}));
+  assert.equal(family.report(await remote(),'2026-11').paid,6500);
+});
+test('imported shared refund requires opt-in, re-import is safe and private jar pin follows the same account',async t=>{
+  const {load,page,api,cache}=fixture(t);
+  await api().familyCreate({});
+  const store=load();await store.connect();
+  const note=page('pages/entry/index');
+  note.setData({amount:'68',date:'2026-11-30',channel:'wechat',category:'餐饮 / 外卖',note:'外卖'});
+  await note.save();
+  const bill={key:'wechat:meal2026',order:'order54321',date:'2026-11-30',time:'08:00:00',cents:6800,source:'wechat',kind:'expense',category:'餐饮',merchant:'外卖'};
+  const entries=[bill,{...bill,date:'2026-12-01',key:'wechat:back12345678',kind:'refund'}];
+  await store.importEntries(entries);
+  await store.setJar(bill.key,'living-rest');
+  assert.equal(store.checkedLedger().household.length,1);
+  const view=page('statements/index',{month:'2026-12',check:'1'});await tick();
+  await view.reviewShared(tap({key:entries[1].key}));
+  assert.equal(view.data.error,'');
+  assert.equal(family.report(await api().familyGet(),'2026-12').paid,-6800);
+  await store.importEntries(entries);
+  assert.equal(store.checkedLedger().household.length,0);
+  cache.clear();const next=load();await next.connect();
+  assert.equal(next.jarChoices()['manual:'+note.id],'living-rest');
+  assert.deepEqual(journal.merge(journal.empty(),next.notebook()).tools.pins,next.jarChoices());
+});
+
+test('asset page transfer and split editor persist and a failed note resumes once in the same book',async t=>{
+  const {load,page}=fixture(t),store=load();await store.connect();
+  const asset=page('statements/assets');await tick();
+  asset.add(tap({}));
+  asset.setData({name:'微信',channel:1,opening:'900',day:'2026-01-01'});
+  await asset.saveAccount();assert.equal(asset.data.error,'');
+  asset.add(tap({}));asset.setData({name:'信用卡',opening:'200',type:1,channel:3,day:'2026-01-01'});
+  await asset.saveAccount();
+  asset.transfer();asset.setData({amount:'50'});await asset.saveMove();
+  assert.equal(asset.data.total,'¥700');
+  assert.equal(asset.data.accounts[0].value,'¥850');
+  const previous=wx.cloud.callFunction;
+  wx.cloud.callFunction=()=>Promise.reject(Error('offline'));
+  const draft=page('pages/entry/index');
+  draft.setData({amount:'68',note:'超市',category:'日用购物',channel:'wechat',date:'2026-01-05'});
+  await draft.save();
+  assert.ok(store.failedDraft());
+  wx.cloud.callFunction=previous;
+  const retry=page('pages/entry/index');
+  retry.useFailed(tap({}));await retry.save();
+  assert.equal(retry.data.error,'');
+  assert.equal(store.failedDraft(),null);
+  const key='manual:'+draft.id;
+  assert.equal(store.checkedLedger().rows[0].key,key);
+  const assign=page('statements/assets',{key});await tick();
+  assign.setData({parts:[{name:'餐饮',amount:'20'},{name:'日用购物',amount:'48'}],expenseMode:1});
+  await assign.saveAllocation();
+  assert.equal(assign.data.error,'');
+  const updated=page('statements/assets');await tick();
+  assert.equal(updated.data.total,'¥632');assert.equal(updated.data.due,'¥68');
+  const stats=page('statements/index',{stats:'1',month:'2026-01'});await tick();
+  assert.equal(stats.data.categories.length,2);assert.equal(stats.data.net,'¥68');
+  assert.equal(stats.data.summary.count,1);
+  const del=page('pages/entry/index',{id:draft.id});
+  await del.remove();assert.equal(store.notebook().rows.length,0);
+  const account=page('pages/account/index');
+  assert.equal(account.data.removed.length,1);
+  await account.bringBack(tap({key}));
+  assert.equal(store.notebook().rows[0].id,draft.id);
+  assert.equal(store.checkedLedger().rows[0].parts.length,2);
+});
+test('multi-entry preview does not write until individual confirmation and supports private rows',async t=>{
+  const {load,page,api}=fixture(t);await api().familyCreate({});
+  const store=load();await store.connect();
+  const form=page('statements/receipts');
+  form.setData({text:'午餐 20 元\n地铁 3 元 仅个人'});
+  await form.preview();assert.equal(form.data.error,'');
+  assert.equal(store.notebook().rows.length,0);
+  await form.confirm(tap({i:0}));assert.equal(form.data.error,'');
+  await form.confirm(tap({i:1}));assert.equal(form.data.error,'');
+  assert.equal(store.notebook().rows.length,2);
+  assert.equal((await api().familyGet()).items.length,1);
+  assert.equal(form.data.text,'');
+});
+test('rollback only covers newly inserted unmodified bills and is recoverable',async t=>{
+  const {load,page}=fixture(t);const store=load();await store.connect();
+  const [one,two,three]=rows(3);
+  await store.importEntries([one]);await store.importEntries([one,two,three]);
+  await store.updateJournal(b=>{b.catalog=journal.emptyCatalog();b.catalog.tags[two.key]='e:餐饮'});
+  assert.deepEqual(store.reversible(),[three.key]);
+  const settings=page('pages/account/index');
+  await settings.undoImport();
+  assert.equal(store.checkedLedger().rows.length,2);
+  assert.equal(settings.data.removed.length,1);
+  await settings.bringBack(tap({key:three.key}));
+  assert.equal(store.checkedLedger().rows.length,3);
+});
+test('batch classification crosses months with preview, undo and a separate merchant rule',async t=>{
+  const {load,page}=fixture(t);const store=load();await store.connect();
+  const [a,b]=rows(2);b.date='2026-02-01';
+  await store.importEntries([a,b]);
+  const view=page('statements/index',{month:'2026-01'});await tick();
+  view.toggleAllMonths();view.batch();view.selectExpenses();
+  assert.equal(view.data.chosenCount,2);
+  let target;wx.navigateTo=o=>target=o;
+  view.pickCategory();await target.events.pick('日用购物');
+  assert.equal(view.data.error,'');assert.equal(view.data.undoReady,true);
+  assert.equal(store.notebook().catalog.tags[a.key],'e:日用购物');
+  await view.undoCategories();
+  assert.deepEqual(store.notebook().catalog.tags,{});
+  view.category(store.checkedLedger().rows[0]);
+  await target.events.pick('餐饮 / 午餐');
+  assert.equal(Object.values(store.notebook().tools.rules)[0].merchant,'食堂');
 });

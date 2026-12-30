@@ -1,5 +1,6 @@
 const crypto = require('node:crypto');
 const engine = require('./engine');
+const pages=require('./journal-db');
 const journal = require('./journal');
 const { interpret } = require('./basic-plan');
 const { turn } = require('./dialog');
@@ -63,7 +64,7 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
     model = { ...financeModel(env), deadline: Date.now() + 2470 };
   const base = require('./vault').vault(raw, env);
   const identity = require('./identity').identity(base, scope, env, AppError);
-  const personal = ['savePlan','saveJournal','saveFamilyNote','familyPreference','importBills','classifyBills','correct','fileStart','fileFinish','filePart','fileBatch'].includes(action);
+  const personal = ['putJournalPart','savePlan','saveJournal','saveFamilyNote','familyPreference','importBills','classifyBills','correct','fileStart','fileFinish','filePart','fileBatch'].includes(action);
   const storage = {
     ...base,
     transaction: work => base.transaction(async tx => {
@@ -129,7 +130,7 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
       if (!dedup.has(e.key)) dedup.set(e.key, e);
     }
     const rows = [...dedup.values()];
-    const entries = [], pendingKeys = [];
+    const entries = [], pendingKeys = [], addedKeys=[];
     let added = 0;
     // CloudBase rejects concurrent reads in one transaction. After deduplication
     // the groups have disjoint keys, so up to six independent transactions can
@@ -157,22 +158,23 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
       for (const { entry: e, added: fresh } of result.value) {
         entries.push(e);
         if (fresh) {
+          addedKeys.push(e.key);
           added++;
           if (!e.chosenCategory && e.category === '待分类' && ['expense', 'refund'].includes(e.kind))
             pendingKeys.push(e.key);
         }
       }
     }
-    return { entries, added, duplicates: raw.length - added, modelCount: 0, modelUnavailable: false, pendingKeys };
+    return { entries, added, addedKeys, duplicates: raw.length - added, modelCount: 0, modelUnavailable: false, pendingKeys };
   }
   const api = {
     async session(event = {}) {
       if (event.expected && event.expected !== scope) throw new AppError('微信身份已切换，请手动连接自己的账本。', 'AUTH');
       const uid = await identity.touch('session', event);
-      const session = { scope, uid, aiEnabled: !!model.key, catalogSync:true, expenseCategory:true, categoryOrder:true };
+      const session = { scope, uid, aiEnabled: !!model.key, catalogSync:true, expenseCategory:true, categoryOrder:true, journalVersion:2 };
       if (event.sync === 1 && storage.countBills) {
         const [page, notes, count, updates, household] = await Promise.all([
-          getPlan(), api.getJournal(), storage.countBills(prefix).catch(() => null), storage.get(updateId), storage.get('hm-'+scope),
+          getPlan(), api.getJournal({paged:event.journalVersion===2}), storage.countBills(prefix).catch(() => null), storage.get(updateId), storage.get('hm-'+scope),
         ]);
         session.startup = {page,notes,count,family:preference(household),version:updates?.version || 0,changes:updates?.changes || []};
       }
@@ -196,9 +198,10 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
       }
     },
     getPlan,
-    async getJournal() {
+    async getJournal(event={}) {
       const saved = await storage.get(scope + '-journal');
-      return saved ? journal.validate(saved) : journal.empty();
+      if(saved?.pages&&event.paged) return {revision:saved.revision,pages:saved.pages};
+      return saved ? journal.validate(await pages.read(storage,scope,saved)) : journal.empty();
     },
     saveFamilyNote(event) {
       if (!actor || (!event.family?.note && !event.family?.jar)) throw new AppError('请重新连接微信账本。','AUTH');
@@ -206,11 +209,17 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
     },
     async saveJournal(event, share = false) {
       let next;
-      try { next = journal.validate(event.journal); }
+      try { if(!event.upload) next = journal.validate(event.journal); }
       catch (error) { throw new AppError(error.message); }
       const key = scope + '-journal';
       return storage.transaction(async (tx) => {
-        const current = await tx.get(key);
+        const head=await tx.get(key);
+        const current=await pages.read(tx,scope,head);
+        if(event.upload){
+          const raw=await pages.assemble(tx,scope,current,event.upload,AppError);
+          try { next=journal.validate(raw); } catch(error){ throw new AppError(error.message); }
+        }
+        if(current?.tools && !next.tools) next.tools=current.tools;
         if ((current?.revision || 0) !== next.revision)
           throw new AppError('另一台设备已更新手记，请刷新后再试。', 'CONFLICT');
         // Older clients submit only rows and matches. Keep their existing category data.
@@ -226,8 +235,9 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
         next = journal.validate(next);
         const result = { ...next, revision: next.revision + 1 };
         const family = share && await syncNote(tx,scope,event.family,current,result,AppError);
-        await tx.put(key, result);
-        return share ? { journal:result, family } : result;
+        await pages.write(tx,scope,head,result,event.upload);
+        const reply=event.upload?{revision:result.revision,committed:true}:result;
+        return share ? {journal:reply,family} : reply;
       });
     },
     async agentTurn(event) {
@@ -385,9 +395,9 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
     },
   };
   const files = require('./files').fileActions(storage, scope, importBills, budget, AppError);
-  const actions = { ...api, ...files, ...familyActions(storage, scope, budget, AppError) };
+  const actions = { ...pages.actions(storage,scope,actor,AppError), ...api, ...files, ...familyActions(storage, scope, budget, AppError) };
   const activity = new Set(['familyCreate', 'familyJoin', 'familyLeave', 'familyApprove', 'familyForget', 'familyInvite']);
-  const reads = new Set(['getPlan', 'getJournal', 'listBills', 'ask', 'fileFinish', 'fileBatch', 'filePart']);
+  const reads = new Set(['getJournalPart','getPlan', 'getJournal', 'listBills', 'ask', 'fileFinish', 'fileBatch', 'filePart']);
   for (const [name, original] of Object.entries(actions)) {
     if (!activity.has(name) && !reads.has(name)) continue;
     actions[name] = async (event = {}) => {

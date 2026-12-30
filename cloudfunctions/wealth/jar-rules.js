@@ -42,7 +42,16 @@ function validate(raw, validPath) {
       if (!Number.isSafeInteger(cents) || cents <= 0 || cents > 99999999999) throw new Error('请检查钱罐预算。');
       if (!paths.length) throw new Error('至少选择一个关联分类。');
       names.add(name.trim());
-      return {key,name:name.trim(),cents,paths:[...paths],...(published.length && {published})};
+      const timeline={};
+      if(item.timeline!=null){
+        if(typeof item.timeline!=='object'||Array.isArray(item.timeline))throw new Error('预算生效月份无效。');
+        for(const [m,n] of Object.entries(item.timeline)){
+          if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)||!Number.isSafeInteger(n)||n<=0||n>99999999999)
+            throw new Error('请检查分月预算。');
+          timeline[m]=n;
+        }
+      }
+      return {key,name:name.trim(),cents,...(Object.keys(timeline).length&&{timeline}),paths:[...paths],...(published.length && {published})};
     }
     if (!validPath) throw new Error('家庭钱罐仅支持共享分类。');
     return {key,paths:[...paths]};
@@ -58,4 +67,18 @@ function merge(current=[],incoming=[]) {
   }
   return result;
 }
-module.exports={validate,merge,sharedCategories,standard,isStandard,select};
+function amountAt(r,month){
+  if(!r.timeline||!month)return r.cents;
+  const next=Object.keys(r.timeline).sort().find(x=>x>month);
+  return next?r.timeline[next]:r.cents;
+}
+function schedule(old,next,month){
+  if(!old)return;
+  const timeline={...old.timeline};
+  if(old.cents!==next.cents){
+    for(const m of Object.keys(timeline))if(m>=month)delete timeline[m];
+    timeline[month]=amountAt(old,require('./saving-goal').offset(month,-1));
+  }
+  if(Object.keys(timeline).length)next.timeline=timeline;
+}
+module.exports={amountAt,schedule,validate,merge,sharedCategories,standard,isStandard,select};

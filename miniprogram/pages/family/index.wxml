@@ -56,6 +56,16 @@
         <input class="entry" placeholder="输入对方的 16 位邀请码" maxlength="24" bindinput="enterCode" value="{{code}}"/>
         <button class="primary wide" bindtap="join" disabled="{{busy}}">申请加入</button>
       </view>
+      <block wx:if="{{manage&&remote&&personalCloud&&!archive}}">
+        <view class="row"><text class="title">家庭净资产</text><text class="amount">{{assetsSum||'等待双方分享'}}</text></view>
+        <view class="row" wx:for="{{sharedAssets}}" wx:key="side"><text>{{item.name}} · {{item.day}}</text><text>{{item.value}}</text></view>
+        <view class="row"><button class="link" bindtap="shareBalance">{{ownAssets?'更新我的合计':'分享我的净资产'}}</button>
+        <button class="link" wx:if="{{ownAssets}}" data-cancel="1" bindtap="shareBalance">撤回</button></view>
+      </block>
+      <block wx:if="{{manage&&events.length}}">
+        <button bindtap="events" class="link">{{showEvents?'收起':'最近家庭操作'}} · {{events.length}}</button>
+        <view wx:if="{{showEvents}}"><view class="row" wx:for="{{events}}" wx:key="index"><text>{{item.who}} · {{item.what}}</text><text class="hint">{{item.note}}</text></view></view>
+      </block>
       <view wx:if="{{manage}}" class="row">
         <button class="link" bindtap="backup" disabled="{{busy}}">导出家庭备份</button>
         <button wx:if="{{!remote}}" class="link" bindtap="restoreFamily" disabled="{{busy}}">恢复至本机</button>
@@ -117,7 +127,22 @@
       <view class="actions"><button class="secondary" bindtap="clearDraft" disabled="{{busy}}">取消</button><button class="primary" bindtap="save" loading="{{busy}}" disabled="{{busy}}">{{remote && fromBill ? '确认共享' : '保存'}}</button></view>
     </view>
     <block wx:if="{{!kind && !showJoinCard}}">
-    <view class="section"><text class="section-title">家庭收支</text></view>
+    <view class="section"><text class="section-title">家庭收支</text><button class="link" bindtap="toggleSummary">{{showSummary?'收起':'分类与年报'}}</button></view>
+    <view wx:if="{{showSummary}}" class="sheet">
+      <view class="row"><text class="title">{{summaryAnnual?'全年':'当月'}}收支</text><button class="link" bindtap="toggleSummary" data-year="1">{{summaryAnnual?'看月报':'看全年'}}</button></view>
+      <view class="parts columns"><text>按付款人</text><text>我</text><text>另一半</text><text>合计</text></view>
+      <view class="parts person" wx:for="{{insightsRows}}" wx:key="name"><text>{{item.name}}</text><text wx:for="{{item.nums}}" wx:for-item="num" wx:key="index">{{num}}</text></view>
+    </view>
+    <view class="sheet" wx:if="{{!archive && (dupes.length || resolved.length)}}">
+      <view class="title">{{dupes.length?'两人可能记了同一笔':'已核对的共同支出'}}</view>
+      <view class="row-note" wx:if="{{dupes.length}}">同月、同分类、同金额仅供参考，确认前分别计入。</view>
+      <view wx:for="{{dupes}}" wx:key="key" class="row"><text>{{item.name}} {{item.value}}{{item.ambiguous?" · 多笔同额":""}}</text>
+        <button class="link" data-ref="{{item.ref}}" data-other="{{item.other}}" data-mode="keep" bindtap="settleDuplicate">两笔</button>
+        <button class="link" data-ref="{{item.ref}}" data-other="{{item.other}}" data-mode="merge" bindtap="settleDuplicate">同一笔</button>
+      </view>
+      <view wx:for="{{resolved}}" wx:key="key" class="row"><text>{{item.name}} {{item.value}} · {{item.mode==='merge'?'已合并':'保留两笔'}}</text>
+        <button class="link" data-ref="{{item.ref}}" data-other="{{item.other}}" data-mode="undo" bindtap="settleDuplicate">撤销</button></view>
+    </view>
     <view class="sheet flow">
       <view class="parts columns"><text></text><text>收入</text><text>净支出</text><text>结余</text></view>
       <view class="parts combined {{income.length>9 || paid.length>9 || net.length>9 ? 'dense' : ''}}"><text>合计</text><text>{{income}}</text><text>{{paid}}</text><text>{{net}}</text></view>
@@ -126,7 +151,21 @@
       </view>
       <view wx:if="{{hasHeld}}" class="row-note">另有 {{held}} 待付预留，暂未计入支出</view>
     </view>
-    <button wx:if="{{!archive}}" class="row family-jars" bindtap="openJars" disabled="{{busy}}">
+    <view class="sheet" wx:if="{{!archive}}">
+      <button class="row wide" bindtap="toggleFunds"><text>共同预留{{funds.length?' · '+funds.length+' 项':''}}</text><text class="hint">预计可存 {{canSave}} <view class="chevron"/></text></button>
+      <block wx:if="{{showFunds}}">
+        <view class="row-note">从个人固定开销选取季付、年付项目。到期同名同额的唯一付款会自动抵回此前预留。</view>
+        <view wx:for="{{funds}}" wx:key="key">
+          <view class="row"><view>{{item.name}}<view class="hint">{{item.sub}}</view></view><text>{{item.current}}</text></view>
+          <view class="row"><button wx:if="{{item.due}}" class="link" data-key="{{item.key}}" bindtap="setPayment">核对实付</button><button wx:if="{{item.canStop}}" class="link" data-key="{{item.key}}" bindtap="stopReserve">停止预留</button></view>
+        </view>
+        <button class="link" bindtap="chooseReserve">＋ 从固定开销添加</button>
+        <button class="menu-row" wx:for="{{fundOptions}}" wx:key="*this" data-i="{{index}}" bindtap="adopt">{{item}}</button>
+        <button class="menu-row" wx:for="{{payOptions}}" wx:key="id" data-id="{{item.id}}" bindtap="applyPayment">{{item.text}}</button>
+        <button wx:if="{{fundOptions||payOptions}}" class="link" bindtap="closeFunds">取消</button>
+      </block>
+    </view>
+    <button wx:if="{{!archive}}" class="row family-jars"  bindtap="openJars" disabled="{{busy}}">
       <image class="cat-icon" src="/assets/categories/jar.svg"/>
       <view class="line-name">家庭钱罐<view class="hint">{{jarCount ? '共同 ' + commonCount + ' 个 · 成员 ' + memberCount + ' 个' : '设置共同预算，查看彼此的钱罐'}}</view></view>
       <view class="chevron"/>

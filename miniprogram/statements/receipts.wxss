@@ -1,0 +1,4 @@
+.sheet {margin-bottom:24rpx}
+textarea {width:100%;min-height:240rpx;margin:24rpx 0;padding:22rpx;box-sizing:border-box;border-radius:20rpx;background:var(--mist)}
+.row {min-height:78rpx}
+.page button.wide {margin-top:24rpx}

@@ -484,3 +484,30 @@ test('shared goal reviews serialize concurrent partners, protect existing months
   assert.deepEqual(view.goal.reviews,{'2025-01':25000});
   assert.deepEqual((await second.familyGet()).goal,view.goal);
 });
+
+test('author may merge only their own duplicated share, both devices see one payment and a shared provision',async()=>{
+  const {first,second,book}=await joined();
+  for(const [i,client] of [first,second].entries()){
+    const note='mdupe123'+i;
+    await client.as((await client.session()).uid,'saveFamilyNote').saveFamilyNote({
+      family:{id:book.id,share:true,note},journal:{revision:0,accepted:[],rows:[
+        {id:note,cents:6800,kind:'expense',channel:'cash',category:'餐饮',date:month+'-15',note:'私密'}]}});
+  }
+  const before=await first.familyGet();
+  const change={type:'coop',op:'duplicate',mode:'merge',ref:'auto_mdupe1230',other:'auto_mdupe1231'};
+  await assert.rejects(second.familyChange({...ref(before),change}));
+  await first.familyChange({...ref(before),change});
+  const after=await second.familyGet();
+  assert.equal(family.report(after,month).paid,6800);
+  assert.equal((await first.getJournal()).rows.length,1);
+  assert.ok(!JSON.stringify(after).includes('私密'));
+  await second.familyChange({...ref(after),change:{type:'coop',op:'reserve',ref:'plan01',name:'房租',payer:'joint',cents:900000,interval:3,from:month,due:month}});
+  assert.equal((await first.familyGet()).coop.rules[0].author,'b');
+  const journal=await second.getJournal();
+  journal.rows[0].cents=7200;
+  await second.as((await second.session()).uid,'saveFamilyNote').saveFamilyNote({
+    family:{id:book.id,share:true,note:journal.rows[0].id},journal});
+  const current=await first.familyGet();
+  assert.deepEqual(current.coop.decisions,[]);
+  assert.equal(family.report(current,month).paid,14000);
+});

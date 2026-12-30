@@ -123,6 +123,10 @@ module.exports = {
   jarInput(e) {
     this.setData({jarEdit:{...this.data.jarEdit,[e.currentTarget.dataset.field]:e.detail.value},error:''});
   },
+  jarTiming(){
+    const jarEdit=this.data.jarEdit;
+    this.setData({jarEdit:{...jarEdit,later:!jarEdit.later}});
+  },
   jarPublish() {
     const edit=this.data.jarEdit;
     if (!this.data.saving && edit.canSync) this.setData({jarEdit:{...edit,publish:!edit.publish}});
@@ -174,6 +178,8 @@ module.exports = {
         if (!name || defs.some(d=>d.key!==key && d.name===name)) throw new Error('请给钱罐取一个不重复的名字。');
         if (!selected.length) throw new Error('请至少关联一个分类。');
         Object.assign(next,{name,cents:Math.round(Number(edit.amount)*100)});
+        const current=require('../../lib/engine').CashPlan.today().slice(0,7);
+        rules.schedule(records.find(r=>r.key===key),next,edit.later?require('../../lib/saving-goal').offset(current,1):current);
       }
       const published=shared ? selected.filter(path=>!rules.standard.has(path)) : [];
       if (published.length) next.published=published;
@@ -188,6 +194,7 @@ module.exports = {
       if (selected.length) updated.splice(Math.max(0,records.findIndex(r=>r.key===key)),0,next);
       if (scope!==store.agentScope()) throw new Error('账本已切换，请重新打开。');
       if (shared) {
+        if(!remove&&book.coop?.rules?.some(r=>r.name===name&&!r.until))throw new Error('已有同名共同预留，请勿重复安排。');
         if (this.familyBook?.id!==book.id || this.familyBook?.revision!==book.revision ||
           (store.familyLink() && store.familyLink().id!==book.id)) throw new Error('家庭账本已更新，请重新打开。');
         const change={type:'jars',jars:rules.validate(updated),allow:published};
@@ -219,11 +226,13 @@ module.exports = {
           await store.saveAgent(next.profile,next.agent,planRevision,scope,undefined,store.chatVersion(),next.starter);
         }
         try {
-          if (!planned || records.some(r=>r.key===key)) {
+          if (!planned || records.some(r=>r.key===key) || Object.values(store.jarChoices()).includes(key)) {
             const sync=refresh ? {id:familyId,jar:key,share:!remove && !!edit.publish} : undefined;
             await store.updateJournal(draft=>{
               const catalog=draft.catalog || (draft.catalog=journal.emptyCatalog());
               catalog.jars=updated;
+              if(remove&&draft.tools?.pins)for(const [id,pin] of Object.entries(draft.tools.pins))
+                if(pin===key)delete draft.tools.pins[id];
             },revision,scope,sync);
             if (sync) this.familyChecked=false;
           }
@@ -233,7 +242,6 @@ module.exports = {
           this.render();
           return this.setData({error:'预算已删除，但旧分类关联未清理。请刷新后重试。'});
         }
-        if (remove && scope===store.agentScope()) store.forgetJar(key);
       }
       this.cancelJar();
       this.render();

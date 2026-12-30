@@ -9,8 +9,17 @@ const record = (id) => 'hf-' + id;
 const invalidInvite = '邀请码已使用、已过期或无效，请让另一半重新生成。';
 
 // This is only ever returned to the owner of the membership, never a partner.
+function log(book,side,what,month,cents){
+  const entry={side,what,at:Date.now(),...(typeof month==='string'&&/^\d{4}-\d{2}$/.test(month)&&{month}),
+    ...(Number.isSafeInteger(cents)&&{cents})};
+  book.events=[entry,...(book.events||[])].slice(0,30);
+}
 function preference(link) {
   return link?.id ? {id:link.id, enabled:link.autoSync !== false, linked:link.linked || [], jarKeys:link.jarKeys||[],rules:link.rules||[],allowed:link.allowed||[]} : null;
+}
+
+function forgetPair(book,id){
+  if(book.coop?.decisions)book.coop.decisions=book.coop.decisions.filter(d=>d.ref!==id&&d.other!==id);
 }
 
 // Commit both halves of a user-selected entry in the same journal transaction.
@@ -75,6 +84,9 @@ async function syncNote(tx, scope, target, previous, next, AppError) {
       const original = next.refunds?.['manual:'+row.id];
       const note = original?.startsWith('manual:') ? original.slice(7) : target.parentNote;
       const refundOf = kind==='refund' && linked.has(note) ? 'auto_'+note : undefined;
+      if(refundOf&&book.coop?.decisions?.some(d=>d.mode==='merge'&&d.ref===refundOf))
+        throw new AppError('这笔原单已在家庭合并。请先撤销合并，保留收到退款的一笔。');
+      if(target.requireParent&&!refundOf)throw new AppError('原订单已停止共享，请刷新。','CONFLICT');
       await apply({type:editInPlace ? 'edit' : 'add',id,source,month,name,cents:row.cents,owner:side,payer:side,refundOf,
         kind:fixed.length ? 'payment' : kind,fixedId:fixed[0]?.id});
       linked.add(row.id);
@@ -85,8 +97,12 @@ async function syncNote(tx, scope, target, previous, next, AppError) {
       throw new AppError(error.message + ' 请核对家庭账本或取消同步。');
     throw error;
   }
+  // A later edit must not silently reinstate an old merge or block a new refund.
+  if(updating&&(!linked.has(target.note)||row?.kind!==before.kind||row?.category!==before.category||
+      row?.cents!==before.cents||row?.date.slice(0,7)!==before.date.slice(0,7)))forgetPair(book,id);
   link.linked = [...linked];
   if (!linked.has(target.note) && link.pins) delete link.pins[target.note];
+  if(target.updatePin&&link.pins)delete link.pins[target.note];
   if (target.share && row?.kind==='expense' && next.catalog?.jars?.some(j=>j.key===target.pin))
     link.pins={...link.pins,[target.note]:target.pin};
   if (target.share && target.familyPath) {
@@ -95,6 +111,8 @@ async function syncNote(tx, scope, target, previous, next, AppError) {
     link.allowed=[...new Set([...(link.allowed||[]),target.familyPath])];
   }
   jarSync.project(book,side,link,next);
+  const entry=target.share?row:before;
+  log(book,side,!target.share?'撤回共享':updating?'更新共享流水':'共享流水',entry?.date.slice(0,7),entry?.cents);
   book.revision++;
   await parts.flush();
   await tx.put(record(book.id),book);
@@ -116,6 +134,7 @@ function familyActions(storage, scope, budget, AppError) {
       paired: book.members.length === 2,
       pending: book.pending?.until > Date.now() ? book.pending.check : '',
       goal: book.goal,
+      ...(book.coop&&{coop:book.coop}),...(book.events&&{events:book.events}),
       ...(book.jars && {jars:book.jars}),
       ...(book.views && {views:book.views}),
       ...content,
@@ -145,6 +164,12 @@ function familyActions(storage, scope, budget, AppError) {
       check(book.id === event.id && book.revision === event.revision, '另一台设备刚刚更新了账本，已重新读取，请核对后再操作。', 'CONFLICT');
       book.revision++;
       const {afterRead,...extra} = await update(book, tx, view, parts) || {};
+      if(changing){
+        const a=event.change;
+        const title={jars:'调整共同钱罐',goal:'修改目标',reviewGoal:'核对攒钱进度',add:'新增流水',edit:'修改流水',remove:'移除记录',
+          coop:a.op==='assets'?'更新资产汇总':a.op==='duplicate'?'核对重复流水':'调整共同预留'}[a.type];
+        if(typeof title==='string')log(book,view.self,title,a.month||a.from,a.op==='assets'?null:a.cents);
+      }
       const result = content || await parts.read(paged, paged && event.delta ? extra?.changed || 0 : 0);
       if (afterRead) await afterRead();
       await parts.flush();
@@ -188,6 +213,12 @@ function familyActions(storage, scope, budget, AppError) {
         initial = validated(initial, { ...row, type: 'add' }, 'a', false);
         if (row.until) initial = validated(initial, { type: 'remove', id: row.id, month: row.until }, 'a', false);
       }
+      for(const r of seed.coop?.rules||[]){
+        initial=validated(initial,{...r,type:'coop',op:'reserve',ref:r.key},'a',false);
+        for(const [month,payment] of Object.entries(r.paid||{}))
+          initial=validated(initial,{type:'coop',op:'payment',month,payment,ref:r.key},'a',false);
+        if(r.until)initial=validated(initial,{type:'coop',op:'stop',ref:r.key,from:r.until},'a',false);
+      }
       return storage.transaction(async (tx) => {
         const book = { ...initial, id: random(16), revision: 1, members: [scope] };
         check(!(await tx.get(member(scope)))?.id, '你已有家庭账本，请刷新。', 'CONFLICT');
@@ -204,12 +235,19 @@ function familyActions(storage, scope, budget, AppError) {
     familyChange(event) {
       return operate(event, async (book, tx, view, parts) => {
         try {
+          if(event.change?.type==='coop'){
+            const {items}=await parts.read(false);
+            book.coop=validated({...book,items},event.change,view.self,view.paired).coop;
+            return {};
+          }
           if (event.change?.type === 'jars') {
             book.jars = validated({items:[]},event.change,view.self,view.paired).jars;
+            if(book.jars.some(j=>book.coop?.rules?.some(r=>r.name===j.name&&!r.until)))throw new AppError('已有同名共同预留，请勿重复安排。');
             const changes=await jarSync.rebuild(tx,book,scope,event.change.allow,AppError);
             return {sync:preference(changes.owner),afterRead:changes.flush};
           }
           const changed = await parts.change(event.change || {}, view.self, view.paired, validated);
+          if(['remove','edit'].includes(event.change.type))forgetPair(book,event.change.id);
           return { changed };
         } catch (error) {
           if (error instanceof AppError) throw error;
@@ -279,7 +317,7 @@ function familyActions(storage, scope, budget, AppError) {
         if (!last?.id) return null;
         const archived = await tx.get(record(last.id));
         check(archived && !archived.members.length, '没有可查看的归档。');
-        return { goal: archived.goal, ...(archived.views && {views:archived.views}), ...(archived.jars && {jars:archived.jars}), ...await partition(archived, tx).read(event.paged === true),
+        return { goal: archived.goal,...(archived.coop&&{coop:archived.coop}), ...(archived.views && {views:archived.views}), ...(archived.jars && {jars:archived.jars}), ...await partition(archived, tx).read(event.paged === true),
           id: archived.id, revision: archived.revision, self: last.side, archived: true };
       });
     },

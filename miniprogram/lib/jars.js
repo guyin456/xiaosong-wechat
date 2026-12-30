@@ -20,7 +20,8 @@ function monthOffset(month, offset) {
 }
 
 // Without a total spending cap, show the sum of fixed costs and explicit jars.
-function settingsFor(state, jarRules=[]) {
+function settingsFor(state, jarRules=[],month) {
+  if(month)jarRules=jarRules.map(r=>r.timeline?{...r,cents:require('./jar-rules').amountAt(r,month)}:r);
   if (state.profile) return {...state.profile.settings,jarRules};
   const rows = require('./fixed').list(state);
   const fixedTotal=rows.reduce((n,r)=>n+r.monthly,0);
@@ -190,6 +191,7 @@ function period(item, month) {
 }
 
 function snapshot(settings, month, rows, overrides) {
+  rows=require("./allocation").expand(rows);
   const defs = definitions(settings);
   const assigned = assignments(defs, rows, overrides);
   const periods = new Map(defs.map((item) => [
@@ -248,7 +250,7 @@ function display(settings, month, rows, overrides, catalog) {
 function household(book,month,stats) {
   const family = require('./family');
   stats=stats||family.report(book,month);
-  const rules = book.jars || [];
+  const rules=(book.jars||[]).map(r=>({...r,cents:require('./jar-rules').amountAt(r,month)}));
   const buckets=rules.map(r=>({...r,spent:0,entries:[]}));
   const members=[book.self || 'a',family.other(book.self || 'a')].flatMap((side,i)=>
     (book.views?.[side]?.jars||[]).map(j=>({...j,key:'member-'+side+'-'+j.key,

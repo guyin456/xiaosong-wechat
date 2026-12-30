@@ -1,0 +1,15 @@
+<view class="page">
+ <view class="sheet">
+  <view class="row"><text class="section-title">每行一笔</text><button class="link" bindtap="pictures" disabled="{{busy}}">选截图</button></view>
+  <textarea value="{{text}}" bindinput="edit" maxlength="1800" placeholder="昨天 午餐 28 元&#10;打车 19.5 元" disabled="{{busy}}"/>
+  <view class="hint">每张图识别一笔已支付的消费，图片不上传。未填日期按今天，确认后才入账。</view>
+  <button class="primary wide" disabled="{{busy||!text}}" loading="{{busy}}" bindtap="preview">预览分类和钱罐</button>
+ </view>
+ <view class="warn" wx:if="{{error}}">{{error}}</view>
+ <view class="sheet" wx:for="{{lines}}" wx:key="id">
+  <view class="row"><text class="title">{{item.row.note}}</text><text class="amount">{{item.value}}</text></view>
+  <view class="hint">{{item.info}}{{item.duplicate?' · 疑似重复':''}}</view>
+  <view class="row"><button class="link" data-i="{{index}}" disabled="{{busy||item.saved||item.personal||!canShare}}" bindtap="toggle">{{item.share?'同步家庭':'仅个人'}}</button>
+   <button class="secondary small" data-i="{{index}}" disabled="{{busy||item.saved}}" bindtap="confirm">{{item.saved?'已记账':'确认记账'}}</button></view>
+ </view>
+</view>

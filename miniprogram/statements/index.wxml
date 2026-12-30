@@ -2,7 +2,7 @@
   <block wx:if="{{scope}}">
     <view class="hint">{{monthLabel}} · {{count}} 笔流水</view>
     <view class="screen-heading scope-name">{{scopeTitle}}</view>
-    <view wx:if="{{scope.kind !== 'review'}}" class="scope-total">{{scope.kind === 'income' ? '收入' : '净支出'}} <text class="amount">{{scopeAmount}}</text></view>
+    <view wx:if="{{scope.kind !== 'review'}}" class="scope-total">{{scope.kind === 'income' ? '收入' : gross && scope.kind === 'category' ? '付款额' : '净支出'}} <text class="amount">{{scopeAmount}}</text></view>
     <view wx:if="{{subgroups.length}}" class="sheet split-total">
       <view class="row" wx:for="{{subgroups}}" wx:key="key"><category-icon class="cat-icon" value="{{item.icon}}" label="{{item.key}}"/><text class="sub-name">{{item.name}}</text><text class="amount">{{item.value}}</text></view>
     </view>
@@ -73,7 +73,8 @@
             <button class="{{incomeStats ? 'selected' : ''}}" bindtap="statsKind" data-kind="income">收入</button>
           </view>
         </view>
-        <view wx:if="{{legend.length}}" class="chart-body">
+        <view wx:if="{{signedChart}}" class="hint">有分类退款多于本期支出，以下用正负金额展示净支出。</view>
+        <view wx:elif="{{legend.length}}" class="chart-body">
           <canvas type="2d" id="categoryPie" class="pie" bindtap="slice" aria-label="{{incomeStats ? '收入' : '支出'}}分类占比，点击扇区查看明细"/>
           <view class="chart-key">
             <view class="amount chart-total">{{chartTotal}}</view>
@@ -83,8 +84,8 @@
             </button>
           </view>
         </view>
-        <view wx:else class="hint chart-empty">这段时间还没有{{incomeStats ? '收入' : '支出'}}记录</view>
-        <view wx:if="{{!incomeStats && hasRefund}}" class="row-note">占比按退款前的支出计算，明细已扣除退款。</view>
+        <view wx:else class="hint chart-empty">{{hasRefund&&!incomeStats?(gross?'本期没有付款':'退款抵扣后净支出为零'):'暂无收支记录'}}</view>
+        <button wx:if="{{!incomeStats && hasRefund}}" class="link" bindtap="toggleGross">{{gross?'正在看付款额 · 切换净支出':'已扣退款 · 查看付款额'}}</button>
         <button wx:if="{{!annual && !incomeStats && legend.length}}" class="link wide ask-report" bindtap="askReport">
           <image src="/assets/pine/song.svg" mode="aspectFit" aria-hidden="true"/>让小松分析这个月 <view class="chevron"></view>
         </button>
@@ -99,13 +100,14 @@
           </button>
         </view>
       </block>
-      <view wx:if="{{categories.length}}" class="section"><text class="section-title">{{incomeStats ? '分类收入' : '分类净支出'}}</text></view>
+      <view wx:if="{{categories.length}}" class="section"><text class="section-title">{{incomeStats ? '分类收入' : gross?'分类付款额':'分类净支出'}}</text></view>
       <view wx:if="{{categories.length}}" class="sheet list-sheet">
         <button class="category-line" wx:for="{{categories}}" wx:key="key" bindtap="drill" data-kind="{{incomeStats ? 'income' : 'category'}}" data-key="{{item.key}}">
           <view class="row">
             <view class="row rank-title"><category-icon class="cat-icon" value="{{item.icon}}" label="{{item.key}}"/><view class="key-name">{{item.key}}<view class="row-note"><text class="swatch" style="background:{{item.color}}"></text>{{item.share}}</view></view></view>
             <view class="amount">{{item.value}} <view class="chevron"></view></view>
           </view>
+          <view wx:if="{{signedChart}}" class="cat-track"><view class="cat-fill {{item.refund?'refund-bar':''}}" style="width:{{item.width}}%"></view></view>
         </button>
       </view>
       <block wx:if="{{!annual}}">
@@ -127,14 +129,25 @@
         <input class="search" confirm-type="search" bindinput="search" value="{{keyword}}" placeholder="搜索商户、分类或日期"/>
         <button wx:if="{{hasRefund}}" class="refund-filter {{refundsOnly ? 'active' : ''}}" bindtap="toggleRefunds" aria-pressed="{{refundsOnly}}">{{refundsOnly ? '全部流水' : '只看退款'}}</button>
       </view>
-      <view wx:if="{{refundsOnly}}" class="hint refund-stats">本月 {{creditCount}} 笔退款 · 已关联 {{linkedCount}} 笔{{smartCount ? '（含智能关联 ' + smartCount + ' 笔）' : ''}}</view>
+      <view wx:if="{{!scope}}" class="row tools">
+        <button class="link" bindtap="toggleAllMonths" disabled="{{batch||busy}}">{{allMonths?'全部月份 · 切回当月':'跨月查找'}}</button>
+        <button wx:if="{{undoReady&&!batch}}" class="link" bindtap="undoCategories">撤销改分类</button>
+        <button class="link" bindtap="batch" disabled="{{busy}}">{{batch?'取消':'批量修改'}}</button>
+      </view>
+      <view wx:if="{{batch&&!scope}}" class="row sheet batch-bar">
+        <button class="link" bindtap="selectExpenses">全选支出</button><text class="hint">{{chosenCount}} 笔 {{batchAmount}}</text>
+        <button class="primary small" disabled="{{!chosenCount}}" bindtap="pickCategory">改分类</button>
+      </view>
+      <view wx:if="{{refundsOnly}}" class="hint refund-stats">{{allMonths?'所选范围':'本月'}} {{creditCount}} 笔退款 · 已关联 {{linkedCount}} 笔{{smartCount ? '（含智能关联 ' + smartCount + ' 笔）' : ''}}</view>
       <view wx:if="{{details.length}}" class="sheet list-sheet">
         <view wx:for="{{details}}" wx:key="key" class="menu-row bill-row">
           <button class="bill-edit" bindtap="edit" data-key="{{item.key}}" aria-label="修改{{item.label}}">
+          <text wx:if="{{batch}}" class="batch-mark">{{item.picked?'●':'○'}}</text>
           <category-icon class="cat-icon" value="{{item.icon}}" label="{{item.category}}"/>
           <view class="entry-text">
             <view class="entry-name">{{item.label}}</view>
             <view class="row-note brief">{{item.shortDate}} · {{item.source}}{{item.kind === '支出' ? '' : ' · ' + item.kind}}</view>
+            <view wx:if="{{item.allocation}}" class="hint">{{item.allocation}}</view>
             <view wx:if="{{item.refundLabel}}" class="row-note credit">{{item.refundLabel}}</view>
             <view wx:if="{{item.origin}}" class="row-note">{{item.origin}}</view>
           </view>
@@ -143,7 +156,7 @@
             <view wx:if="{{item.category !== item.label && item.category !== '其他收入'}}" class="row-note brief">{{item.category}}</view>
           </view>
           </button>
-          <button class="bill-more" aria-label="更多操作" bindtap="moreActions" data-key="{{item.key}}">•••</button>
+          <button wx:if="{{!batch}}" class="bill-more" aria-label="更多操作" bindtap="moreActions" data-key="{{item.key}}">•••</button>
         </view>
         <button wx:if="{{more}}" class="link wide" bindtap="more">加载更多</button>
       </view>
