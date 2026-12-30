@@ -443,11 +443,17 @@ test('a reconciled expense appears once and can be found through a merchant, a n
   assert.doesNotMatch(JSON.stringify(picker.data),/滨江食堂|研发园快餐/);
 });
 
-test('drag, cancel, top, steps and per-group reset in settings and the entry picker',async()=>{
+test('drag, cancel, choose a rank and reset per group in settings and the entry picker',async()=>{
   const settings=open('categories');
   const sort=level=>settings.openSort(tap({level}));
   const items=()=>settings.data.sorting.items.map(x=>x.name);
-  const move=(name,op)=>settings.moveCategory(tap({op,index:items().indexOf(name)}));
+  const place=(name,value)=>settings.choosePosition({...tap({index:items().indexOf(name)}),detail:{value}});
+  const toTop=name=>{
+    const index=items().indexOf(name);
+    settings.dragStart({...tap({index}),touches:[{clientY:50+index*56}]});
+    settings.dragMove({touches:[{clientY:50}]});
+    settings.dragEnd();
+  };
   const drag=()=>{
     settings.dragStart({...tap({index:0}),touches:[{clientY:100}]});
     settings.dragMove({touches:[{clientY:213}]});
@@ -455,28 +461,33 @@ test('drag, cancel, top, steps and per-group reset in settings and the entry pic
   sort('sub');
   const original=items();
   drag();
-  assert.equal(items()[2],original[0]);
+  assert.equal(settings.data.dragIndex,2);
+  assert.equal(settings.data.dragOffset,113);
+  assert.deepEqual(items(),original);
   settings.onHide();
+  assert.equal(settings.data.dragFrom,-1);
   assert.deepEqual(items(),original);
   drag();
   settings.dragEnd();
+  assert.equal(items()[2],original[0]);
   settings.cancelSort();
   assert.equal(store.notebook().revision,0);
   sort('sub');
-  move('咖啡','top');
-  move('咖啡','down');
+  toTop('咖啡');
+  assert.equal(items()[0],'咖啡');
+  place('咖啡',1);
   assert.equal(items()[1],'咖啡');
-  move('咖啡','up');
+  place('咖啡','0');
   assert.equal(items()[0],'咖啡');
   await settings.saveSort();
   assert.equal(settings.data.subs[0].name,'咖啡');
   sort('main');
-  move('住房水电','top');
+  toTop('住房水电');
   await settings.saveSort();
   assert.equal(settings.data.groups[0].name,'住房水电');
   settings.kind(tap({kind:'income'}));
   sort('sub');
-  move('年终奖','top');
+  toTop('年终奖');
   await settings.saveSort();
   const entry=open('entry');
   entry.category();
@@ -499,7 +510,7 @@ test('drag, cancel, top, steps and per-group reset in settings and the entry pic
 test('stale sorting drafts cannot undo another change, cancel reloads the new list',async()=>{
   const settings=open('categories');
   settings.openSort(tap({level:'sub'}));
-  settings.moveCategory(tap({index:1,op:'top'}));
+  settings.choosePosition({...tap({index:1}),detail:{value:0}});
   await store.updateJournal(book=>{
     book.catalog={...journal.emptyCatalog(),added:['e:餐饮 / 团建']};
   });
@@ -526,9 +537,80 @@ test('a cloud function that understands categories but drops order keeps the pre
   const settings=open('categories');
   settings.openSort(tap({level:'sub'}));
   assert.equal(settings.data.sorting.local,true);
-  settings.moveCategory(tap({index:1,op:'top'}));
+  settings.choosePosition({...tap({index:1}),detail:{value:0}});
   await settings.saveSort();
   await store.connect();
   assert.equal(open('categories').data.subs[0].name,'午餐');
   assert.equal(remote.catalog.order,undefined);
+});
+
+test('drag spans screens, keeps the held touch and stops scrolling at either boundary',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const page=open('categories');
+  page.openSort(tap({level:'sub'}));
+  const names=()=>page.data.sorting.items.map(x=>x.name);
+  const before=names(),last=before.length-1;
+  const touch=clientY=>({touches:[{identifier:7,clientY}]});
+  const tick=n=>{for(let i=0;i<n;i++) t.mock.timers.tick(24);};
+  const box={height:240,top:80,bottom:320};
+  wx.createSelectorQuery=()=>({
+    in(){return this;},select(){return this;},boundingClientRect(){return this;},
+    exec(cb){cb([box,{height:60},{height:before.length*60}]);},
+  });
+  t.after(()=>{delete wx.createSelectorQuery;});
+  page.dragStart({...tap({index:0}),...touch(110)});
+  assert.equal(page.step,60);
+  page.dragMove({touches:[{identifier:5,clientY:200},...touch(310).touches]});
+  page.dragEnd(touch(310));
+  assert.equal(page.data.dragFrom,0);
+  assert.equal(page.data.dragIndex,3);
+  page.dragMove(touch(460));
+  assert.equal(page.data.dragOffset,180);
+  tick(90);
+  assert.equal(page.data.orderTop,before.length*60-box.height);
+  assert.equal(page.data.dragIndex,last);
+  assert.equal(page.data.dragOffset,last*60);
+  page.dragEnd({touches:[]});
+  assert.deepEqual(names(),[...before.slice(1),before[0]]);
+  page.dragStart({...tap({index:last}),...touch(290)});
+  page.dragMove(touch(81));
+  tick(90);
+  assert.equal(page.data.orderTop,0);
+  assert.equal(page.data.dragIndex,0);
+  page.dragEnd();
+  assert.deepEqual(names(),before);
+  page.cancelSort();
+  assert.equal(store.notebook().revision,0);
+});
+
+test('native scrolling, slight touches and interrupted auto-scroll never save a partial reorder',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  for (const interrupt of ['dragCancel','onHide','onUnload','cancelSort']) {
+    const page=open('categories');
+    page.openSort(tap({level:'main'}));
+    page.viewport={top:50,bottom:330,height:280,max:616};
+    page.sortScroll({detail:{scrollTop:112}});
+    const start=()=>page.dragStart({...tap({index:2}),touches:[{clientY:78}]});
+    const move=clientY=>page.dragMove({touches:[{clientY}]});
+    start();
+    move(75);
+    t.mock.timers.tick(24);
+    page.dragEnd();
+    assert.equal(page.scrollY,112);
+    assert.equal(page.data.sorting.manual,false);
+    start();
+    move(326);
+    t.mock.timers.tick(24);
+    assert.ok(page.scrollY>112);
+    move(200);
+    const stopped=page.scrollY;
+    t.mock.timers.tick(24);
+    assert.equal(page.scrollY,stopped);
+    move(325);
+    page[interrupt]();
+    t.mock.timers.tick(48);
+    assert.equal(page.scrollY,stopped);
+    assert.equal(page.drag,null);
+    assert.equal(store.notebook().revision,0);
+  }
 });

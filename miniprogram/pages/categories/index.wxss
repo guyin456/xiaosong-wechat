@@ -49,26 +49,31 @@
 .frequent .tile-name{font-weight:600}
 .frequent .source{font-size:20rpx;color:var(--muted);margin-top:-5rpx}
 .child-head .tools{flex:none}
-.order-title{padding:6rpx 2rpx 24rpx;position:sticky;top:0;z-index:1;background:var(--paper)}
+.catalog.sorting{display:flex;flex-direction:column;height:100vh;padding-bottom:0;overflow:hidden}
+.sorting .order-title,.sorting .footer{flex:none}
+.sorting .footer{position:static}
+.order-title{padding:0 2rpx 22rpx}
 .order-title .row{min-height:76rpx}
-.order-title .section-title{min-width:0;overflow-wrap:anywhere}
+.order-title .section-title{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .auto-badge{font-size:23rpx;color:var(--primary);background:var(--soft);border-radius:24rpx;padding:8rpx 20rpx;flex:none}
 .order-title .hint{font-size:24rpx}
-.catalog .order-list{padding:0}
-.order-row{height:112rpx;display:flex;align-items:center;margin:0 16rpx;box-sizing:border-box}
-.order-row+.order-row{border-top:1rpx solid var(--line)}
-.order-art{width:62rpx;height:62rpx;--glyph-size:28rpx}
-.position{width:54rpx;text-align:center;font-size:24rpx;color:var(--muted)}
-.order-label{flex:1;min-width:0;margin:0 6rpx 0 16rpx}
-.category-name{font-weight:550;line-height:1.32;font-size:27rpx;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.order-scroll{flex:1;height:0;min-height:0;overflow-y:auto;border-radius:var(--radius)}
+.catalog .order-list{padding:0;box-shadow:none}
+.order-row{position:relative;height:112rpx;display:flex;align-items:center;padding:0 6rpx 0 0;background:var(--surface)}
+.order-row+.order-row:before{content:"";height:1rpx;position:absolute;top:0;left:96rpx;right:28rpx;background:var(--line)}
+.position{display:flex;flex:none;width:94rpx;height:100%;align-items:center;justify-content:center;color:var(--caption);font-size:24rpx;text-align:center}
+.position view{min-width:50rpx;line-height:50rpx;padding:0 6rpx;background:var(--mist);border-radius:14rpx}
+.order-art{flex:none;width:68rpx;height:68rpx;--glyph-size:30rpx}
+.order-label{flex:1;min-width:0;margin:0 6rpx 0 20rpx}
+.category-name{font-weight:550;line-height:1.32;font-size:28rpx;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .usage{font-size:21rpx;color:var(--muted);line-height:1.32}
-.order-list button.sort-top,.order-list button.step,.grip{display:flex;justify-content:center;align-items:center;flex:none;height:94rpx;width:76rpx;color:var(--caption)}
-.order-list button.sort-top{width:86rpx;font-size:24rpx;color:var(--primary)}
-.order-list button[disabled]{opacity:.28}
-.angle{width:16rpx;height:16rpx;border:solid currentColor;border-width:3rpx 3rpx 0 0;border-radius:2rpx}
-.angle.up{transform:rotate(-45deg);margin-top:8rpx}
-.angle.down{transform:rotate(135deg);margin-bottom:8rpx}
-.grip{flex-direction:column;gap:6rpx;touch-action:none}
-.grip view{height:3rpx;width:30rpx;border-radius:2rpx;background:var(--faint)}
-.order-row.moving{background:var(--soft);color:var(--deep);border-radius:20rpx}
-.moving .grip view{background:var(--primary)}
+.grip{display:flex;justify-content:center;align-items:center;flex:none;height:100%;width:120rpx;flex-direction:column;gap:7rpx;touch-action:none}
+.grip view{height:4rpx;width:38rpx;border-radius:3rpx;background:var(--faint)}
+.dragging{background:var(--soft)}
+.dragging .order-row{transition:transform .15s ease-out}
+.dragging .shift-up{transform:translateY(-100%)}
+.dragging .shift-down{transform:translateY(100%)}
+.dragging .moving{z-index:2;transition:none;color:var(--deep);border-radius:22rpx;box-shadow:0 8rpx 26rpx var(--shade),inset 0 0 0 2rpx var(--fill)}
+.order-row.moving:before{display:none}
+.moving .grip view,.moving .position view{background:var(--primary);color:var(--surface)}
+@media (max-height:420px){.catalog.sorting{padding-top:0}.order-title{padding-bottom:8rpx}.sorting .footer{padding-top:8rpx}}
