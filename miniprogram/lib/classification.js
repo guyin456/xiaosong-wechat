@@ -109,7 +109,7 @@ function tag(book, key, kind, path) {
   if (!path) delete catalog.tags[key];
   else catalog.tags[key] = prefix(kind) + path;
 }
-function groups(kind, entries, catalog = emptyCatalog()) {
+function catalogView(kind, entries, catalog = emptyCatalog()) {
   const tree = new Map();
   const code = prefix(kind);
   const hidden = new Set(catalog.hidden);
@@ -128,11 +128,15 @@ function groups(kind, entries, catalog = emptyCatalog()) {
     for (const sub of subs) insert(main + ' / ' + sub);
   }
   const item = (name,path) => ({ name, path, hidden:hidden.has(code + path) });
-  return Array.from(tree, ([main,subs]) => ({ ...item(main,main),
+  const nodes=Array.from(tree, ([main,subs]) => ({ ...item(main,main),
     children:Array.from(subs, name => item(name,main + ' / ' + name)) }));
+  return require('./category-order').layout(nodes,kind,entries,catalog);
+}
+function groups(kind,entries,catalog) {
+  return catalogView(kind,entries,catalog).groups;
 }
 function open(kind, current, pick, changed) {
   wx.navigateTo({ url:'/pages/categories/index?pick=1&kind=' + (kind === 'income' ? 'income' : 'expense') +
     '&current=' + encodeURIComponent(current || ''), events:{ pick, ...(changed && { changed }) } });
 }
-module.exports = { prefix, parent, standardPath, fixedPath, base, original, annotate, tag, groups, open };
+module.exports = { prefix, parent, standardPath, fixedPath, base, original, annotate, tag, catalogView, groups, open };

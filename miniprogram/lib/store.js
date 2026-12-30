@@ -4,7 +4,7 @@ const { starterFrom } = require('./personal');
 const journal = require('./journal');
 const { reconcile } = require('./reconcile');
 const PREFIX = 'squirrel-v1-';
-let catalogSync = false, expenseCategory = false;
+let catalogSync = false, expenseCategory = false, orderSync = false;
 let actor = '', generation = 0, chatVersion = 0;
 let active = 'device',
   connected = false,
@@ -128,6 +128,10 @@ async function updateJournal(change, expectedRevision, expectedScope, family) {
           throw Object.assign(new Error('云端版本暂不支持修改，请刷新后重试。'),{code:'CONFLICT'});
         if (catalog && !saved.catalog) saved = { ...saved, catalog };
       } else saved = { ...next, revision: old.revision + 1 };
+      if (next.catalog?.order && !saved.catalog?.order) {
+        if (orderSync) throw Object.assign(new Error('分类顺序未同步，请刷新后重试。'),{code:'CONFLICT'});
+        saved={...saved,catalog:{...(saved.catalog || next.catalog),order:next.catalog.order}};
+      }
       if (next.saving && !saved.saving)
         throw Object.assign(new Error('存钱计划尚未同步，请刷新后重试。'),{code:'CONFLICT'});
       if (next.refunds && !saved.refunds)
@@ -407,7 +411,9 @@ async function connect(enroll = false, expected = '') {
     const priorNotes = read(scope + '-journal',null);
     const localCatalog = priorNotes?.catalog;
     catalogSync = session.catalogSync === true;
-    const cachedNotes = !notes.catalog && localCatalog ? { ...notes, catalog:localCatalog } : notes;
+    let cachedNotes = !notes.catalog && localCatalog ? { ...notes, catalog:localCatalog } : notes;
+    if (notes.catalog && !notes.catalog.order && localCatalog?.order)
+      cachedNotes={...notes,catalog:{...notes.catalog,order:localCatalog.order}};
     const validated = journal.validate(cachedNotes);
     const cached = read(scope + '-profile', {});
     snapshot = { profile: page.profile, starter: starterFrom(page.starter), revision: page.revision, composer: cached.composer || '' };
@@ -423,6 +429,7 @@ async function connect(enroll = false, expected = '') {
     familySnapshot = null;
     currentFamily = info?.family || null;
     expenseCategory=session.expenseCategory===true;
+    orderSync=session.categoryOrder===true;
     chatVersion++;
   } catch (e) {
     ({ active, snapshot, connected, actor, catalogSync } = previous);
@@ -705,6 +712,7 @@ module.exports = {
   checkedLedger, homeView,
   savingGoal: () => checked ? checked.saving : notebook().saving,
   catalogLocalOnly: () => connected && !catalogSync,
+  orderLocalOnly: () => connected && !orderSync,
   canSuggestCategory: () => connected && expenseCategory,
   updateJournal, familyLink, rememberFamily, cachedFamily, cacheFamily,
   mergeJournal,

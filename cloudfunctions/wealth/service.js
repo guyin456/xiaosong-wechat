@@ -169,7 +169,7 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
     async session(event = {}) {
       if (event.expected && event.expected !== scope) throw new AppError('微信身份已切换，请手动连接自己的账本。', 'AUTH');
       const uid = await identity.touch('session', event);
-      const session = { scope, uid, aiEnabled: !!model.key, catalogSync:true, expenseCategory:true };
+      const session = { scope, uid, aiEnabled: !!model.key, catalogSync:true, expenseCategory:true, categoryOrder:true };
       if (event.sync === 1 && storage.countBills) {
         const [page, notes, count, updates, household] = await Promise.all([
           getPlan(), api.getJournal(), storage.countBills(prefix).catch(() => null), storage.get(updateId), storage.get('hm-'+scope),
@@ -219,6 +219,9 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
         if (current?.refunds && !next.refunds) next.refunds = current.refunds;
         if (current?.changes && !next.changes) next.changes = current.changes;
         if (current?.catalog?.jars && !next.catalog?.jars) next.catalog.jars = current.catalog.jars;
+        // An explicit empty order restores adaptive sorting. Older clients
+        // omit the field entirely when they edit a transaction or jar.
+        if (current?.catalog?.order && !next.catalog?.order) next.catalog.order=current.catalog.order;
         if (current?.catalog?.icons && !next.catalog?.icons) next.catalog.icons = current.catalog.icons;
         next = journal.validate(next);
         const result = { ...next, revision: next.revision + 1 };

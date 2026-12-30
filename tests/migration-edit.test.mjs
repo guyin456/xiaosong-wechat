@@ -1582,3 +1582,38 @@ test('deleted labels from Qing statements stay in the report and out of the cate
   picker.search({detail:{value:'午餐'}});
   assert.equal(picker.data.groups.length,0);
 });
+
+test('personal category order follows the user across devices and jar selection, survives old clients and resets',async t=>{
+  const {load,cache,page,api}=fixture(t);
+  await api().familyCreate({});
+  let store=load();
+  await store.connect();
+  const settings=page('pages/categories/index');
+  settings.openSort(tap({level:'sub'}));
+  assert.equal(settings.data.sorting.local,false);
+  const index=settings.data.sorting.items.findIndex(x=>x.name==='咖啡');
+  settings.moveCategory(tap({index,op:'top'}));
+  await settings.saveSort();
+  assert.equal(settings.data.error,'');
+  const legacy=await api().getJournal();
+  assert.equal(legacy.catalog.order['e:餐饮'][0],'咖啡');
+  delete legacy.catalog.order;
+  await api().saveJournal({journal:legacy});
+  assert.doesNotMatch(JSON.stringify(await api().familyGet()),/咖啡|e:餐饮/);
+  cache.clear();
+  store=load();
+  await store.connect();
+  const fresh=page('pages/categories/index');
+  assert.equal(fresh.data.subs[0].name,'咖啡');
+  const screen=page('pages/overview/index');
+  await tick();
+  screen.editJar(tap({}));
+  screen.focusGroup(tap({path:'餐饮'}));
+  assert.equal(screen.data.jarEdit.children[0].path,'餐饮 / 咖啡');
+  fresh.openSort(tap({level:'sub'}));
+  fresh.autoSort();
+  await fresh.saveSort();
+  assert.deepEqual((await api().getJournal()).catalog.order,{});
+  await store.connect();
+  assert.equal(page('pages/categories/index').data.subs[0].name,'早餐');
+});

@@ -51,6 +51,12 @@ function removal({kind,path,groups,book,rows,shared=[]}) {
       if (!next.hidden.includes(root)) next.hidden.push(root);
     } else {
       next.hidden=next.hidden.filter(p=>!below(p,root));
+      if (next.order) {
+        const [parent,child]=path.split(' / ');
+        const list=code+(child?parent:'');
+        if (next.order[list]) next.order[list]=next.order[list].filter(name=>name!==(child||parent));
+        if (!child) delete next.order[root];
+      }
       for (const key of Object.keys(next.icons||{})) if (below(key,root)) delete next.icons[key];
     }
     // Materialize only inferred subcategories whose label would disappear.

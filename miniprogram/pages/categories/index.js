@@ -6,11 +6,11 @@ const art = require('../../lib/icons');
 const ui = require('../../lib/ui');
 
 Page({
+  ...require('./sort')(store),
   data:{ kind:'expense',pick:false,current:'',main:'',edit:false,adding:'',value:'',error:'',busy:false,
-    query:'',archive:false,removed:[],undoName:'',palette:art.palette },
+    query:'',archive:false,removed:[],undoName:'',palette:art.palette,sorting:null,quick:[] },
   onLoad(options = {}) {
     this.scope = store.agentScope();
-    this.entries = store.ledger();
     const pick = options.pick === '1';
     let current = options.current || '';
     try { current = decodeURIComponent(current); } catch { /* literal percent in name */ }
@@ -19,26 +19,40 @@ Page({
     if (pick) wx.setNavigationBarTitle({title:'选择分类'});
     this.render(categories.parent(current));
   },
+  onHide() { this.dragCancel(); },
   render(prefer = '') {
     if (store.agentScope() !== this.scope) return this.setData({ error:'账本已切换，请返回。',busy:true });
     const book = store.notebook();
     const {kind,pick,query}=this.data;
     this.revision=book.revision;
-    if (!this.groups || this.groupKind!==kind || this.groupRevision!==book.revision) {
+    const rows=store.checkedLedger().rows;
+    if (this.groupRows!==rows || this.groupKind!==kind || this.groupRevision!==book.revision) {
       this.catalog=book.catalog || emptyCatalog();
       let catalog=this.catalog;
       if (pick && kind==='expense') {
         const shared=(store.familyLink()?.rules || []).flatMap(j=>j.published||[]);
         if (shared.length) catalog={...catalog,added:[...catalog.added,...shared.map(p=>'e:'+p)]};
       }
-      this.groups=categories.groups(kind,this.entries,catalog);
+      const view=categories.catalogView(kind,rows,catalog);
+      this.groupRows=rows;
+      this.groups=view.groups;
+      this.findByUsage=view.search;
+      this.quick=view.quick;
+      this.period=view.period;
       this.groupKind=kind;
       this.groupRevision=book.revision;
     }
     const decorate=node=>({...node,src:art.picture(node.path,kind,this.catalog)});
     const match=query.trim().toLowerCase();
-    const groups=this.groups.filter(g=>!g.hidden).map(g=>({...g,children:g.children.filter(sub=>
-      !sub.hidden && sub.path.toLowerCase().includes(match))})).filter(g=>g.name.toLowerCase().includes(match)||g.children.length);
+    const visible=this.groups.filter(g=>!g.hidden);
+    const filter=matches=>visible.map(g=>({...g,children:g.children.filter(sub=>
+      !sub.hidden && matches(sub.path))})).filter(g=>matches(g.path)||g.children.length);
+    let groups=filter(path=>path.toLowerCase().includes(match));
+    const suggested=!!match && !groups.length;
+    if (suggested) {
+      const hits=this.findByUsage(match);
+      groups=filter(path=>hits.has(path));
+    }
     const group=groups.find(g=>g.name===prefer)||groups[0];
     const code=categories.prefix(kind);
     const removed=this.catalog.hidden.filter(p=>p.startsWith(code)).map(p=>p.slice(2))
@@ -46,7 +60,8 @@ Page({
       .map(path=>decorate({path}));
     this.setData({groups:groups.map(({name,path})=>decorate({name,path})),mainIcon:group?decorate(group).src:'',
       main:group?.name||'',subs:group?.children.map(decorate)||[],removed,
-      archive:this.data.archive && removed.length>0,adding:'',value:'',path:''});
+      archive:this.data.archive && removed.length>0,adding:'',value:'',path:'',
+      quick:this.quick.map(decorate),suggested:suggested && !!groups.length,period:this.period});
   },
   resetQuery() { this.search({detail:{value:''}}); },
   search(event) {
@@ -55,7 +70,7 @@ Page({
     this.render(this.data.main);
   },
   kind(event) {
-    if (this.data.busy || this.data.kind===event.currentTarget.dataset.kind) return;
+    if (this.data.busy || this.data.sorting || this.data.kind===event.currentTarget.dataset.kind) return;
     this.undoChange=null;
     this.setData({kind:event.currentTarget.dataset.kind,query:'',error:'',archive:false,undoName:''});
     this.render();
@@ -69,7 +84,7 @@ Page({
     if (!this.data.busy) this.setData({archive:!this.data.archive,error:''});
   },
   select(event) {
-    if (this.data.busy || this.data.adding) return;
+    if (this.data.busy || this.data.adding || this.data.sorting) return;
     this.setData({error:''});
     this.render(event.currentTarget.dataset.name);
     wx.pageScrollTo?.({selector:'.child',duration:180});
@@ -80,7 +95,7 @@ Page({
     return this.pick(event);
   },
   pick(event) {
-    if (this.data.edit || this.data.busy || this.data.adding || store.agentScope()!==this.scope) return;
+    if (this.data.edit || this.data.busy || this.data.adding || this.data.sorting || store.agentScope()!==this.scope) return;
     const path=event.currentTarget.dataset.path||'';
     if (library.unavailable(store.notebook().catalog,this.data.kind,path)) return this.setData({error:'分类已移除，请重新选择。'});
     this.getOpenerEventChannel()?.emit('pick',path);
@@ -99,7 +114,7 @@ Page({
     wx.pageScrollTo?.({scrollTop:0,duration:0});
   },
   configure(event) {
-    if (this.data.busy || this.data.adding) return;
+    if (this.data.busy || this.data.adding || this.data.sorting) return;
     const path=event.currentTarget.dataset.path;
     const code=categories.prefix(this.data.kind)+path;
     const id=this.catalog.icons?.[code];
@@ -195,6 +210,7 @@ Page({
     if (await this.commit(change.path,catalog=>{
       // Send an explicit empty icon map when removing the last override.
       Object.assign(catalog,change.catalog,{icons:change.catalog.icons||{}});
+      if (!change.catalog.order) delete catalog.order;
     })) ui.toast('已撤销删除');
   },
   restore(event) {

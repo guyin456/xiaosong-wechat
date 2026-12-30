@@ -14,6 +14,21 @@ function validPath(path) {
   return parts.length <= 2 && parts.every(name => name && name === name.trim() &&
     name.length <= 32 && !/[/\u0000-\u001f\u007f]/.test(name));
 }
+// Keys identify one sibling list. e: and i: are the roots; e:餐饮 holds
+// only children of 餐饮. Never turn an order preference into a new label.
+function validateOrder(value) {
+  if (!value || typeof value!=='object' || Array.isArray(value)) throw new Error('分类排序格式无效。');
+  const result={};
+  for (const [key,names] of Object.entries(value)) {
+    const root=key==='e:' || key==='i:';
+    if ((!root && (!validPath(key) || key.includes('/'))) ||
+        !Array.isArray(names) || new Set(names).size!==names.length ||
+        names.some(name=>typeof name!=='string' || name.includes('/') || !validPath(key.slice(0,2)+name)))
+      throw new Error('请检查分类排序，名称不能重复或跨级。');
+    if (names.length) result[key]=names.slice();
+  }
+  return result;
+}
 function validateCatalog(raw, ids) {
   if (!raw || !Array.isArray(raw.added) || !Array.isArray(raw.hidden) || !raw.tags ||
       typeof raw.tags !== 'object' || Array.isArray(raw.tags) || !raw.added.every(validPath) ||
@@ -33,11 +48,13 @@ function validateCatalog(raw, ids) {
     }
   }
   return { added:[...new Set(raw.added)], hidden:[...new Set(raw.hidden)], tags, ...(raw.icons && {icons}),
+    ...(raw.order!==undefined && {order:validateOrder(raw.order)}),
     ...(raw.jars !== undefined && {jars:rules.validate(raw.jars,validPath)}) };
 }
 function mergeCatalog(current = emptyCatalog(), incoming = emptyCatalog()) {
   return { added:[...new Set([...current.added, ...incoming.added])],
     hidden:[...new Set([...current.hidden, ...incoming.hidden])], tags:{...incoming.tags, ...current.tags},
+    ...((incoming.order || current.order) && {order:validateOrder({...incoming.order,...current.order})}),
     ...((incoming.jars || current.jars) && {jars:rules.merge(current.jars,incoming.jars)}),
     ...((incoming.icons || current.icons) && {icons:{...incoming.icons,...current.icons}}) };
 }

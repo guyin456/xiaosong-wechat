@@ -1,16 +1,41 @@
 <view class="page catalog">
-  <view wx:if="{{!pick && !adding}}" class="switcher">
+  <view wx:if="{{!pick && !adding && !sorting}}" class="switcher">
     <button data-kind="expense" class="{{kind === 'expense' ? 'selected' : ''}}" bindtap="kind">支出</button>
     <button data-kind="income" class="{{kind === 'income' ? 'selected' : ''}}" bindtap="kind">收入</button>
   </view>
-  <view wx:if="{{pick && !adding}}" class="row top">
+  <view wx:if="{{pick && !adding && !sorting}}" class="row top">
     <button wx:if="{{!edit}}" class="link" bindtap="pick">自动分类</button>
     <text wx:else class="section-title">管理分类</text>
     <button class="link" bindtap="manage">{{edit ? '完成' : '管理'}}</button>
   </view>
   <view wx:if="{{localOnly}}" class="hint">当前分类只保存在本机</view>
   <view wx:if="{{error}}" class="warn" aria-live="polite">{{error}}</view>
-  <block wx:if="{{adding}}">
+  <block wx:if="{{sorting}}">
+    <view class="order-title">
+      <view class="row">
+        <text class="section-title">{{sorting.parent ? sorting.parent+' · 二级分类' : '一级分类排序'}}</text>
+        <button wx:if="{{sorting.manual}}" class="link" bindtap="autoSort" disabled="{{busy}}">恢复常用顺序</button>
+        <text wx:else class="auto-badge">按常用排序</text>
+      </view>
+      <view class="hint">{{sorting.period}}使用次数 · 拖动右侧手柄调整{{sorting.local ? ' · 仅本机保存' : ''}}</view>
+    </view>
+    <view class="sheet order-list">
+      <view wx:for="{{sorting.items}}" wx:key="slot" class="order-row {{dragIndex===index?'moving':''}}">
+        <text class="position">{{index+1}}</text>
+        <category-icon class="order-art" value="{{item.src}}" label="{{item.path}}"/>
+        <view class="order-label"><view class="category-name">{{item.name}}</view><view wx:if="{{item.count}}" class="usage">{{item.count}} 次</view></view>
+        <button class="sort-top" bindtap="moveCategory" data-index="{{index}}" data-op="top" disabled="{{busy || !index}}" aria-label="置顶{{item.name}}">置顶</button>
+        <button class="step" bindtap="moveCategory" data-index="{{index}}" data-op="up" disabled="{{busy || !index}}" aria-label="上移{{item.name}}"><view class="angle up"/></button>
+        <button class="step" bindtap="moveCategory" data-index="{{index}}" data-op="down" disabled="{{busy || index===sorting.items.length-1}}" aria-label="下移{{item.name}}"><view class="angle down"/></button>
+        <view class="grip" data-index="{{index}}" catchtouchstart="dragStart" catchtouchmove="dragMove" catchtouchend="dragEnd" catchtouchcancel="dragCancel" aria-label="拖动{{item.name}}"><view/><view/><view/></view>
+      </view>
+    </view>
+    <view class="actions footer">
+      <button class="secondary" bindtap="cancelSort" disabled="{{busy}}">取消</button>
+      <button class="primary" bindtap="saveSort" loading="{{busy}}" disabled="{{busy}}">保存顺序</button>
+    </view>
+  </block>
+  <block wx:elif="{{adding}}">
     <view class="editor">
       <view class="row title-row">
         <view class="section-title">{{adding==='icon' ? '编辑分类' : adding==='sub' ? '新增二级分类' : '新增一级分类'}}</view>
@@ -62,13 +87,25 @@
     <block wx:else>
       <view class="row search">
         <view class="lens" aria-hidden="true"></view>
-        <input value="{{query}}" bindinput="search" placeholder="搜索分类，如买菜、打车" confirm-type="search" maxlength="66"/>
+        <input value="{{query}}" bindinput="search" placeholder="搜分类、商户或备注" confirm-type="search" maxlength="66"/>
         <button wx:if="{{query}}" class="link" bindtap="resetQuery">清除</button>
       </view>
+      <block wx:if="{{pick && !edit && !query && quick.length}}">
+        <view class="section">
+          <text class="section-title">常用分类</text><text class="hint">点一下选用</text>
+        </view>
+        <view class="grid sheet frequent">
+          <button wx:for="{{quick}}" wx:key="path" class="tile {{item.path===current?'active':''}}" data-path="{{item.path}}" bindtap="pick" aria-label="选择{{item.path}}">
+            <category-icon class="tile-art" value="{{item.src}}" label="{{item.name}}"/>
+            <view class="tile-name">{{item.name}}</view><text class="source">{{item.group}}</text>
+          </button>
+        </view>
+      </block>
       <view class="section">
-        <text class="section-title">一级分类</text>
+        <text class="section-title">{{suggested?'相关分类':'一级分类'}}</text>
         <view class="row tools">
           <button class="link removed" wx:if="{{edit && removed.length}}" bindtap="archive">已移除 {{removed.length}}</button>
+          <button wx:if="{{edit && !query && groups.length>1}}" class="link" data-level="main" bindtap="openSort">排序</button>
           <button class="link" data-type="main" bindtap="start">＋ 新增</button>
         </view>
       </view>
@@ -84,7 +121,10 @@
             <category-icon class="mini" value="{{mainIcon}}" label="{{main}}"/><text>{{main}}</text><text class="edit-label">编辑</text>
           </button>
           <button wx:else class="link parent-pick" bindtap="pick" data-path="{{main}}">只选「{{main}}」{{current===main?' ✓':''}}</button>
-          <button class="link" data-type="sub" bindtap="start">＋ 二级分类</button>
+          <view class="row tools">
+            <button wx:if="{{edit && !query && subs.length>1}}" class="link" data-level="sub" bindtap="openSort">排序</button>
+            <button class="link" data-type="sub" bindtap="start">＋ 二级分类</button>
+          </view>
         </view>
         <view class="grid" wx:if="{{subs.length}}">
           <button wx:for="{{subs}}" wx:key="path" class="tile {{item.path===current?'active':''}}" bindtap="sub" bindlongpress="configure" data-path="{{item.path}}" aria-label="{{item.name}}{{edit?'，编辑':''}}">

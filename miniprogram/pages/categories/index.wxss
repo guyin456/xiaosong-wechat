@@ -44,3 +44,31 @@
 @media (max-height:520px){.catalog .editor{position:static}}
 
 .scan{width:38rpx;height:38rpx}
+.catalog .frequent{background:var(--fade);border:2rpx solid var(--divider);padding:12rpx 16rpx}
+.frequent .tile-name,.frequent .source{max-width:100%;display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.frequent .tile-name{font-weight:600}
+.frequent .source{font-size:20rpx;color:var(--muted);margin-top:-5rpx}
+.child-head .tools{flex:none}
+.order-title{padding:6rpx 2rpx 24rpx;position:sticky;top:0;z-index:1;background:var(--paper)}
+.order-title .row{min-height:76rpx}
+.order-title .section-title{min-width:0;overflow-wrap:anywhere}
+.auto-badge{font-size:23rpx;color:var(--primary);background:var(--soft);border-radius:24rpx;padding:8rpx 20rpx;flex:none}
+.order-title .hint{font-size:24rpx}
+.catalog .order-list{padding:0}
+.order-row{height:112rpx;display:flex;align-items:center;margin:0 16rpx;box-sizing:border-box}
+.order-row+.order-row{border-top:1rpx solid var(--line)}
+.order-art{width:62rpx;height:62rpx;--glyph-size:28rpx}
+.position{width:54rpx;text-align:center;font-size:24rpx;color:var(--muted)}
+.order-label{flex:1;min-width:0;margin:0 6rpx 0 16rpx}
+.category-name{font-weight:550;line-height:1.32;font-size:27rpx;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.usage{font-size:21rpx;color:var(--muted);line-height:1.32}
+.order-list button.sort-top,.order-list button.step,.grip{display:flex;justify-content:center;align-items:center;flex:none;height:94rpx;width:76rpx;color:var(--caption)}
+.order-list button.sort-top{width:86rpx;font-size:24rpx;color:var(--primary)}
+.order-list button[disabled]{opacity:.28}
+.angle{width:16rpx;height:16rpx;border:solid currentColor;border-width:3rpx 3rpx 0 0;border-radius:2rpx}
+.angle.up{transform:rotate(-45deg);margin-top:8rpx}
+.angle.down{transform:rotate(135deg);margin-bottom:8rpx}
+.grip{flex-direction:column;gap:6rpx;touch-action:none}
+.grip view{height:3rpx;width:30rpx;border-radius:2rpx;background:var(--faint)}
+.order-row.moving{background:var(--soft);color:var(--deep);border-radius:20rpx}
+.moving .grip view{background:var(--primary)}

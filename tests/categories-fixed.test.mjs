@@ -420,3 +420,115 @@ test('letter icons use the child name, support automatic reset and survive a bac
   assert.match(page.data.subs.find(x=>x.name==='打车').src,/taxi.svg$/);
   assert.ok(!store.notebook().catalog.icons['e:交通出行 / 打车']);
 });
+
+test('a reconciled expense appears once and can be found through a merchant, a note or the common shortcut',async()=>{
+  const entry=open('entry');
+  entry.setData({amount:'32',category:'餐饮 / 午餐',channel:'wechat',note:'研发园快餐'});
+  await entry.save();
+  assert.equal(entry.data.error,'');
+  await store.importEntries([{...bill,merchant:'滨江食堂'}]);
+  const nextEntry=open('entry');
+  nextEntry.category();
+  const picker=pickPage();
+  assert.deepEqual(picker.data.quick.map(x=>x.path),['餐饮 / 午餐']);
+  assert.equal(picker.data.subs[0].count,1);
+  for(const [value,path] of [['滨江','餐饮 / 午餐'],['研发园','餐饮 / 午餐'],['父亲节','人情往来 / 礼物']]){
+    picker.search({detail:{value}});
+    assert.equal(picker.data.suggested,true);
+    assert.deepEqual(picker.data.subs.map(x=>x.path),[path]);
+  }
+  picker.resetQuery();
+  picker.pick(tap({path:picker.data.quick[0].path}));
+  assert.equal(nextEntry.data.category,'餐饮 / 午餐');
+  assert.doesNotMatch(JSON.stringify(picker.data),/滨江食堂|研发园快餐/);
+});
+
+test('drag, cancel, top, steps and per-group reset in settings and the entry picker',async()=>{
+  const settings=open('categories');
+  const sort=level=>settings.openSort(tap({level}));
+  const items=()=>settings.data.sorting.items.map(x=>x.name);
+  const move=(name,op)=>settings.moveCategory(tap({op,index:items().indexOf(name)}));
+  const drag=()=>{
+    settings.dragStart({...tap({index:0}),touches:[{clientY:100}]});
+    settings.dragMove({touches:[{clientY:213}]});
+  };
+  sort('sub');
+  const original=items();
+  drag();
+  assert.equal(items()[2],original[0]);
+  settings.onHide();
+  assert.deepEqual(items(),original);
+  drag();
+  settings.dragEnd();
+  settings.cancelSort();
+  assert.equal(store.notebook().revision,0);
+  sort('sub');
+  move('咖啡','top');
+  move('咖啡','down');
+  assert.equal(items()[1],'咖啡');
+  move('咖啡','up');
+  assert.equal(items()[0],'咖啡');
+  await settings.saveSort();
+  assert.equal(settings.data.subs[0].name,'咖啡');
+  sort('main');
+  move('住房水电','top');
+  await settings.saveSort();
+  assert.equal(settings.data.groups[0].name,'住房水电');
+  settings.kind(tap({kind:'income'}));
+  sort('sub');
+  move('年终奖','top');
+  await settings.saveSort();
+  const entry=open('entry');
+  entry.category();
+  const picker=pickPage();
+  assert.equal(picker.data.groups[0].name,'住房水电');
+  picker.select(tap({name:'餐饮'}));
+  assert.equal(picker.data.subs[0].name,'咖啡');
+  settings.kind(tap({kind:'expense'}));
+  settings.select(tap({name:'餐饮'}));
+  sort('sub');
+  settings.autoSort();
+  await settings.saveSort();
+  assert.equal(settings.data.subs[0].name,original[0]);
+  const order=store.notebook().catalog.order;
+  assert.equal(order['e:餐饮'],undefined);
+  assert.equal(order['e:'][0],'住房水电');
+  assert.equal(order['i:工资'][0],'年终奖');
+});
+
+test('stale sorting drafts cannot undo another change, cancel reloads the new list',async()=>{
+  const settings=open('categories');
+  settings.openSort(tap({level:'sub'}));
+  settings.moveCategory(tap({index:1,op:'top'}));
+  await store.updateJournal(book=>{
+    book.catalog={...journal.emptyCatalog(),added:['e:餐饮 / 团建']};
+  });
+  await settings.saveSort();
+  assert.match(settings.data.error,/已更新/);
+  assert.equal(store.notebook().catalog.order,undefined);
+  settings.cancelSort();
+  assert.ok(settings.data.subs.some(x=>x.name==='团建'));
+});
+
+test('a cloud function that understands categories but drops order keeps the preference local',async()=>{
+  let remote=journal.empty();
+  wx.cloud={callFunction:async({data})=>{
+    const api={session:()=>({scope:'b'.repeat(32),uid:'alice',catalogSync:true}),getPlan:()=>({revision:0,profile:null}),
+      getJournal:()=>remote,listBills:()=>({entries:[]}),saveJournal:()=>{
+        remote=structuredClone(data.journal);
+        remote.revision++;
+        delete remote.catalog.order;
+        return remote;
+      }};
+    return {result:{ok:true,data:structuredClone(api[data.action]())}};
+  }};
+  await store.connect();
+  const settings=open('categories');
+  settings.openSort(tap({level:'sub'}));
+  assert.equal(settings.data.sorting.local,true);
+  settings.moveCategory(tap({index:1,op:'top'}));
+  await settings.saveSort();
+  await store.connect();
+  assert.equal(open('categories').data.subs[0].name,'午餐');
+  assert.equal(remote.catalog.order,undefined);
+});
