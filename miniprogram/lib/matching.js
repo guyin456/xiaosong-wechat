@@ -47,8 +47,9 @@ function credit(book,row,parent,id){
 }
 const target=(id,key,link)=>link?.linked.includes(id)?
   {id:link.id,note:id,share:true,...(key&&{alternate:familyKey(key)})}:undefined;
-function attention(rows,month){
-  return rows.filter(r=>r.date.startsWith(month)&&((r.reportKind==='refund'&&!r.refundOf&&(r.refundIssue||r.refundSuggestions?.length))||
+function attention(rows,period){
+  const {includesDay}=require('./bill-dates');
+  return rows.filter(r=>includesDay(r.date,period)&&((r.reportKind==='refund'&&!r.refundOf&&(r.refundIssue||r.refundSuggestions?.length))||
     (r.reportKind==='expense'&&r.reportCategory==='待分类'&&!r.parts)));
 }
 module.exports={review,settle,undo,credit,target,attention};

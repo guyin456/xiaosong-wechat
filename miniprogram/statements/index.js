@@ -9,6 +9,7 @@ const { calendar, breakdown, selectRows, periodSummary } = require('./report');
 const jars = require('../lib/jars');
 const check = require('./check');
 const { isQing } = require('../lib/history');
+const { includesDay, rangeLabel, rangeQuery, fromQuery } = require('../lib/bill-dates');
 const { totals, line, cash:asMoney } = require('../lib/ledger-view');
 const kindNames = {
   expense: '支出',
@@ -21,6 +22,7 @@ const kindNames = {
 Page({
   ...check.actions,
   ...require('./organize'),
+  ...require('./dates').actions,
   toggleGross(){this.setData({gross:!this.data.gross});this.render()},
   data: {
     busy: false,
@@ -29,7 +31,7 @@ Page({
     weekdays: ['一', '二', '三', '四', '五', '六', '日'],
     scope: null,
     keyword: '', refundsOnly:false,
-    months: [],
+    months: [], dateRange:null, datePickerOpen:false,
     month: '',
     status: '',
     error: '',
@@ -58,6 +60,12 @@ Page({
         scopeTitle: options.kind === 'review' ? '待核对' : options.kind === 'jar' ? '钱罐流水' : key,
       });
       wx.setNavigationBarTitle({ title: '账单明细' });
+    }
+    if(!this.data.scope||['category','income','review'].includes(this.data.scope.kind)){
+      try {
+        const dateRange=fromQuery(options,require('../lib/engine').CashPlan.today());
+        if(dateRange)this.setData({dateRange,annual:false});
+      } catch(e) { this.setData({error:e.message}); }
     }
     const channel = this.getOpenerEventChannel();
     if (channel && channel.on) channel.on('statements', (files) => this.pick(files));
@@ -92,7 +100,7 @@ Page({
   render() {
     this.result = store.checkedLedger();
     const book=store.notebook();
-    if(this.owner&&this.owner!==store.agentScope()){this.chosen=null;this.undoTags=null;this.setData({batch:false})}
+    if(this.owner&&this.owner!==store.agentScope()){this.chosen=null;this.undoTags=null;this.setData({batch:false,dateRange:null,datePickerOpen:false,keyword:""})}
     this.setData({undoReady:!!this.undoTags&&this.undoTags.revision===book.revision});
     this.revision = book.revision;
     this.owner = store.agentScope();
@@ -104,10 +112,11 @@ Page({
     const month = this.data.month || months[0] || (stats ? require('../lib/engine').CashPlan.today().slice(0,7) : '');
     if (month && !months.includes(month)) months.push(month);
     months.sort().reverse();
-    const annual = this.data.annual && (stats || !!scope);
-    const period = annual ? month.slice(0,4) : month;
+    const dateRange=this.data.dateRange;
+    const annual = !dateRange && this.data.annual && (stats || !!scope);
+    const period = dateRange || (annual ? month.slice(0,4) : month);
     const rows = all
-        .filter((e) => e.date.startsWith(period))
+        .filter((e) => includesDay(e.date,period))
         .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time)),
       { report, income, net, spent, refunded } = totals(rows);
     const breakdownRows=this.data.gross&&!this.data.incomeStats?rows.filter(r=>r.reportKind!=='refund'):rows;
@@ -132,7 +141,7 @@ Page({
       months,
       month,
       period, summary: stats ? periodSummary(this.result.rows,period) : null,
-      monthLabel: annual ? period + ' 年' : month ? month.slice(0, 4) + ' 年 ' + Number(month.slice(5)) + ' 月' : '',
+      monthLabel: dateRange ? rangeLabel(dateRange) : annual ? period + ' 年' : month ? month.slice(0, 4) + ' 年 ' + Number(month.slice(5)) + ' 月' : '',
       monthIndex: months.indexOf(month),
       net, income, spent, refunded, hasRefund:report.refund > 0,
       refundsOnly:!!credits.length && !scope && this.data.refundsOnly,
@@ -140,7 +149,7 @@ Page({
       smartCount:credits.filter(r=>r.smartRefund).length,
       review:report.review,
       duplicates: report.duplicates,
-      calendar:stats && !annual ? calendar(month, report.days, rows) : [],
+      calendar:stats && !annual && !dateRange ? calendar(month, report.days, rows) : [],
       categories, signedChart:!!chart?.signed, chartTotal:chart ? asMoney(chart.total) : '',
       legend:slices.slice(0,5).map(({key,color,share})=>({key,color,share})),
       subgroups:['category','income'].includes(scope?.kind) ? breakdown(breakdownRows,scope,scope.kind === 'income')
@@ -171,7 +180,7 @@ Page({
     }).exec();
   },
   askReport() {
-    if (this.data.busy || this.data.annual) return;
+    if (this.data.busy || this.data.annual || this.data.dateRange) return;
     if (this.fromAssistant === this.data.month) return wx.navigateBack();
     wx.navigateTo({url:'/pages/assistant/index?from=stats&month='+this.data.month});
   },
@@ -180,7 +189,7 @@ Page({
     this.refreshDetails();
   },
   refreshDetails() {
-    const rows = this.data.allMonths&&!this.data.scope?this.result.rows.slice().sort((a,b)=>b.date.localeCompare(a.date)):this.monthRows||[];
+    const rows = this.monthRows||[];
     const selected = selectRows(this.data.refundsOnly ? rows.filter(r=>r.reportKind==='refund') : rows,
       this.data.scope, this.data.keyword);
     if(!this.data.scope){
@@ -195,25 +204,25 @@ Page({
       count: selected.length,
       more: selected.length > this.data.limit,
       details: selected.slice(0,this.data.limit).map(e => ({
-        ...line(e),shortDate:this.data.allMonths?e.date:e.date.slice(5),picked:!!this.chosen?.has(e.key),
+        ...line(e),shortDate:this.data.dateRange?e.date:e.date.slice(5),picked:!!this.chosen?.has(e.key),
         allocation:e.splitConflict?'金额已变，请重新拆分':e.parts?'已拆 '+e.parts.length+' 项':e.originalKey?'拆分明细':'',
         origin:isQing(e) ? [e.description, e.reason].filter(Boolean).join(' · ') : '',
       })),
     });
   },
   periodType(e) {
-    this.setData({annual:e.currentTarget.dataset.type === 'year',status:''});
+    this.setData({dateRange:null,annual:e.currentTarget.dataset.type === 'year',status:''});
     this.render();
   },
   periodChange(e) {
     const value = e.detail.value;
     const month = this.data.annual ? value.slice(0,4) + this.data.month.slice(4) : value;
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return;
-    this.setData({month,keyword:'',limit:60,status:''});
+    this.setData({month,dateRange:null,keyword:'',limit:60,status:''});
     this.render();
   },
   monthReport(e) {
-    this.setData({month:e.currentTarget.dataset.key,annual:false});
+    this.setData({month:e.currentTarget.dataset.key,dateRange:null,annual:false});
     this.render();
     wx.pageScrollTo?.({scrollTop:0,duration:140});
   },
@@ -236,7 +245,7 @@ Page({
     wx.navigateTo({
       url:
         '/statements/index?month=' +
-        encodeURIComponent(this.data.month) +
+        encodeURIComponent(this.data.month) + rangeQuery(this.data.dateRange) +
         (this.data.annual ? '&annual=1' : '') +
         (this.data.gross?'&gross=1':'') +
         '&kind=' +
@@ -254,7 +263,7 @@ Page({
   },
   month(e) {
     this.tab = '';this.chosen=null;
-    this.setData({batch:false,allMonths:false,
+    this.setData({batch:false,dateRange:null,
       status: '',
       month: this.data.months[Number(e.detail.value)],
       keyword: '', refundsOnly:false,
@@ -265,7 +274,7 @@ Page({
   mode(e) {
     if (this.data.busy) return;
     this.chosen=null;
-    this.setData({allMonths:false,batch:false,mode:e.currentTarget.dataset.mode, annual:false, status:'', keyword:'',refundsOnly:false,limit:60 });
+    this.setData({batch:false,mode:e.currentTarget.dataset.mode, annual:false, status:'', keyword:'',refundsOnly:false,limit:60 });
     this.tab = '';
     this.render();
   },
@@ -347,7 +356,7 @@ Page({
         const dates = [...months].sort().reverse();
         const manual = new Set(store.notebook().rows.map((item) => item.date.slice(0,7)));
         const month = months.has(this.data.month) ? this.data.month : dates.find((key) => manual.has(key)) || dates[0] || this.data.month;
-        this.setData({ mode: '对账', month, annual:false, keyword: '', limit: 60 });
+        this.setData({ mode: '对账', month, dateRange:null, annual:false, batch:false, keyword: '', limit: 60 });
         if (months.size > 1) messages.push('共 ' + months.size + ' 个月，点顶部月份切换。');
       }
       this.setData({ busy: false, status: messages.join('\n') });
@@ -431,7 +440,7 @@ Page({
     if (!row) return;
     if (row.source === 'manual') return this.openEntry({currentTarget:{dataset:{id:row.manualId}}});
     wx.navigateTo({url:'/pages/entry/index?bill=' + encodeURIComponent(row.key),
-      events:{saved:month => { if (!this.data.scope) this.setData({month}); }}});
+      events:{saved:month => { if (!this.data.scope && !this.data.dateRange) this.setData({month}); }}});
   },
   moreActions(e) {
     if (this.data.busy) return;

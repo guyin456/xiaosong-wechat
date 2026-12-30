@@ -1,3 +1,4 @@
+@import "./date-fields.wxss";
 .compact-summary {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12rpx 24rpx;padding:26rpx 30rpx}
 .compact-summary .amount {font-size:39rpx;margin-top:4rpx}
 .compact-summary .breakdown {grid-column:1 / -1;border-top:1rpx solid var(--divider);padding-top:16rpx}
@@ -192,7 +193,7 @@
 
 .bill-row .brief{font-size:23rpx;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.bill-row .entry-amount{max-width:40%;min-width:0}.bill-row .entry-amount .amount{overflow-wrap:anywhere}
 
-.title-row .cadence {width:230rpx;margin:0;border-radius:21rpx}
+.title-row .cadence {width:302rpx;margin:0;border-radius:21rpx}
 .page .cadence button {padding:10rpx 0;font-size:25rpx}
 .report-card { background:linear-gradient(116deg,var(--surface) 15%,var(--sky)); box-shadow:var(--shadow); }
 .report-card>view { position:relative; }
@@ -226,3 +227,14 @@
 .tools {margin:8rpx 0 12rpx}
 .batch-mark {color:var(--primary);font-size:36rpx}
 .batch-bar {position:sticky;top:0;z-index:4;box-shadow:var(--shadow)}
+
+.bill-dates { flex-wrap:wrap; gap:10rpx; }
+.bill-dates .date-tools { gap:22rpx; }
+.page button.date-chip { display:flex; align-items:center; gap:10rpx; color:var(--primary); font-size:25rpx;
+  background:var(--soft); border-radius:40rpx; padding:14rpx 20rpx; font-weight:560; min-height:66rpx; }
+.date-chip image { width:28rpx; height:28rpx; }
+.date-chip .chevron { transform:rotate(135deg); margin-top:-6rpx; }
+.page button.active-date { font-size:25rpx; padding:14rpx; gap:4rpx; font-variant-numeric:tabular-nums; }
+.date-sheet { max-height:88vh; overflow-y:auto; }
+.range-presets { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12rpx; margin:18rpx 0; }
+.page .range-presets button { font-size:25rpx; padding:17rpx 0; color:var(--deep); background:var(--mist); border-radius:18rpx; }

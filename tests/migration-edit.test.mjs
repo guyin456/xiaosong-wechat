@@ -1781,3 +1781,54 @@ test('batch classification crosses months with preview, undo and a separate merc
   await target.events.pick('餐饮 / 午餐');
   assert.equal(Object.values(store.notebook().tools.rules)[0].merchant,'食堂');
 });
+
+test('custom dates bound bulk confirmation, review reminders, paired dates and the export preview',async t=>{
+  const {load,page}=fixture(t);
+  const store=load();await store.connect();
+  const start='2025-01-31',end='2025-02-01';
+  const list=['2025-01-30',start,end,'2025-02-02',end,'2025-02-02',start].map((date,i)=>({
+    key:'wechat:datecheck'+i,date,time:'13:05:00',source:'wechat',kind:[4,5].includes(i)?'review':'expense',
+    category:'餐饮',cents:500+i,merchant:'午餐'+i}));
+  await store.importEntries(list);
+  await store.updateJournal(book=>{
+    book.rows.push({id:'mdatebound',date:'2025-01-30',link:list[6].key,note:'午餐6',kind:'expense',
+      category:'餐饮',channel:'wechat',cents:506});
+  });
+  const view=page('statements/index',{month:'2025-02',start,end,check:'1'});await tick();
+  assert.equal(view.data.check.pending,1);
+  assert.equal(view.data.check.matched,1);
+  view.section(tap({tab:'only'}));
+  assert.equal(view.data.check.extra.length,2);
+  await view.accept(tap({}));
+  assert.deepEqual([...store.notebook().accepted].sort(),[list[1].key,list[2].key]);
+  view.mode(tap({mode:'流水'}));view.batch();view.selectExpenses();
+  assert.equal(view.data.chosenCount,3);
+  view.openDates();
+  assert.equal(view.data.datePickerOpen,false);
+  const exp=page('statements/export',{month:'2025-02',start,end});await tick();
+  assert.equal(exp.data.count,3);
+  assert.equal(exp.data.index,3);
+  assert.equal(exp.data.period,start+'至'+end);
+  const files=new Map(),sent=[];
+  wx.env={USER_DATA_PATH:'test'};
+  wx.getFileSystemManager=()=>({
+    writeFile({filePath,data,success}){files.set(filePath,data);success();},
+    unlink({filePath}){files.delete(filePath);},
+  });
+  wx.shareFileMessage=({filePath,fileName,success})=>{sent.push({fileName,data:files.get(filePath)});success();};
+  await exp.send(tap({}));
+  assert.equal(sent.length,1);
+  assert.match(sent[0].fileName,/2025-01-31至2025-02-01.*\.csv$/);
+  assert.doesNotMatch(sent[0].data,/2025-01-30|2025-02-02/);
+  assert.equal(sent[0].data.match(/2025-01-31/g).length,2);
+  assert.equal(sent[0].data.match(/2025-02-01/g).length,1);
+  exp.editDate({...tap({field:'draftEnd'}),detail:{value:'2025-01-30'}});
+  assert.ok(exp.data.rangeError);
+  assert.equal(exp.data.count,0);
+  assert.equal(exp.rows.length,0);
+  exp.editDate({...tap({field:'draftEnd'}),detail:{value:start}});
+  assert.equal(exp.data.count,2);
+  assert.ok(exp.rows.every(r=>r.date===start));
+  exp.range(tap({index:2}));
+  assert.equal(exp.data.count,5);
+});

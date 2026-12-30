@@ -1,7 +1,8 @@
 const { channelOf } = require('../lib/reconcile');
 const { channels, kinds } = require('../lib/journal');
+const {includesDay}=require('../lib/bill-dates');
 const confirmed = (rows, period) => rows.filter(row =>
-  row.date.startsWith(period) && ['income','expense','refund'].includes(row.reportKind));
+  includesDay(row.date,period) && ['income','expense','refund'].includes(row.reportKind));
 function cell(input) {
   const text = String(input ?? '').replace(/\u0000/g,'');
   // Quoting alone does not stop formulas in a spreadsheet.

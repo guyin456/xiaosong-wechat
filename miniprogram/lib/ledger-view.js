@@ -1,4 +1,4 @@
-const { CashBills, CashPlan } = require('./engine');
+const { CashBills } = require('./engine');
 const { money } = require('./plan');
 const { sourceName } = require('./reconcile');
 
@@ -31,32 +31,7 @@ function line(row) {
   };
 }
 
-const periods = [
-  {key:'month',name:'所选月份'},
-  {key:'three',name:'最近三天',days:3},
-  {key:'week',name:'最近一周',days:7},
-  {key:'thirty',name:'最近一个月',days:30},
-  {key:'custom',name:'自定义日期'},
-];
-function recentRange(today,month,filter={}) {
-  const preset=periods.find(p=>p.key===filter.key);
-  if (preset?.days) {
-    const start=new Date(today+'T00:00:00Z');
-    start.setUTCDate(start.getUTCDate()+1-preset.days);
-    return {key:preset.key,name:preset.name,start:start.toISOString().slice(0,10),end:today};
-  }
-  if (filter.key==='custom') {
-    const {start,end}=filter;
-    if (![start,end].every(CashPlan.validDay) || start>end || end>today)
-      throw new Error('请选择有效的起止日期，结束日不能晚于今天。');
-    return {key:'custom',name:'自定义',start,end};
-  }
-  const last=new Date(month+'-01T00:00:00Z');
-  last.setUTCMonth(last.getUTCMonth()+1,0);
-  const current=month===today.slice(0,7);
-  return {key:'month',name:current?'本月':Number(month.slice(5))+' 月',start:month+'-01',
-    end:current?today:last.toISOString().slice(0,10)};
-}
+const { periods, recentRange } = require('./bill-dates');
 function recentPage(rows,today,range,page=0) {
   const monthly=range.key==='month';
   const size=monthly?5:15;

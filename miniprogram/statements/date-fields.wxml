@@ -1,0 +1,9 @@
+<view class="row range-fields">
+  <picker mode="date" value="{{draftStart}}" end="{{today}}" data-field="draftStart" bindchange="editDate" disabled="{{busy}}">
+    <view class="hint">开始日期</view><view class="row">{{draftStart}}<view class="chevron"/></view>
+  </picker>
+  <text class="hint">至</text>
+  <picker mode="date" value="{{draftEnd}}" end="{{today}}" data-field="draftEnd" bindchange="editDate" disabled="{{busy}}">
+    <view class="hint">结束日期</view><view class="row">{{draftEnd}}<view class="chevron"/></view>
+  </picker>
+</view>

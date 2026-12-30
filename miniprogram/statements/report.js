@@ -93,19 +93,23 @@ function selectRows(rows, scope, keyword = '') {
 }
 // Sum in cents and only include entries already resolved by reconciliation.
 function periodSummary(all, period) {
-  const annual = period.length === 4;
-  const year = Number(period.slice(0,4));
-  const index = Number(period.slice(5));
-  const previous = annual ? String(year-1) : (index === 1 ? year-1 : year) + '-' + String(index === 1 ? 12 : index-1).padStart(2,'0');
-  const buckets = Array.from({length:12}, (_,i) => ({
-    key:year + '-' + String(i+1).padStart(2,'0'), label:(i+1)+'月', net:0, count:0,
-  }));
+  const {includesDay}=require('../lib/bill-dates');
+  const annual = typeof period==='string' && period.length===4;
+  let previous=null;
+  if(typeof period==='string'){
+    const year=Number(period.slice(0,4)),index=Number(period.slice(5));
+    previous=annual ? String(year-1) :
+      (index===1 ? year-1 : year)+'-'+String(index===1 ? 12 : index-1).padStart(2,'0');
+  }
+  const buckets = annual ? Array.from({length:12}, (_,i) => ({
+    key:period + '-' + String(i+1).padStart(2,'0'), label:(i+1)+'月', net:0, count:0,
+  })) : [];
   let net = 0, income = 0, prior = 0, count = 0, hasPrevious = false;
   for (const r of all) {
     if (!['expense','refund','income'].includes(r.reportKind)) continue;
     const value = r.reportKind === 'expense' ? r.cents : r.reportKind === 'refund' ? -r.cents : 0;
-    if (r.date.startsWith(previous)) { prior += value; hasPrevious = true; }
-    if (!r.date.startsWith(period)) continue;
+    if (previous && r.date.startsWith(previous)) { prior += value; hasPrevious = true; }
+    if (!includesDay(r.date,period)) continue;
     count++;
     net += value;
     if (r.reportKind === 'income') income += r.cents;

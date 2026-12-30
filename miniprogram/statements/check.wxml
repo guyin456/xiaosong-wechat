@@ -29,7 +29,7 @@
 </view>
 <view wx:if="{{check.tabs.length}}" class="hint audit-help">{{check.hint}}</view>
 <view wx:if="{{check.tab === 'only' && check.extra.length > 1}}" class="row">
-  <button class="link" bindtap="accept" disabled="{{busy}}">确认本月全部未配对账单</button>
+  <button class="link" bindtap="accept" disabled="{{busy}}">确认{{dateRange?'所选范围':'本月'}}全部未配对账单</button>
 </view>
 <view wx:for="{{check.cards}}" wx:key="id" class="sheet audit-card">
   <view class="row audit-head">

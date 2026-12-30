@@ -538,3 +538,99 @@ test('home applies custom ranges, keeps earlier filters on cancel, pages past fi
   assert.equal(page.data.recentCount,1);
   page.onUnload();
 });
+
+const setDateField=(page,field,value)=>page.editDate({...tap({field}),detail:{value}});
+function chooseDays(page,start,end) {
+  page.openDates();
+  setDateField(page,'draftStart',start);
+  setDateField(page,'draftEnd',end);
+  page.applyDates();
+}
+
+test('a custom range follows recent records through search, refunds, net charts and category drill-down',async()=>{
+  store.clearLocal();
+  const start='2024-12-31',end='2025-01-01';
+  await store.importEntries([
+    ['2024-12-30','expense',500],[start,'expense',6800],[end,'refund',800],[end,'income',25000],
+    ['2025-01-02','expense',1000],['2025-01-02','review',200]
+  ].map(([date,kind,cents],i)=>({date,kind,cents,source:'wechat',key:'wechat:span'+i,
+    time:'11:29:00',category:'餐饮',merchant:'超市'+i})));
+  const main=openPage(home);
+  main.pickMonth({detail:{value:'2025-01'}});
+  main.applyRange({key:'custom',start,end});
+  main.navigate(tap({to:'bills'}));
+  const page=followLink();
+  assert.equal(page.data.monthLabel,'2024/12/31 – 2025/01/01');
+  assert.equal(page.data.count,3);
+  assert.equal(page.data.income,'¥250');
+  assert.equal(page.data.net,'¥60');
+  assert.equal(page.data.review,0);
+  assert.equal(page.data.net,main.data.recentNet);
+  assert.equal(page.data.details[0].shortDate,end);
+  page.search({detail:{value:'超市1'}});
+  assert.equal(page.data.count,1);
+  page.toggleRefunds();
+  assert.equal(page.data.count,1);
+  assert.equal(page.data.details[0].key,'wechat:span2');
+  page.toggleRefunds();
+  page.mode(tap({mode:'统计'}));
+  assert.equal(page.data.summary.count,3);
+  assert.equal(page.data.summary.balance,'¥190');
+  assert.equal(page.data.summary.comparison,'');
+  assert.deepEqual(page.data.calendar,[]);
+  assert.equal(page.data.chartTotal,'¥60');
+  page.drill(tap({kind:'category',key:'餐饮'}));
+  const detail=followLink();
+  assert.equal(detail.data.count,2);
+  assert.equal(detail.data.scopeAmount,page.data.chartTotal);
+  assert.equal(detail.data.monthLabel,page.data.monthLabel);
+  page.onShow();
+  page.mode(tap({mode:'流水'}));
+  assert.equal(page.data.count,3);
+  page.exportDates();
+  const params=Object.fromEntries(new URLSearchParams(destination.split('?')[1]));
+  assert.deepEqual([params.start,params.end],[start,end]);
+  page.resetDates();
+  assert.equal(page.data.month,'2025-01');
+  assert.equal(page.data.net,'¥2');
+  assert.equal(page.data.review,1);
+  main.navigate(tap({to:'summary'}));
+  assert.equal(followLink().data.net,'¥2');
+});
+
+test('date picker accepts a single day and empty spans, rejects invalid dates and resets paging and month filters',async()=>{
+  store.clearLocal();
+  await store.importEntries(Array.from({length:65},(_,i)=>({key:'wechat:leap'+i,source:'wechat',
+    date:i?'2024-02-29':'2024-03-01',time:'10:00:00',kind:'expense',category:'餐饮',cents:100,merchant:'午餐'+i})));
+  const page=openPage(statements,{month:'2024-03'});
+  chooseDays(page,'2024-02-29','2024-02-29');
+  assert.equal(page.data.monthLabel,'2024/02/29');
+  assert.equal(page.data.net,'¥64');
+  assert.equal(page.data.details.length,60);
+  page.more();
+  assert.equal(page.data.details.length,64);
+  for(const [start,end] of [['2024-03-01','2024-02-29'],['2025-02-29','2025-03-01'],['2024-03-01','2099-01-01']]){
+    chooseDays(page,start,end);
+    assert.ok(page.data.rangeError);
+    assert.equal(page.data.datePickerOpen,true);
+    page.closeDates();
+    assert.equal(page.data.count,64);
+  }
+  chooseDays(page,'2024-02-27','2024-02-28');
+  assert.equal(page.data.count,0);
+  assert.equal(page.data.net,'¥0');
+  assert.equal(page.data.limit,60);
+  page.toggleAllMonths();
+  assert.equal(page.data.net,'¥65');
+  page.mode(tap({mode:'统计'}));
+  assert.equal(page.data.chartTotal,'¥65');
+  page.periodType(tap({type:'year'}));
+  assert.equal(page.data.dateRange,null);
+  assert.equal(page.data.summary.months.length,12);
+  page.openDates();
+  page.quickDates(tap({key:'week'}));
+  assert.equal(page.data.annual,false);
+  assert.equal(page.data.dateRange.end,CashPlan.today());
+  page.periodType(tap({type:'month'}));
+  assert.equal(page.data.net,'¥1');
+});

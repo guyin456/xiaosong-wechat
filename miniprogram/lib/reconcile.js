@@ -119,9 +119,10 @@ function reconcile(entries, journal) {
   return { rows, cases: [...cases.values()], only, confirmed, reviews, duplicates, free: [...free.values()] };
 }
 
-function byMonth(result, month) {
-  const within = (row) => row.date.startsWith(month);
-  // A confirmed cross-month pair follows the same month as its ledger amount.
+function byMonth(result, period) {
+  const {includesDay}=require('./bill-dates');
+  const within = (row) => includesDay(row.date,period);
+  // Paired entries always follow the actual payment date, including across months.
   const cases = result.cases.filter((item) => within(item.bill || item.row));
   const list = (state) => cases.filter((item) => item.state === state);
   const check = list('check'), missing = list('missing'), only = result.only.filter(within);

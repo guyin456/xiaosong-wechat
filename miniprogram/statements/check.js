@@ -12,7 +12,7 @@ const hints = {
 const billName = (bill) => bill.overrideNote || bill.merchant || bill.description || bill.reportCategory;
 function billView(bill) {
   return { key: bill.key, label: billName(bill), amount: value(bill.cents),
-    info: [bill.date.slice(5), bill.time?.slice(0,5), sourceName(bill), kinds[bill.reportKind] || bill.reason].filter(Boolean).join(' · ') };
+    info: [bill.date, bill.time?.slice(0,5), sourceName(bill), kinds[bill.reportKind] || bill.reason].filter(Boolean).join(' · ') };
 }
 function card(item) {
   const { row, state, choices = [], bill, explicit } = item;
@@ -21,7 +21,7 @@ function card(item) {
     : choices.length > 1 ? choices.length + ' 笔相似' : choices[0]?.reason || '请重新核对';
   const amount = choices[0]?.bill.cents ?? bill?.cents;
   return { id: row.id, state, tag, name: row.note || row.category, amount: value(row.cents),
-    info: row.date.slice(5) + ' · ' + channels[row.channel] + ' · ' + kinds[row.kind],
+    info: row.date + ' · ' + channels[row.channel] + ' · ' + kinds[row.kind],
     bill: bill ? billView(bill) : choices.length === 1 ? billView(choices[0].bill) : null,
     gap: amount && amount !== row.cents && choices.length <= 1 ? '相差 ' + value(Math.abs(amount - row.cents)) : '',
     cash: row.channel === 'cash', choices: choices.length };
@@ -51,6 +51,7 @@ function share(row) {
   wx.navigateTo({ url: '/pages/family/index', success: (result) => result.eventChannel.emit('expense', entry) });
 }
 const matching=require('../lib/matching');
+const {includesDay}=require('../lib/bill-dates');
 const actions = {
   fixedDue(e){
     const key=e.currentTarget.dataset.key;
@@ -97,21 +98,25 @@ const actions = {
     const { id, day } = event.currentTarget.dataset;
     const query = id ? '?id=' + encodeURIComponent(id) : day ? '?date=' + day : '';
     wx.navigateTo({ url:'/pages/entry/index' + query,
-      events: { saved: (month) => { this.tab = ''; this.setData({ month:this.data.scope ? this.data.month : month, keyword:'', status:'' }); } } });
+      events: { saved: (month) => { this.tab = ''; this.setData({ month:this.data.scope || this.data.dateRange ? this.data.month : month, keyword:'', status:'' }); } } });
   },
   showCheck() {
     if (!this.result || this.data.scope) return;
-    const check = monthView(this.result, this.data.month, this.tab, this.checkLimit || 24);
+    const period=this.data.dateRange||this.data.month;
+    const check = monthView(this.result, period, this.tab, this.checkLimit || 24);
     this.tab = check.tab;
-    const shared=(this.result.household||[]).filter(x=>x.date.startsWith(this.data.month)).map(x=>({
+    const shared=(this.result.household||[]).filter(x=>includesDay(x.date,period)).map(x=>({
       key:x.key,parent:!!x.parent,label:x.parent?'已共享原单的退款':x.month+' 已共享 '+value(x.old),
       summary:x.date+' · '+value(x.cents)}));
     const today=require('../lib/engine').CashPlan.today();
-    const due=this.data.month===today.slice(0,7)?require('../lib/fixed').due(store.status(),this.result.rows,today,store.notebook())
+    const currentMonth=today.slice(0,7);
+    const showDue=this.data.dateRange ? (!period.end||period.end>=currentMonth+'-01') : period===currentMonth;
+    const due=showDue ? require('../lib/fixed').due(store.status(),this.result.rows,today,store.notebook())
+      .filter(x=>includesDay(x.date,period))
       .map(x=>({...x,amount:value(x.cents),choices:x.choices.map(k=>billView(this.result.rows.find(r=>r.key===k)))})):[];
     this.setData({due});
     check.pending+=shared.length+due.length;
-    const unresolved=matching.attention(this.result.rows,this.data.month);
+    const unresolved=matching.attention(this.result.rows,period);
     check.pending+=unresolved.length;
     this.setData({check,shared,attention:unresolved.slice(0,this.checkLimit||24).map(r=>({...billView(r),hint:r.reportKind==='refund'?'待关联退款':'待分类'})),moreAttention:unresolved.length>(this.checkLimit||24)});
   },
@@ -191,9 +196,10 @@ const actions = {
   },
   async accept(event) {
     const { key, undo } = event.currentTarget.dataset;
-    const keys = key ? [key] : this.result.only.filter((bill) => bill.date.startsWith(this.data.month)).map((bill) => bill.key);
-    if (!key && !await ui.confirm('确认本月 ' + keys.length + ' 笔账单？',
-      '这些交易已计入收支。确认后不再参与自动匹配，可在「已处理」逐笔撤销。', '全部确认')) return;
+    const period=this.data.dateRange||this.data.month;
+    const keys = key ? [key] : this.result.only.filter((bill) => includesDay(bill.date,period)).map((bill) => bill.key);
+    if (!key && !await ui.confirm('确认 ' + keys.length + ' 笔账单？',
+      this.data.monthLabel+' 的这些交易已计入收支。确认后不再参与自动匹配，可在「已处理」逐笔撤销。', '全部确认')) return;
     return this.recordDecision((draft) => {
       if (undo) draft.accepted = draft.accepted.filter((item) => item !== key);
       else draft.accepted.push(...keys);

@@ -8,10 +8,6 @@ function learn(book,row,path){
   finance.set(book,'rules',old?.[0]||ui.id(),{merchant:name,tag});
 }
 module.exports={
-  toggleAllMonths(){
-    this.setData({allMonths:!this.data.allMonths,limit:60});
-    this.refreshDetails();
-  },
   batch(){
     this.chosen=new Set();
     this.setData({batch:!this.data.batch,chosenCount:0,batchAmount:'',error:''});
