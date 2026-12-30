@@ -8,13 +8,13 @@ const ui = require('../../lib/ui');
 Page({
   ...require('./sort')(store),
   data:{ kind:'expense',pick:false,current:'',main:'',edit:false,adding:'',value:'',error:'',busy:false,
-    query:'',archive:false,removed:[],undoName:'',palette:art.palette,sorting:null,quick:[] },
+    query:'',archive:false,removed:[],undoName:'',palette:art.palette,sorting:null,quick:[],dragFrom:-1,dragIndex:-1,orderTop:0,searching:false },
   onLoad(options = {}) {
     this.scope = store.agentScope();
     const pick = options.pick === '1';
     let current = options.current || '';
     try { current = decodeURIComponent(current); } catch { /* literal percent in name */ }
-    this.setData({pick,edit:!pick,current,localOnly:store.catalogLocalOnly(),
+    this.setData({pick,edit:!pick,current,localOnly:store.catalogLocalOnly(),orderLocal:store.orderLocalOnly(),
       kind:options.kind==='income'?'income':'expense'});
     if (pick) wx.setNavigationBarTitle({title:'选择分类'});
     this.render(categories.parent(current));
@@ -63,31 +63,54 @@ Page({
       archive:this.data.archive && removed.length>0,adding:'',value:'',path:'',
       quick:this.quick.map(decorate),suggested:suggested && !!groups.length,period:this.period});
   },
+  toggleSearch() {
+    if (this.data.busy || this.data.sorting) return;
+    this.setData({searching:!this.data.searching});
+    if (this.data.query) this.resetQuery();
+  },
+  tileTap(e) {
+    if (this.data.sorting) return this.placeTile(e);
+    if (e.currentTarget.dataset.level==='main') return this.select(e);
+    return this.sub(e);
+  },
+  revealChildren() {
+    if (!wx.createSelectorQuery) return;
+    const q=wx.createSelectorQuery().in(this);
+    q.select('.catalog-scroll').boundingClientRect();
+    q.select('.child').boundingClientRect();
+    q.exec(([view,child])=>{
+      if (!child || !view || this.data.sorting || child.bottom<=view.bottom) return;
+      const delta=Math.min(child.top-view.top,child.bottom-view.bottom+12);
+      if (delta>0) this.setData({orderTop:Math.ceil((this.scrollY||0)+delta)});
+    });
+  },
   resetQuery() { this.search({detail:{value:''}}); },
   search(event) {
-    if (this.data.busy) return;
+    if (this.data.busy || this.data.sorting) return;
     this.setData({query:event.detail.value,error:''});
     this.render(this.data.main);
   },
   kind(event) {
     if (this.data.busy || this.data.sorting || this.data.kind===event.currentTarget.dataset.kind) return;
     this.undoChange=null;
-    this.setData({kind:event.currentTarget.dataset.kind,query:'',error:'',archive:false,undoName:''});
+    if (this.scrollY) this.setData({orderTop:this.scrollY});
+    this.scrollY=0;
+    this.setData({kind:event.currentTarget.dataset.kind,query:'',error:'',archive:false,undoName:'',orderTop:0});
     this.render();
   },
   manage() {
-    if (this.data.busy) return;
+    if (this.data.busy || this.data.sorting) return;
     this.setData({edit:!this.data.edit,archive:false,error:''});
     this.render(this.data.main);
   },
   archive() {
-    if (!this.data.busy) this.setData({archive:!this.data.archive,error:''});
+    if (!this.data.busy && !this.data.sorting) this.setData({archive:!this.data.archive,error:''});
   },
   select(event) {
     if (this.data.busy || this.data.adding || this.data.sorting) return;
     this.setData({error:''});
     this.render(event.currentTarget.dataset.name);
-    wx.pageScrollTo?.({selector:'.child',duration:180});
+    wx.nextTick?.(()=>this.revealChildren());
   },
   sub(event) {
     if (this.data.adding) return;
@@ -102,7 +125,7 @@ Page({
     wx.navigateBack();
   },
   start(event) {
-    if (this.data.busy) return;
+    if (this.data.busy || this.data.sorting) return;
     const adding=event.currentTarget.dataset.type;
     if (!adding) {
       this.setData({adding:'',error:'',value:'',path:''});
@@ -158,7 +181,7 @@ Page({
       const current=(removed && (selection===removed || selection.startsWith(removed+' / '))) ||
         library.unavailable(saved.catalog,this.data.kind,selection)?'':selection;
       this.setData({query:'',current,undoName:''});
-      this.render(categories.parent(path));
+      this.render(this.sortBase?.main || categories.parent(path));
       return true;
     } catch (error) { this.setData({error:error.message}); return false; }
     finally { this.setData({busy:false}); }
@@ -181,7 +204,7 @@ Page({
       return this.setData({error:'已有这个分类，换个名字试试。'});
     if (await this.commit(path,(catalog,code)=>{catalog.added.push(code);choose(catalog,code);})) {
       if (!edit && adding==='sub') this.pick({currentTarget:{dataset:{path}}});
-      else wx.pageScrollTo?.({selector:'.child',duration:180});
+      else wx.nextTick?.(()=>this.revealChildren());
     }
   },
   async remove() {
@@ -206,7 +229,7 @@ Page({
   },
   async undo() {
     const change=this.undoChange;
-    if (!change || change.revision!==this.revision || this.data.busy) return;
+    if (!change || change.revision!==this.revision || this.data.busy || this.data.sorting) return;
     if (await this.commit(change.path,catalog=>{
       // Send an explicit empty icon map when removing the last override.
       Object.assign(catalog,change.catalog,{icons:change.catalog.icons||{}});

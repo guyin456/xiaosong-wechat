@@ -1592,8 +1592,10 @@ test('personal category order follows the user across devices and jar selection,
   settings.openSort(tap({level:'sub'}));
   assert.equal(settings.data.sorting.local,false);
   const index=settings.data.sorting.items.findIndex(x=>x.name==='咖啡');
-  settings.dragStart({...tap({index}),touches:[{clientY:56*index+100}]});
-  settings.dragMove({touches:[{clientY:100}]});
+  const gesture={...tap({level:'sub',index}),touches:[{clientX:60+65*(index%5),clientY:100+72*Math.floor(index/5)}]};
+  settings.prepareDrag(gesture);
+  settings.dragStart(gesture);
+  settings.dragMove({touches:[{clientX:60,clientY:100}]});
   settings.dragEnd();
   await settings.saveSort();
   assert.equal(settings.data.error,'');
