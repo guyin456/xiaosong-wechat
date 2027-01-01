@@ -823,35 +823,44 @@ test('3-tier assets isolate daily accounts, savings/housing, and independent deb
   const today=require('../miniprogram/lib/engine').CashPlan.today();
   const curMonth=today.slice(0,7);
   const assets=await page('statements/assets',{month:curMonth});
-  // Add 1 daily account (招商银行) and 1 housing fund (上海公积金)
+  // Add 1 daily account (招商银行), 1 savings account (余额宝), and 1 housing fund (上海部分, without '公积金' in name)
   assets.add(tap({}));
   assets.selectKind(change(2)); // 储蓄卡
   assets.setData({name:'招商银行',opening:'5000',day:today});
   await assets.saveAccount();
   assert.equal(assets.data.error,'');
   assets.add(tap({tier:'savings'}));
-  assets.selectKind(change(7)); // 公积金
-  assets.setData({name:'上海公积金',opening:'30000',day:today});
+  assert.equal(assets.data.kindIndex,4); // 余额宝
+  assets.setData({name:'余额宝',opening:'10000',day:today});
+  await assets.saveAccount();
+  assert.equal(assets.data.error,'');
+  assets.add(tap({tier:'provident'}));
+  assert.equal(assets.data.kindIndex,7); // 公积金
+  assets.setData({name:'上海部分',opening:'30000',day:today});
   await assets.saveAccount();
   assert.equal(assets.data.error,'');
   assert.equal(assets.data.dailyAccounts.length,1);
   assert.equal(assets.data.savingsAccounts.length,1);
-  // Daily entry payment picker includes 招商银行 but excludes 上海公积金
+  assert.equal(assets.data.providentAccounts.length,1);
+  assert.equal(assets.data.savingsTotal,'¥10,000');
+  assert.equal(assets.data.providentTotal,'¥30,000');
+  // Daily entry payment picker includes 招商银行 and 余额宝, excludes 公积金 (even with custom name)
   const entryForm=await page('pages/entry/index',{date:today});
   assert.ok(entryForm.data.walletNames.includes('招商银行'));
-  assert.ok(!entryForm.data.walletNames.includes('上海公积金'));
-  // Transfer (资金周转) still sees both accounts
-  assert.ok(entryForm.data.walletLabels.includes('上海公积金'));
+  assert.ok(entryForm.data.walletNames.includes('余额宝'));
+  assert.ok(!entryForm.data.walletNames.includes('上海部分'));
+  // Transfer (资金周转) still sees all accounts including 公积金
+  assert.ok(entryForm.data.walletLabels.includes('上海部分'));
   // 1) Register an existing historical lent debt (¥10,000) — does not touch bank balance
   assets.addDebt();
   assets.setData({debtName:'示例好友A',debtAmount:'10000',debtNote:'期初外债',debtJoint:true,debtLinkAccount:false});
   await assets.saveDebt();
   assert.equal(assets.data.error,'');
-  assert.equal(assets.data.total,'¥45,000');
+  assert.equal(assets.data.total,'¥55,000');
   assert.equal(assets.data.dailyAccounts[0].value,'¥5,000');
   assert.equal(assets.data.activeDebts.length,1);
   assert.equal(store.checkedLedger().rows.length,0);
-  // 2) Record a partial repayment of ¥4,000 into 招商银行 -> bank becomes ¥9,000, debt becomes ¥6,000, total stays ¥45,000
+  // 2) Record a partial repayment of ¥4,000 into 招商银行 -> bank becomes ¥9,000, debt becomes ¥6,000, total stays ¥55,000
   const debtId=assets.data.activeDebts[0].id;
   assets.openDebt(tap({id:debtId}));
   assets.openDebtEvent(tap({kind:'repay'}));
@@ -860,7 +869,7 @@ test('3-tier assets isolate daily accounts, savings/housing, and independent deb
   assert.equal(assets.data.error,'');
   assert.equal(assets.data.debtDetail.value,'¥6,000');
   assets.close();
-  assert.equal(assets.data.total,'¥45,000');
+  assert.equal(assets.data.total,'¥55,000');
   assert.equal(assets.data.dailyAccounts[0].value,'¥9,000');
   // 3) Full payoff of remaining ¥6,000 moves debt to settledDebts
   assets.openDebt(tap({id:debtId}));
@@ -871,29 +880,34 @@ test('3-tier assets isolate daily accounts, savings/housing, and independent deb
   assert.equal(assets.data.activeDebts.length,0);
   assert.equal(assets.data.settledDebts.length,1);
   assert.equal(assets.data.dailyAccounts[0].value,'¥15,000');
-  assert.equal(assets.data.total,'¥45,000');
-  // 4) New cash-linked lend of ¥2,000 from 招商银行 -> bank becomes ¥13,000, active debt ¥2,000, total still ¥45,000
+  assert.equal(assets.data.total,'¥55,000');
+  // 4) New cash-linked lend of ¥2,000 from 招商银行 -> bank becomes ¥13,000, active debt ¥2,000, total still ¥55,000
   assets.addDebt();
   assets.setData({debtName:'示例好友B',debtAmount:'2000',debtJoint:true,debtLinkAccount:true,debtAccountIndex:0,debtDay:today});
   await assets.saveDebt();
   assert.equal(assets.data.error,'');
   assert.equal(assets.data.dailyAccounts[0].value,'¥13,000');
   assert.equal(assets.data.activeDebts[0].value,'¥2,000');
-  assert.equal(assets.data.total,'¥45,000');
-  // 5) Family auto-aggregation includes debts and deduplicates joint debt without leaking notes
+  assert.equal(assets.data.total,'¥55,000');
+  // 5) Family auto-aggregation separates savings vs provident and includes debts without leaking notes
   const host=await page('pages/family/index',{month:curMonth});
   await host.create();
   await host.invite();
   const partner=api('second');
   await partner.session();
   const joined=await partner.familyJoin({code:host.data.invite,direct:true});
-  await partner.familySyncFunds({id:joined.id,day:today,list:[],debts:[
+  await partner.familySyncFunds({id:joined.id,day:today,list:[
+    {name:'北京部分',balance:2000000,joint:true,group:'provident'},
+  ],debts:[
     {name:'示例好友B',kind:'lent',balance:200000,joint:true},
     {name:'欠款人C',kind:'owed',balance:50000,joint:false},
   ]});
   await host.refresh();
-  // 招商银行 13000 + 上海公积金 30000 + 示例好友B 2000 (deduped once!) - 欠款人C 500 = 44500
-  assert.equal(host.data.liveFunds.total,'¥44,500');
+  // 招商银行 13000 + 余额宝 10000 + 上海部分(公积金) 30000 + 北京部分(公积金) 20000 + 示例好友B 2000 (deduped once!) - 欠款人C 500 = 74500
+  assert.equal(host.data.liveFunds.total,'¥74,500');
+  assert.equal(host.data.liveFunds.jointRows.length,1);
+  assert.equal(host.data.liveFunds.providentRows.length,2);
+  assert.equal(host.data.liveFunds.providentTotal,'¥50,000');
   assert.equal(host.data.liveFunds.debtRows.length,2);
   assert.doesNotMatch(JSON.stringify(await partner.familyGet()),/期初外债|转回招行/);
 });

@@ -189,8 +189,8 @@ async function syncFamilyFunds(force = false) {
   if (!hasFunds) return false;
   const today = CashPlan.today();
   const report = require('./finance-tools').balances(book.tools, checkedLedger().rows, today);
-  const list = report.list.map(({ name, balance, credit, joint }) =>
-    ({ name, balance, ...(credit && { credit: true }), ...(joint && { joint: true }) }));
+  const list = report.list.map(({ name, balance, credit, joint, group }) =>
+    ({ name, balance, ...(credit && { credit: true }), ...(joint && { joint: true }), ...(group && { group }) }));
   const debts = (report.debts || []).filter(d => d.balance > 0).map(({ name, kind, balance, joint }) =>
     ({ name, kind, balance, ...(joint && { joint: true }) }));
   const stamp = JSON.stringify([active, currentFamily.id, today, list, debts]);

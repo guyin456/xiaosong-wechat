@@ -112,9 +112,16 @@
           </button>
           <block wx:if="{{showLiveFunds}}">
             <view wx:if="{{liveFunds.jointRows.length}}" class="fund-side">
-              <view class="row"><text>共同账户</text><text class="amount">{{liveFunds.jointTotal}}</text></view>
+              <view class="row"><text>共同储蓄</text><text class="amount">{{liveFunds.jointTotal}}</text></view>
               <view class="fund-row row" wx:for="{{liveFunds.jointRows}}" wx:key="name">
                 <text>{{item.name}}<text class="hint"> · {{item.day}}</text></text>
+                <text>{{item.balance}}</text>
+              </view>
+            </view>
+            <view wx:if="{{liveFunds.providentRows.length}}" class="fund-side">
+              <view class="row"><text>公积金</text><text class="amount">{{liveFunds.providentTotal}}</text></view>
+              <view class="fund-row row" wx:for="{{liveFunds.providentRows}}" wx:key="index">
+                <text>{{item.name}}<text class="hint"> · {{item.owner}}</text></text>
                 <text>{{item.balance}}</text>
               </view>
             </view>

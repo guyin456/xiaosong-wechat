@@ -217,12 +217,13 @@ function familyActions(storage, scope, budget, AppError) {
         check(typeof day === 'string' && require('./engine').CashPlan.validDay(day), '请核对资金同步日期。');
         check(Array.isArray(event.list) && event.list.length <= 100, '请核对账户列表。');
         const names = new Set();
-        const list = event.list.map(({ name, balance, credit, joint }) => {
+        const list = event.list.map(({ name, balance, credit, joint, group }) => {
           check(typeof name === 'string' && name.trim() && name.length <= 120 && !/[\x00-\x1f]/.test(name) &&
-            !names.has(name.trim()) && Number.isSafeInteger(balance) && Math.abs(balance) <= 9999999999999,
+            !names.has(name.trim()) && Number.isSafeInteger(balance) && Math.abs(balance) <= 9999999999999 &&
+            (group == null || group === 'provident'),
             '请核对账户名称和金额。');
           names.add(name.trim());
-          return { name: name.trim(), balance, ...(credit && { credit: true }), ...(joint && { joint: true }) };
+          return { name: name.trim(), balance, ...(credit && { credit: true }), ...(joint && { joint: true }), ...(group && { group }) };
         });
         const rawDebts = Array.isArray(event.debts) ? event.debts : [];
         check(rawDebts.length <= 100, '请核对外债列表。');

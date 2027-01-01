@@ -16,7 +16,7 @@
    <block wx:if="{{!accounts.length && !hasDebts}}">
     <view class="sheet empty-funds">
       <view class="section-title">先登记手头的钱和外债</view>
-      <view class="hint copy">日常支付账户（微信/支付宝/银行卡）、储蓄公积金和外债借还分层管理，记账更清爽。</view>
+      <view class="hint copy">日常支付账户、储蓄理财、公积金和外债借还分层管理，记账更清爽。</view>
       <view class="actions">
         <button class="primary" bindtap="add">添加账户</button>
         <button class="secondary" bindtap="addDebt">记一笔外债</button>
@@ -41,7 +41,7 @@
     <view class="hint copy" wx:else>还没有日常支付账户（微信、支付宝、储蓄卡、信用卡等）</view>
 
     <view class="section">
-      <text class="section-title">储蓄与公积金{{savingsAccounts.length?' · '+savingsTotal:''}}</text>
+      <text class="section-title">储蓄与理财{{savingsAccounts.length?' · '+savingsTotal:''}}</text>
       <button class="link" bindtap="add" data-tier="savings" disabled="{{busy}}">＋ 添加</button>
     </view>
     <view class="sheet list-sheet" wx:if="{{savingsAccounts.length}}">
@@ -54,7 +54,23 @@
         <view class="amount">{{item.value}} <view class="chevron"/></view>
       </button>
     </view>
-    <view class="hint copy" wx:else>可添加余额宝、小荷包、公积金或定期存款</view>
+    <view class="hint copy" wx:else>可添加余额宝、小荷包、定期存款或理财账户</view>
+
+    <view class="section">
+      <text class="section-title">公积金{{providentAccounts.length?' · '+providentTotal:''}}</text>
+      <button class="link" bindtap="add" data-tier="provident" disabled="{{busy}}">＋ 添加</button>
+    </view>
+    <view class="sheet list-sheet" wx:if="{{providentAccounts.length}}">
+      <button class="menu-row account-row" wx:for="{{providentAccounts}}" wx:key="id" bindtap="add" data-id="{{item.id}}" disabled="{{busy}}">
+        <view class="account-label">
+          <view class="account-name">{{item.name}}</view>
+          <view class="hint">{{item.meta}}</view>
+          <view wx:if="{{item.check}}" class="hint">{{item.check}}</view>
+        </view>
+        <view class="amount">{{item.value}} <view class="chevron"/></view>
+      </button>
+    </view>
+    <view class="hint copy" wx:else>可单独记录上海、北京等各地公积金余额</view>
 
     <view class="section">
       <text class="section-title">外债 / 借还{{lentTotal?' · 借出 '+lentTotal:''}}{{owedTotal?' · 借入 '+owedTotal:''}}</text>

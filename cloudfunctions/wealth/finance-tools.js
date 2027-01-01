@@ -17,11 +17,12 @@ function validate(data,path){
   map('pins',v=>{assert(typeof v==='string'&&/^[\w-]{1,100}$/.test(v));return v});
   map('dismissed',v=>{assert(typeof v==='string'&&v.length<=150);return v});
   map('original',({date,cents,link})=>{assert(CashPlan.validDay(date)&&money(cents)&&cents>0&&key(link));return {date,cents,link}});
-  map('accounts',({name,opening,day,channel,credit,joint,check,asOf,holding})=>{
+  map('accounts',({name,opening,day,channel,credit,joint,group,check,asOf,holding})=>{
     assert(label(name)&&money(opening)&&CashPlan.validDay(day)&&['','bank','wechat','alipay','cash'].includes(channel));
+    assert(group==null||group==='provident');
     if(check!=null)assert(money(check)&&CashPlan.validDay(asOf)&&asOf>=day);
     if(holding!=null)assert(typeof holding==='string'&&/^[a-f0-9]{32}:[a-zA-Z0-9_-]{6,54}$/.test(holding));
-    return {name,opening,day,channel,credit:!!credit,...(joint&&{joint:true}),...(holding&&{holding}),...(check!=null&&{check,asOf})};
+    return {name,opening,day,channel,credit:!!credit,...(joint&&{joint:true}),...(group&&{group}),...(holding&&{holding}),...(check!=null&&{check,asOf})};
   },id);
   const linked=Object.values(out.accounts||{}).map(a=>a.holding).filter(Boolean);
   assert(linked.length===new Set(linked).size);
@@ -246,8 +247,11 @@ function balances(tools={},rows,today) {
 function isDailyAccount(a){
   return !!(a&&(a.credit||a.channel));
 }
+function isProvidentAccount(a){
+  return !!(a&&!a.credit&&!a.channel&&(a.group==='provident'||/公积金/.test(a.name)));
+}
 function isSpendAccount(a){
-  if(!a)return false;
+  if(!a||isProvidentAccount(a))return false;
   if(a.credit||a.channel)return true;
   return /余额宝|小荷包/.test(a.name)&&!/公积金|定期|股票|基金|券商/.test(a.name);
 }
@@ -257,4 +261,4 @@ function snapshot(tools,rows,month,today=CashPlan.today()){
   const missing=report.pending.filter(r=>r.date.startsWith(month));
   return {...report,day,missing,earlier:report.pending.length-missing.length};
 }
-module.exports={validate,merge,set,ref,rule,expense,balances,snapshot,monthEnd,labelRows,explicit,channelOf,resolveAccount,addMove,updateMove,removeMove,validateFees,isDailyAccount,isSpendAccount};
+module.exports={validate,merge,set,ref,rule,expense,balances,snapshot,monthEnd,labelRows,explicit,channelOf,resolveAccount,addMove,updateMove,removeMove,validateFees,isDailyAccount,isProvidentAccount,isSpendAccount};

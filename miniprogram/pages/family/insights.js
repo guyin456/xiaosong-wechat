@@ -38,15 +38,23 @@ module.exports={
     const sharedAssets=[side,partner].filter(k=>assets[k]).map(k=>({side:k,name:names[k],
       day:assets[k].day,value:cash(assets[k].cents)}));
     const live = book.coop?.live || {};
-    const jointSeen = new Map(), debtSeen = new Map();
-    const memberLive = [], personalDebts = [];
-    let jointCents = 0, liveTotal = 0, debtNet = 0;
+    const jointSeen = new Map(), providentSeen = new Map(), debtSeen = new Map();
+    const memberLive = [], personalProvident = [], personalDebts = [];
+    let jointCents = 0, providentCents = 0, liveTotal = 0, debtNet = 0;
     for (const k of [side, partner]) {
       const entry = live[k];
       if (!entry) continue;
       const personal = [];
       for (const a of entry.list || []) {
-        if (a.joint) {
+        const isProvident = a.group === 'provident' || (!a.credit && /公积金/.test(a.name));
+        if (isProvident) {
+          if (a.joint) {
+            const prev = providentSeen.get(a.name);
+            if (!prev || entry.day >= prev.day) providentSeen.set(a.name, { name: a.name, balance: a.balance, day: entry.day, owner: '共同' });
+          } else {
+            personalProvident.push({ name: a.name, balance: a.balance, day: entry.day, owner: names[k] });
+          }
+        } else if (a.joint) {
           const prev = jointSeen.get(a.name);
           if (!prev || entry.day >= prev.day) jointSeen.set(a.name, { name: a.name, balance: a.balance, day: entry.day, owner: names[k] });
         } else {
@@ -72,6 +80,10 @@ module.exports={
       jointCents += x.balance;
       return { name: x.name, balance: cash(x.balance), day: x.day, owner: x.owner };
     });
+    const providentRows = [...providentSeen.values(), ...personalProvident].map(x => {
+      providentCents += x.balance;
+      return { name: x.name, balance: cash(x.balance), day: x.day, owner: x.owner };
+    });
     const debtRows = [...debtSeen.values(), ...personalDebts].map(d => {
       const signed = d.kind === 'lent' ? d.balance : -d.balance;
       debtNet += signed;
@@ -79,15 +91,18 @@ module.exports={
         tag: (d.kind === 'lent' ? '借出' : '借入') + ' · ' + d.owner,
         balance: (d.kind === 'owed' ? '−' : '') + cash(d.balance) };
     });
-    liveTotal += jointCents + debtNet;
-    const hasLive = jointRows.length > 0 || memberLive.length > 0 || debtRows.length > 0;
+    liveTotal += jointCents + providentCents + debtNet;
+    const hasLive = jointRows.length > 0 || providentRows.length > 0 || memberLive.length > 0 || debtRows.length > 0;
     const liveParts = [];
     if (jointRows.length) liveParts.push('共同 ' + cash(jointCents));
+    if (providentRows.length) liveParts.push('公积金 ' + cash(providentCents));
     for (const g of memberLive) liveParts.push(g.owner + ' ' + g.total);
     if (debtRows.length) liveParts.push('外债 ' + cash(debtNet));
     this.setData({
       liveFunds: hasLive ? { total: cash(liveTotal), summary: liveParts.join(' · '),
-        jointTotal: cash(jointCents), jointRows, members: memberLive,
+        jointTotal: cash(jointCents), jointRows,
+        providentTotal: cash(providentCents), providentRows,
+        members: memberLive,
         debtTotal: cash(debtNet), debtRows } : null,
       worthTotal:worth?cash(worth.total.cents):'',worthCommon:worth?cash(worth.common.cents):'',
       worthAsOf:last?sheets[last].day:'',worthStale:!!last&&last!==m,
