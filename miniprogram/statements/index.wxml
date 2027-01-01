@@ -1,4 +1,4 @@
-<view class="page">
+<view class="page" bindtap="closeSwipe">
   <block wx:if="{{scope}}">
     <view class="hint">{{monthLabel}} · {{count}} 笔流水</view>
     <view class="screen-heading scope-name">{{scopeTitle}}</view>
@@ -112,9 +112,6 @@
         </view>
         <view wx:else class="hint chart-empty">{{hasRefund&&!incomeStats?(gross?'本期没有付款':'退款抵扣后支出为零'):'暂无收支记录'}}</view>
         <button wx:if="{{!incomeStats && hasRefund}}" class="link" bindtap="toggleGross">{{gross?'正在看付款额 · 切换扣退款支出':'已扣退款 · 查看付款额'}}</button>
-        <button wx:if="{{!dateRange && !annual && !incomeStats && legend.length}}" class="link wide ask-report" bindtap="askReport">
-          <image src="/assets/pine/song.svg" mode="aspectFit" aria-hidden="true"/>让小松分析这个月 <view class="chevron"></view>
-        </button>
       </view>
       <block wx:if="{{annual}}">
         <view class="section"><text class="section-title">各月支出</text><text class="hint">点月份看月报</text></view>
@@ -166,25 +163,32 @@
         <button class="primary small" disabled="{{!chosenCount}}" bindtap="pickCategory">改分类</button>
       </view>
       <view wx:if="{{refundsOnly}}" class="hint refund-stats">{{dateRange?'所选范围':'本月'}} {{creditCount}} 笔退款 · 已关联 {{linkedCount}} 笔{{smartCount ? '（含智能关联 ' + smartCount + ' 笔）' : ''}}</view>
-      <view wx:if="{{details.length}}" class="sheet list-sheet">
-        <view wx:for="{{details}}" wx:key="key" class="menu-row bill-row">
-          <button class="bill-edit" bindtap="edit" data-key="{{item.key}}" aria-label="修改{{item.label}}">
-          <text wx:if="{{batch}}" class="batch-mark">{{item.picked?'●':'○'}}</text>
-          <category-icon class="cat-icon" value="{{item.icon}}" label="{{item.category}}"/>
-          <view class="entry-text">
-            <view class="entry-name">{{item.label}}</view>
-            <view wx:if="{{item.memo}}" class="row-note brief">{{item.memo}}</view>
-            <view class="row-note brief">{{item.shortDate}} · {{item.source}}{{item.kind === '支出' ? '' : ' · ' + item.kind}}</view>
-            <view wx:if="{{item.allocation}}" class="hint">{{item.allocation}}</view>
-            <view wx:if="{{item.refundLabel}}" class="row-note credit">{{item.refundLabel}}</view>
-            <view wx:if="{{item.origin}}" class="row-note">{{item.origin}}</view>
+      <view wx:if="{{details.length}}" class="sheet record-list">
+        <block wx:for="{{details}}" wx:key="key">
+          <view class="row day-head" wx:if="{{item.dayTitle}}">
+            <text>{{item.dayTitle}}</text><text class="day-summary">{{item.daySummary}}</text>
           </view>
-          <view class="entry-amount">
-            <view class="amount {{item.credit ? 'credit' : ''}}">{{item.amount}}</view>
-          </view>
-          </button>
-          <button wx:if="{{!batch && !item.isMove}}" class="bill-more" aria-label="更多操作" bindtap="moreActions" data-key="{{item.key}}">•••</button>
-        </view>
+          <swipe-row class="bill-row" disabled="{{busy}}" label="{{item.label}}" data-key="{{item.key}}"
+            primary="{{batch || item.isMove ? '' : '更多'}}" destructive="{{batch || !item.canRemove ? '' : item.isMove?'撤销':'删除'}}"
+            bind:activate="edit" bind:primary="moreActions" bind:remove="removeDetail">
+            <view class="row record-row" role="button" aria-label="{{item.label}} {{item.amount}}，左滑或长按管理">
+              <text wx:if="{{batch}}" class="batch-mark">{{item.picked?'●':'○'}}</text>
+              <category-icon class="cat-icon" value="{{item.icon}}" label="{{item.category}}"/>
+              <view class="entry-text">
+                <view class="record-title">{{item.label}}</view>
+                <view wx:if="{{item.memo}}" class="record-memo">{{item.memo}}</view>
+                <view wx:if="{{item.meta}}" class="record-meta">{{item.meta}}</view>
+                <view wx:if="{{item.allocation}}" class="hint">{{item.allocation}}</view>
+                <view wx:if="{{item.refundLabel}}" class="row-note credit">{{item.refundLabel}}</view>
+                <view wx:if="{{item.origin}}" class="record-meta">{{item.origin}}</view>
+              </view>
+              <view class="record-value">
+                <view class="amount {{item.credit ? 'credit' : ''}}">{{item.amount}}</view>
+                <view class="record-meta">{{item.account}}</view>
+              </view>
+            </view>
+          </swipe-row>
+        </block>
         <button wx:if="{{more}}" class="link wide" bindtap="more">加载更多</button>
       </view>
       <view wx:else class="sheet hint">{{keyword ? '没有找到匹配的流水。' : '这里暂时没有流水。'}}</view>

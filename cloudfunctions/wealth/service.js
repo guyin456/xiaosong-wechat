@@ -65,7 +65,7 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
     model = { ...financeModel(env), deadline: Date.now() + 2470 };
   const base = require('./vault').vault(raw, env);
   const identity = require('./identity').identity(base, scope, env, AppError);
-  const personal = ['putJournalPart','savePlan','saveJournal','saveFamilyNote','familyPreference','familySyncFunds','importBills','classifyBills','correct','fileStart','fileFinish','filePart','fileBatch'].includes(action);
+  const personal = ['putJournalPart','savePlan','saveJournal','saveFamilyNote','familyPreference','familySyncFunds','familyPurgeBefore','importBills','classifyBills','correct','purgeBillsBefore','fileStart','fileFinish','filePart','fileBatch'].includes(action);
   const storage = {
     ...base,
     transaction: work => base.transaction(async tx => {
@@ -322,6 +322,40 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
     },
     async importBills(e) {
       return importBills(e.entries);
+    },
+    async purgeBillsBefore(e = {}) {
+      const cutoff = String(e.cutoff || '');
+      if (!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(cutoff))
+        throw new AppError('请提供有效的清理截止日期。');
+      const cursor = e.cursor || '';
+      if (cursor && !/^[0-9a-f]{32}$/.test(cursor)) throw new AppError('无效的分页进度。');
+      const rows = await storage.range(prefix, cursor, 41);
+      const page = rows.slice(0, 40);
+      let next = rows.length > 40 ? page[39]._id.slice(prefix.length) : '';
+      const matches = page.filter((row) => row.entry && typeof row.entry.date === 'string' && row.entry.date < cutoff);
+      const batch = matches.slice(0, 20);
+      if (matches.length > 20) next = batch[batch.length - 1]._id.slice(prefix.length);
+      if (!batch.length) return { removed: 0, next, done: !next };
+      const removed = await storage.transaction(async (tx) => {
+        let count = 0;
+        const removedKeys = new Set();
+        for (const row of batch) {
+          const fresh = await tx.get(row._id);
+          if (fresh?.entry && typeof fresh.entry.date === 'string' && fresh.entry.date < cutoff) {
+            if (tx.remove) await tx.remove(row._id);
+            removedKeys.add(fresh.entry.key);
+            count++;
+          }
+        }
+        if (count) {
+          const history = (await tx.get(updateId)) || { version: 0, changes: [] };
+          history.version += count;
+          history.changes = (history.changes || []).filter((c) => !removedKeys.has(c.key)).slice(-updateWindow);
+          await tx.put(updateId, history);
+        }
+        return count;
+      });
+      return { removed, next, done: !next };
     },
     async classifyBills(e) {
       const empty = { entries: [], unavailable: true };

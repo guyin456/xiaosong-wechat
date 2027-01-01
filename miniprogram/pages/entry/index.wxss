@@ -38,7 +38,6 @@
 .order-bar {min-height:84rpx;padding:12rpx 0}
 .returns .order-bar + button.menu-row {border-top:1rpx solid var(--line)}
 .order-body {min-width:0;flex:1}
-.order-name {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .order-money {text-align:right;font-size:27rpx;font-weight:600}
 .page button.unlink {font-size:25rpx;color:var(--muted)}
 .order-heading {font-size:35rpx;font-weight:600}
@@ -68,9 +67,6 @@
   .entry-page .key-grid { gap:9rpx; }
   .entry-page .key-grid button { min-height:84rpx; }
 }
-
-.entry-page button.say-entry { margin-left:auto; display:flex; align-items:center; gap:8rpx; font-size:25rpx; font-weight:560; min-height:66rpx; color:var(--primary); }
-.say-entry image { width:32rpx; height:32rpx; }
 
 .entry-page .switcher button{flex:1;min-width:0}
 .move-pair{padding:18rpx 0;border-bottom:1rpx solid var(--line);gap:12rpx}

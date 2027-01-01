@@ -1,0 +1,9 @@
+<view class="shell">
+  <view class="tools {{opened?'visible':''}}" aria-hidden="{{!opened}}">
+    <button wx:if="{{primary}}" class="tool primary {{primary.length>3?'wide':''}}" catchtap="action" data-event="primary" disabled="{{disabled||!opened}}" aria-label="{{label}}，{{primary}}">{{primary}}</button>
+    <button wx:if="{{destructive}}" class="tool destructive" catchtap="action" data-event="remove" disabled="{{disabled||!opened}}" aria-label="{{destructive}}{{label}}">{{destructive}}</button>
+  </view>
+  <view class="front {{dragging?'dragging':''}}" style="transform:translate3d(-{{offset}}rpx,0,0)" bindtouchstart="start" bindtouchmove="move" bindtouchend="end" bindtouchcancel="cancel" bindlongpress="hold" catchtap="activate">
+    <slot/>
+  </view>
+</view>

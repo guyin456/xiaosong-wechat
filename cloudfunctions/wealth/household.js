@@ -322,6 +322,70 @@ function familyActions(storage, scope, budget, AppError) {
         }
       }, true);
     },
+    familyPurgeBefore(event = {}) {
+      const cutoffMonth = String(event.cutoffMonth || '');
+      check(/^\d{4}-(0[1-9]|1[0-2])$/.test(cutoffMonth), '请提供有效的清理截止月份。');
+      return storage.transaction(async (tx) => {
+        const link = await tx.get(member(scope));
+        if (!link?.id) return { removed: 0, done: true, sync: null };
+        const book = await tx.get(record(link.id));
+        if (!book || !book.members.includes(scope)) return { removed: 0, done: true, sync: null };
+        const index = book.members.indexOf(scope);
+        const side = index ? 'b' : 'a';
+        const paired = book.members.length > 1;
+        const parts = partition(book, tx);
+        const { items } = await parts.read(false);
+        const refundsByParent = new Map();
+        for (const row of items) {
+          if (row.refundOf) {
+            const list = refundsByParent.get(row.refundOf) || [];
+            list.push(row);
+            refundsByParent.set(row.refundOf, list);
+          }
+        }
+        const canRemove = (row) => !family.recurring(row) && row.month < cutoffMonth &&
+          (!paired || row.author === side);
+        const eligible = items.filter((row) => {
+          if (!canRemove(row)) return false;
+          if (row.kind === 'refund') return true;
+          const refs = refundsByParent.get(row.id) || [];
+          return refs.every(canRemove);
+        });
+        eligible.sort((a, b) => (a.kind === 'refund' ? 0 : 1) - (b.kind === 'refund' ? 0 : 1));
+        const batch = eligible.slice(0, 15);
+        if (!batch.length) return { removed: 0, done: true, sync: preference(link) };
+        const removedIds = new Set();
+        for (const row of batch) {
+          await parts.change({ type: 'remove', id: row.id, month: row.month }, side, paired, validated);
+          forgetPair(book, row.id);
+          removedIds.add(row.id);
+        }
+        const changes = await jarSync.rebuild(tx, book, scope, [], AppError);
+        if (changes.owner && Array.isArray(changes.owner.linked)) {
+          changes.owner.linked = changes.owner.linked.filter((id) => !removedIds.has('auto_' + id));
+          if (changes.owner.pins) {
+            for (const id of Object.keys(changes.owner.pins)) {
+              if (removedIds.has('auto_' + id)) delete changes.owner.pins[id];
+            }
+          }
+          if (book.views?.[side]) {
+            for (const id of removedIds) {
+              delete book.views[side].own?.[id];
+              delete book.views[side].joint?.[id];
+            }
+          }
+        }
+        book.revision++;
+        await changes.flush();
+        await parts.flush();
+        await tx.put(record(book.id), book);
+        return {
+          removed: batch.length,
+          done: eligible.length <= batch.length,
+          sync: preference(changes.owner),
+        };
+      });
+    },
     async familyInvite(event) {
       check(await budget('invite', 20), '今日生成邀请码次数已达上限。');
       return operate(event, async (book, tx) => {

@@ -1,6 +1,7 @@
 const store = require('../../lib/store'),
   ui = require('../../lib/ui');
-const budgetView = require('../../lib/personal-view');
+const {cash,recordText} = require('../../lib/ledger-view');
+const {original} = require('../../lib/classification');
 const { cloudEnv } = require('../../config');
 Page({
   data: { ai: {}, aiStatus: '正在检查配置…', aiBusy: false, aiReady: false, busy: false, error: '', cloudAvailable: Boolean(cloudEnv) },
@@ -115,63 +116,42 @@ Page({
     wx.setClipboardData({ data:'https://cdn.deepseek.com/policies/zh-CN/deepseek-open-platform-privacy-policy.html',
       success: () => ui.toast('已复制政策链接，可在浏览器查看') });
   },
-  async saveDraftFacts() {
+  purgePre2027() {
     return this.run(async () => {
-      const state = store.status(), scope = store.agentScope();
-      if (state.profile || state.starter || !store.aiPreferences().planning) return;
-      const starter = require('../../lib/personal').starterFrom(store.agentState()?.draft);
-      if (!starter) return;
-      const summary = budgetView.describe({ starter });
-      const text = summary.rows.map(row => row.name + ' ' + row.value).join('\n');
-      if (!await ui.confirm('从草稿保存收支', text + '\n\n仅保存工资、固定收支及生活费。' +
-        '同步到个人账本。' + '聊天不会补发。', '保存')) return;
-      if (scope !== store.agentScope() || !store.aiPreferences().planning) throw new Error('账本或授权已切换。');
-      await store.saveAgent(null, store.agentState(), state.revision, scope, undefined, store.chatVersion(), starter);
-      ui.toast('已保存收支资料');
-    });
-  },
-  showPlan() {
-    if (!this.data.locked) this.setData({ expandedPlan: !this.data.expandedPlan });
-  },
-  forgetStarter() {
-    return this.run(async () => {
-      const state = store.status(), scope = store.agentScope();
-      if (!state.starter || state.profile) return;
-      if (!await ui.confirm('删除收支资料', '删除当前账本已记住的工资、固定收支和生活费，并清空本机会话及草稿。' +
-        (state.connected ? '个人账本也会同步删除这份资料。' : '') + '不会删除流水。', '删除')) return;
-      if (scope !== store.agentScope()) throw new Error('账本已切换。');
-      await store.saveProfile(null, state.revision, null);
-      store.clearChat();
-      ui.toast('收支资料已删除');
+      const counts = store.countBefore('2027-01-01');
+      if (!counts.total) return ui.toast('已没有 2027 年以前的记录');
+      const detail = '将永久删除本账号 2027-01-01 之前的 ' + counts.total + ' 笔历史记录（含已同步到家庭账本的本人旧记录），同时保留 2027 年起的全部记录和当前各账户余额，并清理旧版预算残留。';
+      if (!await ui.confirm('清理 2027 年前记录？', detail, '确认清理')) return;
+      const res = await store.purgeBefore('2027-01-01', (text) => this.setData({ purgeProgress: text }));
+      this.setData({ purgeProgress: '' });
+      const total = res.removedBills + res.removedManual;
+      await ui.message('清理完成', '已清理 ' + total + ' 笔个人历史记录' + (res.removedFamily ? '及 ' + res.removedFamily + ' 笔家庭旧记录' : '') + '，当前账户余额与 2027 年起的记录均已保留。');
     });
   },
   refresh() {
     const s = store.status();
-    let canSaveDraft = false;
-    if (!s.profile && !s.starter && store.aiPreferences().planning) {
-      try { canSaveDraft = !!require('../../lib/personal').starterFrom(store.agentState()?.draft); } catch {}
-    }
     const book = store.notebook(), changes = book.changes || {};
     this.trashRevision = book.revision;
     this.trashScope = store.agentScope();
     const bills = store.ledger();
     const removed = bills.filter(row => changes[row.key]?.deleted).map(row => {
       const patch = changes[row.key];
-      return {key:row.key,date:patch.date || row.date,label:patch.note || row.merchant || row.description || row.category,
-        amount:require('../../lib/ledger-view').cash(patch.cents || row.cents)};
+      const categoryPath=book.catalog?.tags[row.key]?.slice(2)||original(row);
+      return {key:row.key,date:patch.date || row.date,...recordText({...row,categoryPath,overrideNote:patch.note}),
+        amount:cash(patch.cents || row.cents)};
     });
-    for(const [key,{row}] of Object.entries(book.tools?.trash||{}))removed.push({
-      key,date:row.date,label:(row.note||row.category)+' · 手记，恢复后仅个人',amount:require('../../lib/ledger-view').cash(row.cents)});
+    for(const [key,{row,tag}] of Object.entries(book.tools?.trash||{}))removed.push({
+      key,date:row.date,...recordText({...row,categoryPath:tag?.slice(2)}),manual:true,amount:cash(row.cents)});
     const stamp=store.lastSync();
     const used=Math.round(JSON.stringify(book).length/58000);
     const incEst=book.tools?.income?require('../../lib/income-tax').estimate(book.tools.income):null;
+    const pre2027 = (s.cloud && !s.connected) ? 0 : store.countBefore('2027-01-01').total;
     this.setData({
       sync:stamp?new Date(stamp).toTimeString().slice(0,5):'',
       used,failed:!!store.failedDraft(),removed,undoable:store.reversible().length,
+      pre2027, purgeProgress: '',
       incomeSummary:incEst?'月均税后 '+incEst.avgMonthlyNet:'',
       ai: store.aiPreferences(), locked:s.cloud && !s.connected,
-      planningView: budgetView.describe(s), canSaveDraft,
-      partial: !!s.starter && !s.profile,
       signedOut:s.signedOut,cloud: s.cloud,
       connected: s.connected,
     });
@@ -199,8 +179,8 @@ Page({
   preferences(event) {
     if (this.data.locked || this.data.busy) return;
     const page = event.currentTarget.dataset.page;
-    if (['fixed','categories','overview','saving'].includes(page))
-      wx.navigateTo({url:page==='saving' ? '/pages/savings/index' : '/pages/'+page+'/index'});
+    if (['categories','overview'].includes(page))
+      wx.navigateTo({url:'/pages/'+page+'/index'});
   },
   migrate() { wx.navigateTo({ url:'/statements/migrate' }); },
   exportBills() { wx.navigateTo({url:'/statements/export'}); },

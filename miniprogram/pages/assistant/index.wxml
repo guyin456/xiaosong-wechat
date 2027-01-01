@@ -55,7 +55,6 @@
   <view class="compose {{keyboardHeight?'keyboard-open':''}}">
     <view wx:if="{{error}}" class="warn composer-error">{{error}}</view>
     <view wx:if="{{!busy && !hasText && !keyboardHeight && voicePhase === 'idle'}}" class="quick-prompts">
-      <button bindtap="openReceipts">截图 / 多笔</button>
       <button bindtap="prompt" data-text="{{reviewPrompt}}">{{month}} 复盘</button>
       <button bindtap="prompt" data-text="这个月主要花在哪些分类上了？">分类分析</button>
       <button bindtap="prompt" data-text="帮我看看这周花了多少钱">本周开销</button>

@@ -17,18 +17,16 @@ function project(book,side,link,notes) {
   const validKeys=new Set(personal.map(r=>r.key));
   if (link.pins) for (const [id,key] of Object.entries(link.pins))
     if (!validKeys.has(key) || !linked.has(id)) delete link.pins[id];
-  const privatePaths=new Map();
-  for (const jar of personal) for (const p of jar.paths) privatePaths.set(p,jar.key);
   for (const row of notes?.rows || []) {
     if (!linked.has(row.id) || !['expense','refund'].includes(row.kind)) continue;
     const tag=notes.catalog?.tags?.['manual:'+row.id];
     const path=tag?.startsWith('e:') ? tag.slice(2) : (['房租','水电燃气'].includes(row.category) ? '住房水电 / '+row.category : row.category);
-    const key=notes.tools?.pins?.["manual:"+row.id] || link.pins?.[row.id] || privatePaths.get(path) || privatePaths.get(path.split(' / ')[0]);
+    const key=notes.tools?.pins?.["manual:"+row.id] || link.pins?.[row.id] || rules.select(personal,path,row.category)?.key;
     const id='auto_'+row.id;
     if (key && enabled.has(key)) view.own[id]=key;
     // A partner cannot discover a private custom label by inventing a matching rule.
     const root=canonical(path).split(' / ')[0];
-    const use=accepted.has(path) ? path : rules.isStandard(path) ? canonical(path) :
+    const use=accepted.has(path) ? path : rules.isStandard(path) ? path :
       rules.standard.has(root) || accepted.has(root) ? root : '';
     const common=rules.select(link.rules,use,row.category);
     if (common) view.joint[id]=common.key;

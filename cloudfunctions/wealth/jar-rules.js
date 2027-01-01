@@ -2,22 +2,50 @@ const { expenses,canonical,couple } = require('./catalog');
 const { CashBills } = require('./engine');
 const sharedCategories = CashBills.categories.filter(c=>c!=='待分类');
 
+const extraGroups = { 住宿: '住房水电', 会员租用: '通讯订阅' };
+function canonPath(path = '') {
+  if (!path) return '';
+  if (path === '房租' || path === '水电燃气') return '住房水电 / ' + path;
+  const norm = canonical(path);
+  const [group, sub] = norm.split(' / ');
+  const mapped = extraGroups[group] || group;
+  return sub ? mapped + ' / ' + sub : mapped;
+}
+
 const standard = new Set([...sharedCategories,...Object.entries(expenses).flatMap(([p,subs])=>
   [p,...subs.map(s=>p+' / '+s)])]);
 for(const [root,subs] of Object.entries(couple.expense)){
-  for(const path of [root,...subs.map(s=>root+' / '+s)])standard.add(canonical(path));
+  for(const path of [root,...subs.map(s=>root+' / '+s)]){
+    standard.add(path);
+    standard.add(canonical(path));
+  }
 }
-const isStandard=path=>standard.has(canonical(path));
+const isStandard=path=>standard.has(path)||standard.has(canonical(path));
 function select(rules,path='',base='') {
-  const exact=rules.find(r=>r.paths.includes(path));
+  if (!Array.isArray(rules) || !rules.length) return undefined;
+  const exact=path && rules.find(r=>r.paths?.includes(path));
   if (exact) return exact;
-  const normalized=canonical(path);
-  const root=normalized.split(' / ')[0];
-  const specific=rules.find(r=>r.paths.includes(normalized));
-  if (specific) return specific;
-  const parent=rules.find(r=>r.paths.includes(root));
-  if (['房租','水电燃气'].includes(base)) return rules.find(r=>r.paths.includes(base)) || parent;
-  return parent || rules.find(r=>r.paths.includes(base));
+  const norm=canonPath(path);
+  const isSub=norm.includes(' / ');
+  if (norm) {
+    const specific=rules.find(r=>r.paths?.some(p=>canonPath(p)===norm));
+    if (specific) return specific;
+  }
+  const rawRoot=path ? path.split(' / ')[0] : '';
+  const root=norm ? norm.split(' / ')[0] : '';
+  if (rawRoot) {
+    const parentExact=rules.find(r=>r.paths?.includes(rawRoot));
+    if (parentExact) return parentExact;
+  }
+  const parent=root && rules.find(r=>r.paths?.some(p=>!p.includes(' / ') && canonPath(p)===root));
+  if (['房租','水电燃气'].includes(base)) {
+    const baseNorm=canonPath(base);
+    return rules.find(r=>r.paths?.some(p=>p===base || canonPath(p)===baseNorm)) || parent;
+  }
+  if (parent) return parent;
+  if (!base || (path && path !== base)) return undefined;
+  const baseNorm=canonPath(base);
+  return rules.find(r=>r.paths?.some(p=>p===base || canonPath(p)===baseNorm || (!p.includes(' / ') && canonPath(p)===baseNorm.split(' / ')[0])));
 }
 function validate(raw, validPath) {
   if (!Array.isArray(raw) || raw.length > 180) throw new Error('请检查钱罐数量和格式。');
@@ -103,4 +131,4 @@ function monthlyEquivalent(cents, cadence) {
   if (cadence === 'year') return Math.round(cents / 12);
   return cents;
 }
-module.exports={amountAt,schedule,validate,merge,sharedCategories,standard,isStandard,select,cycleRange,monthlyEquivalent};
+module.exports={amountAt,schedule,validate,merge,sharedCategories,standard,isStandard,select,canonPath,cycleRange,monthlyEquivalent};

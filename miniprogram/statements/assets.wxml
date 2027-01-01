@@ -1,4 +1,22 @@
-<view class="page wallets">
+<template name="fundItem">
+  <swipe-row class="fund-item" data-field="{{field}}" data-id="{{item.id}}" label="{{item.name}}" disabled="{{busy}}"
+    primary="{{item.exclude?'计入净资产':'不计入净资产'}}" destructive="删除"
+    bind:activate="openFund" bind:primary="toggleFund" bind:remove="remove">
+    <view class="row account-row {{item.settled?'settled-row':''}}" role="button" aria-label="{{item.name}} {{item.value}}，左滑或长按管理">
+      <view class="fund-icon" style="background:var(--{{item.tone}}-base);color:var(--{{item.tone}}-ink)">{{item.initial}}</view>
+      <view class="account-label">
+        <view class="account-name">{{item.name}}</view>
+        <view wx:if="{{item.meta || item.settled}}" class="hint">{{item.meta}}{{item.settled?' · 已结清':''}}</view>
+        <view wx:if="{{item.check}}" class="hint">{{item.check}}</view>
+      </view>
+      <view class="fund-value">
+        <view class="amount {{item.kind==='owed'?'owed':''}}">{{item.value}}</view>
+        <view wx:if="{{item.exclude}}" class="excluded">不计入净资产</view>
+      </view>
+    </view>
+  </swipe-row>
+</template>
+<view class="page wallets" bindtap="closeSwipe">
  <view wx:if="{{error}}" class="warn" role="alert">{{error}}</view>
  <block wx:if="{{ready}}">
   <block wx:if="{{!mode}}">
@@ -8,12 +26,19 @@
     </picker>
     <button class="link" bindtap="openAddMenu" disabled="{{busy}}">＋ 添加</button>
    </view>
-   <view class="hero">
-    <view class="hero-caption">{{dayEnd===today?'当前':'月末'}}净资产 · 截至 {{dayEnd}}</view>
+   <view class="hero fund-hero">
+    <view class="row">
+      <view class="hero-caption">{{dayEnd===today?'当前':'月末'}}净资产 · {{dayEnd}}</view>
+      <button wx:if="{{assetPie}}" class="link composition" bindtap="toggleChart" aria-expanded="{{showChart}}">{{showChart?'收起图表':'资产构成'}} <view class="chevron {{showChart?'up':''}}"/></button>
+    </view>
     <view class="hero-amount">{{total}}</view>
-    <view class="hero-footer">{{heroSummary}}</view>
+    <view class="hero-footer row">
+      <view>总资产 <text class="amount">{{grossAssets}}</text></view>
+      <view>总负债 <text class="amount">{{debt}}</text></view>
+    </view>
+    <view class="excluded-summary" wx:if="{{excludedCount}}">另有 {{excludedCount}} 项不计入净资产</view>
    </view>
-   <view wx:if="{{assetPie && assetPie.slices.length}}" class="sheet asset-chart">
+   <view wx:if="{{showChart && assetPie}}" class="sheet asset-chart">
     <view class="row chart-head">
       <text class="section-title">资产构成</text>
       <text class="hint">按大类占比</text>
@@ -43,78 +68,49 @@
     </view>
    </block>
    <block wx:else>
-    <view class="section">
-      <text class="section-title">日常流动{{dailyAccounts.length?' · '+dailyTotal:''}}</text>
-      <button class="link" bindtap="add" disabled="{{busy}}">＋ 添加</button>
+    <view class="section fund-group">
+      <text class="section-title">日常流动</text>
+      <text class="group-total">{{dailyAccounts.length?dailyTotal:''}}</text>
+      <button class="link group-add" bindtap="add" disabled="{{busy}}" aria-label="添加日常流动账户">＋</button>
     </view>
-    <view class="sheet list-sheet" wx:if="{{dailyAccounts.length}}">
-      <button class="menu-row account-row {{item.exclude?'excluded-row':''}}" wx:for="{{dailyAccounts}}" wx:key="id" bindtap="add" data-id="{{item.id}}" disabled="{{busy}}">
-        <view class="account-label">
-          <view class="account-name">{{item.name}}<text wx:if="{{item.exclude}}" class="exclude-pill">不计入净资产</text></view>
-          <view class="hint">{{item.meta}}</view>
-          <view wx:if="{{item.check}}" class="hint">{{item.check}}</view>
-        </view>
-        <view class="amount">{{item.value}} <view class="chevron"/></view>
-      </button>
+    <view class="sheet fund-list" wx:if="{{dailyAccounts.length}}">
+      <template is="fundItem" wx:for="{{dailyAccounts}}" wx:key="id" data="{{item, busy, field: 'accounts'}}"/>
     </view>
     <view class="hint copy" wx:else>还没有日常支付账户（微信、支付宝、储蓄卡、信用卡等）</view>
 
-    <view class="section">
-      <text class="section-title">储蓄{{savingsAccounts.length?' · '+savingsTotal:''}}</text>
-      <button class="link" bindtap="add" data-tier="savings" disabled="{{busy}}">＋ 添加</button>
+    <view class="section fund-group">
+      <text class="section-title">储蓄</text>
+      <text class="group-total">{{savingsAccounts.length?savingsTotal:''}}</text>
+      <button class="link group-add" bindtap="add" data-tier="savings" disabled="{{busy}}" aria-label="添加储蓄账户">＋</button>
     </view>
-    <view class="sheet list-sheet" wx:if="{{savingsAccounts.length}}">
-      <button class="menu-row account-row {{item.exclude?'excluded-row':''}}" wx:for="{{savingsAccounts}}" wx:key="id" bindtap="add" data-id="{{item.id}}" disabled="{{busy}}">
-        <view class="account-label">
-          <view class="account-name">{{item.name}}<text wx:if="{{item.exclude}}" class="exclude-pill">不计入净资产</text></view>
-          <view class="hint">{{item.meta}}</view>
-          <view wx:if="{{item.check}}" class="hint">{{item.check}}</view>
-        </view>
-        <view class="amount">{{item.value}} <view class="chevron"/></view>
-      </button>
+    <view class="sheet fund-list" wx:if="{{savingsAccounts.length}}">
+      <template is="fundItem" wx:for="{{savingsAccounts}}" wx:key="id" data="{{item, busy, field: 'accounts'}}"/>
     </view>
     <view class="hint copy" wx:else>可添加余额宝、小荷包、定期存款等储蓄账户</view>
 
-    <view class="section">
-      <text class="section-title">公积金{{providentAccounts.length?' · '+providentTotal:''}}</text>
-      <button class="link" bindtap="add" data-tier="provident" disabled="{{busy}}">＋ 添加</button>
+    <view class="section fund-group">
+      <text class="section-title">公积金</text>
+      <text class="group-total">{{providentAccounts.length?providentTotal:''}}</text>
+      <button class="link group-add" bindtap="add" data-tier="provident" disabled="{{busy}}" aria-label="添加公积金账户">＋</button>
     </view>
-    <view class="sheet list-sheet" wx:if="{{providentAccounts.length}}">
-      <button class="menu-row account-row {{item.exclude?'excluded-row':''}}" wx:for="{{providentAccounts}}" wx:key="id" bindtap="add" data-id="{{item.id}}" disabled="{{busy}}">
-        <view class="account-label">
-          <view class="account-name">{{item.name}}<text wx:if="{{item.exclude}}" class="exclude-pill">不计入净资产</text></view>
-          <view class="hint">{{item.meta}}</view>
-          <view wx:if="{{item.check}}" class="hint">{{item.check}}</view>
-        </view>
-        <view class="amount">{{item.value}} <view class="chevron"/></view>
-      </button>
+    <view class="sheet fund-list" wx:if="{{providentAccounts.length}}">
+      <template is="fundItem" wx:for="{{providentAccounts}}" wx:key="id" data="{{item, busy, field: 'accounts'}}"/>
     </view>
     <view class="hint copy" wx:else>可单独记录上海、北京等各地公积金余额</view>
 
-    <view class="section">
-      <text class="section-title">外债 / 借还{{lentTotal?' · 借出 '+lentTotal:''}}{{owedTotal?' · 借入 '+owedTotal:''}}</text>
-      <button class="link" bindtap="addDebt" disabled="{{busy}}">＋ 记外债</button>
+    <view class="section fund-group">
+      <text class="section-title">外债 / 借还</text>
+      <text class="group-total">{{(lentTotal?'借出 '+lentTotal:'')+(owedTotal?'  借入 '+owedTotal:'')}}</text>
+      <button class="link group-add" bindtap="addDebt" disabled="{{busy}}" aria-label="添加外债">＋</button>
     </view>
-    <view class="sheet list-sheet" wx:if="{{activeDebts.length || settledDebts.length}}">
-      <button class="menu-row account-row {{item.exclude?'excluded-row':''}}" wx:for="{{activeDebts}}" wx:key="id" bindtap="openDebt" data-id="{{item.id}}" disabled="{{busy}}">
-        <view class="account-label">
-          <view class="account-name">{{item.name}}<text wx:if="{{item.exclude}}" class="exclude-pill">不计入净资产</text></view>
-          <view class="hint">{{item.meta}}</view>
-        </view>
-        <view class="amount {{item.kind==='owed'?'owed':''}}">{{item.value}} <view class="chevron"/></view>
-      </button>
-      <button wx:if="{{settledDebts.length}}" class="menu-row" bindtap="toggleSettledDebts">
+    <view class="sheet fund-list" wx:if="{{activeDebts.length || settledDebts.length}}">
+      <template is="fundItem" wx:for="{{activeDebts}}" wx:key="id" data="{{item, busy, field: 'debts'}}"/>
+      <button wx:if="{{settledDebts.length}}" class="menu-row settled-toggle" bindtap="toggleSettledDebts">
         <text class="hint">已结清（{{settledDebts.length}} 笔）</text>
         <text class="hint">{{showSettledDebts?'收起':'展开'}} <view class="chevron"/></text>
       </button>
       <block wx:if="{{showSettledDebts}}">
-        <button class="menu-row account-row settled-row" wx:for="{{settledDebts}}" wx:key="id" bindtap="openDebt" data-id="{{item.id}}" disabled="{{busy}}">
-          <view class="account-label">
-            <view class="account-name">{{item.name}}</view>
-            <view class="hint">{{item.meta}} · 已结清</view>
-          </view>
-          <view class="hint">¥0 <view class="chevron"/></view>
-        </button>
+        <template is="fundItem" wx:for="{{settledDebts}}" wx:key="id" data="{{item, busy, field: 'debts'}}"/>
       </block>
     </view>
     <view class="hint copy" wx:else>借给别人的钱或欠他人的借款单独记录，不会混入付款账户</view>
@@ -126,7 +122,7 @@
     </button>
     <block wx:if="{{showMissingList}}">
       <picker wx:for="{{missing}}" wx:key="key" range="{{names}}" data-index="{{index}}" disabled="{{busy||!names.length}}" bindchange="assign">
-        <view class="row"><view class="account-label">{{item.label}}<view class="hint">{{item.day}} · {{item.source}}</view></view>
+        <view class="row"><view class="account-label"><view class="record-title">{{item.label}}</view><view wx:if="{{item.memo}}" class="record-memo">{{item.memo}}</view><view class="hint">{{item.day}} · {{item.source}}</view></view>
         <view>{{item.value}} <view class="chevron"/></view></view>
       </picker>
       <button wx:if="{{missingCount>limit}}" class="link wide" bindtap="showMissing">更多待分配流水</button>
@@ -136,7 +132,7 @@
    <view class="hint copy" wx:if="{{prior}}">起算日前 {{prior}} 笔流水已排除，默认已计入初始余额。</view>
    <block wx:if="{{pending.length}}"><view class="section"><text class="section-title">待报销</text><text class="amount">{{due}}</text></view>
     <view class="sheet list-sheet"><button wx:for="{{pending}}" wx:key="key" class="menu-row" bindtap="review" data-key="{{item.key}}">
-     <view>{{item.name}}<view class="hint">{{item.day}}</view></view>{{item.value}} <view class="chevron"/>
+     <view class="account-label"><view class="record-title">{{item.label}}</view><view wx:if="{{item.memo}}" class="record-memo">{{item.memo}}</view><view class="hint">{{item.day}}</view></view>{{item.value}} <view class="chevron"/>
     </button></view>
    </block>
    <block wx:if="{{rules.length}}"><view class="section"><text class="section-title">分类规则</text></view>
@@ -171,7 +167,7 @@
     </view>
    </view>
    <view wx:else class="hint copy">暂无还款或追加记录</view>
-   <button class="link wide remove-btn" bindtap="removeDebt" disabled="{{busy}}">删除这笔外债</button>
+   <button class="link wide remove-btn" bindtap="remove" data-field="debts" data-id="{{debtId}}" disabled="{{busy}}">删除这笔外债</button>
   </block>
 
   <block wx:if="{{mode==='debt'}}">
@@ -261,7 +257,7 @@
    </view>
   </block>
   <block wx:if="{{mode==='assign'}}">
-   <view class="sheet"><view class="row"><text>{{label}}</text><text class="amount">{{value}}</text></view>
+   <view class="sheet"><view class="row"><view class="account-label"><view class="record-title">{{label}}</view><view wx:if="{{memo}}" class="record-memo">{{memo}}</view></view><text class="amount">{{value}}</text></view>
     <picker range="{{accountNames}}" value="{{selected}}" data-field="selected" bindchange="select"><view class="row">资金账户<text>{{accountNames[selected]}} ›</text></view></picker>
     <picker wx:if="{{isExpense}}" range="{{expenseModes}}" value="{{expenseMode}}" data-field="expenseMode" bindchange="select"><view class="row">报销<text>{{expenseModes[expenseMode]}} ›</text></view></picker>
     <input wx:if="{{expenseMode===2}}" type="digit" value="{{received}}" data-field="received" bindinput="field" placeholder="累计到账金额"/>

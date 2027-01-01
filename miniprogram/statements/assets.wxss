@@ -7,7 +7,25 @@
 .wallets .amount{white-space:nowrap}
 .wallets .warn{position:sticky;top:0;z-index:3}
 .wallets .fund-head{margin:0 0 22rpx}
-.wallets .account-row{padding:20rpx 0}
+.wallets .fund-hero{padding:24rpx 32rpx 30rpx}
+.wallets .fund-hero .hero-amount{margin:6rpx 0 22rpx}
+.wallets .fund-hero .hero-footer{gap:20rpx;font-size:25rpx}
+.wallets .fund-hero .hero-footer .amount{font-size:28rpx;white-space:normal}
+.wallets .excluded-summary{font-size:23rpx;color:var(--caption);margin-top:10rpx}
+.wallets button.composition{font-size:24rpx;min-height:60rpx}
+.wallets .composition .chevron{transform:rotate(135deg)}
+.wallets .composition .chevron.up{transform:rotate(-45deg)}
+.wallets .fund-list{padding:0}
+.wallets .fund-group{gap:8rpx;margin:20rpx 0 4rpx}
+.wallets .fund-group .section-title{flex:none;font-size:31rpx}
+.wallets .group-total{flex:1;text-align:right;overflow-wrap:anywhere;color:var(--muted);font-size:25rpx;font-weight:500}
+.wallets button.group-add{min-height:72rpx;width:72rpx;justify-content:center;font-size:36rpx}
+.wallets .fund-list .account-row,.wallets .fund-list button.settled-toggle{min-height:120rpx;gap:18rpx;padding:20rpx 28rpx;border-bottom:1rpx solid var(--line)}
+.wallets .fund-icon{display:flex;align-items:center;justify-content:center;width:68rpx;height:68rpx;flex:none;border-radius:50%;font-size:30rpx;font-weight:600}
+.wallets .account-row .hint{font-size:23rpx}
+.wallets .fund-value{max-width:48%;text-align:right}
+.wallets .fund-value .amount{white-space:normal;font-size:31rpx}
+.wallets .excluded{display:inline-block;padding:2rpx 12rpx;font-size:21rpx;border-radius:10rpx;background:var(--mist);color:var(--muted);margin-top:4rpx}
 .wallets .account-label{flex:1;min-width:0;overflow-wrap:anywhere;text-align:left}
 .wallets .account-name{font-size:30rpx;font-weight:600;color:var(--deep);margin-bottom:4rpx}
 .wallets .empty-funds{padding:34rpx 28rpx}
@@ -37,5 +55,3 @@
 .wallets .key-val{font-size:22rpx;margin-top:2rpx}
 .wallets .balance-hint{padding:8rpx 0 14rpx}
 .wallets .switch-row{padding:12rpx 0;border-top:1rpx solid var(--line);margin-top:8rpx}
-.wallets .excluded-row{opacity:.68}
-.wallets .exclude-pill{display:inline-block;margin-left:10rpx;font-size:20rpx;font-weight:500;padding:2rpx 12rpx;border-radius:999rpx;background:var(--mist);color:var(--muted);vertical-align:middle}

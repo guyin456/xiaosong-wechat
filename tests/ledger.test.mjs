@@ -48,7 +48,7 @@ test('empty home has no pretend transactions, and calendar drilldown is read-onl
   assert.equal(initial.data.net, '¥0');
   assert.equal(initial.data.hasBills,false);
   assert.deepEqual(initial.data.recent,[]);
-  assert.equal(openPage(overview).data.plan,null);
+  assert.deepEqual(openPage(overview).data.jars.monthly,[]);
   assert.equal(openPage(statements).data.count,0);
   assert.equal(memory.size,0);
   await store.importEntries(fixture.entries());
@@ -70,8 +70,9 @@ test('empty home has no pretend transactions, and calendar drilldown is read-onl
 
 test('jar balances follow a real journal change, drilldown and reversal, with no live demo path', async ()=>{
   store.clearLocal();
-  const profile=CashAdvice.profileFromFacts({ ...fixture.settings, basis:'net',pay:23000,cash:30000,start:'2026-11-30' });
-  await store.saveProfile(profile,0);
+  await store.updateJournal(d=>{
+    d.catalog={...(d.catalog||{added:[],hidden:[],tags:{}}),jars:[{key:'custom-food',name:'餐饮',cents:160000,paths:['餐饮']}]};
+  });
   await store.importEntries(fixture.entries());
   const page = openPage(overview);
   page.monthChange({detail:{value:page.data.months.indexOf(fixture.month)}});
@@ -81,6 +82,9 @@ test('jar balances follow a real journal change, drilldown and reversal, with no
   page.onShow();
   assert.equal(food().balance,'¥760');
   page.openJar(tap(food()));
+  assert.equal(page.data.jarEdit.key,'custom-food');
+  page.cancelJar();
+  page.viewJarBills(tap(food()));
   const details = followLink();
   assert.equal(details.data.scopeTitle,'餐饮');
   assert.equal(details.data.scopeAmount,'¥840');
@@ -356,7 +360,7 @@ test('ring chart draws gross expenses, resolves taps to the same year and exclud
   assert.equal(detail.data.scopeAmount,'¥780');
 });
 
-test('a first budget, quarterly rent and actual payments work without a full plan, including drilldown',async()=>{
+test('quarterly custom jars associate existing historical bills without a global budget cap',async()=>{
   store.clearLocal();
   const date='2025-02-22';
   await store.updateJournal(d=>{d.rows.push({id:'mtestrent01',date,kind:'expense',channel:'cash',
@@ -366,28 +370,20 @@ test('a first budget, quarterly rent and actual payments work without a full pla
   assert.equal(page.data.groups.length,1);
   page.group(tap(page.data.groups[0]));
   assert.equal(followLink().data.count,1);
-  const fixed=require('../miniprogram/lib/fixed');
-  const next=fixed.change(store.status(),'',{name:'房租',amount:'9000',interval:3,anchor:date},'rent');
-  await store.saveProfile(null,store.status().revision,next.starter);
-  page.onShow();
-  assert.equal(page.data.jars.cycles[0].balance,'¥0');
-  assert.equal(page.data.jars.allocation,'¥3,000');
-  page.editBudget();
-  page.input({detail:{value:'2800'}});
-  await page.saveBudget();
-  assert.match(page.data.error,/固定开销/);
-  page.input({detail:{value:'5000'}});
-  await page.saveBudget();
+  page.editJar(tap({}));
+  page.jarCadence(tap({cadence:'quarter'}));
+  page.jarInput({...tap({field:'name'}),detail:{value:'季付房租'}});
+  page.jarInput({...tap({field:'amount'}),detail:{value:'9000'}});
+  page.jarPick(tap({path:'住房水电'}));
+  await page.saveJar();
   assert.equal(page.data.error,'');
-  assert.equal(page.data.plan,null);
-  assert.equal(page.data.jars.allocation,'¥5,000');
-  assert.equal(page.data.jars.monthly[0].balance,'¥2,000');
-  assert.equal(store.agentState().draft.facts.spend,5000);
-  assert.equal(store.status().starter.facts.pay,undefined);
-  page.openJar(tap(page.data.jars.cycles[0]));
+  assert.equal(page.data.jars.monthly[0].balance,'¥0');
+  assert.equal(page.data.jars.monthly[0].spent,'¥9,000');
+  assert.equal(page.data.jars.jarQuota,'¥3,000');
+  page.viewJarBills(tap(page.data.jars.monthly[0]));
   assert.equal(followLink().data.scopeAmount,'¥9,000');
-  page.monthChange({detail:{value:'2025-03'}});
-  assert.equal(page.data.jars.cycles[0].balance,'¥3,000');
+  page.monthChange({detail:{value:'2025-04'}});
+  assert.equal(page.data.jars.monthly[0].balance,'¥9,000');
   page.onUnload();
 });
 
@@ -410,12 +406,11 @@ test('selected report month reaches the assistant only after send, failed questi
   }));
   await store.importEntries(rows);
   const stats=openPage(statements,{stats:'1',month:'2025-02'});
-  stats.askReport();
-  assert.match(destination,/from=stats&month=2025-02/);
-  const chat=openPage(assistant,{month:'2025-02',from:'stats'});
-  assert.match(chat.data.text,/2025-02/);
+  assert.equal(stats.askReport,undefined);
+  const chat=openPage(assistant,{month:'2025-02'});
+  assert.equal(chat.data.text,'');
   assert.equal(requests.length,0);
-  await chat.confirmSend({detail:{value:chat.data.text}});
+  await chat.confirmSend({detail:{value:chat.data.reviewPrompt}});
   assert.equal(chat.data.error,'');
   assert.equal(requests[0].bills.net,'¥20');
   assert.equal(requests[0].bills.previous.net,'¥10');
@@ -428,29 +423,26 @@ test('selected report month reaches the assistant only after send, failed questi
   assert.equal(requests[1].bills.month,'2025-01');
   assert.equal(chat.data.inputValue,'这笔消费如何调整？');
   chat.onUnload();
-  const again=openPage(assistant,{month:'2025-03',from:'stats'});
+  const again=openPage(assistant,{month:'2025-03'});
   assert.equal(again.data.text,'这笔消费如何调整？');
   again.onUnload();
 });
 
 
-test('budget adjustment protects itemized costs and preserves income, annual reserves and drafts',async()=>{
+test('legacy stored total budget does not block creating jars above it',async()=>{
   store.clearLocal();
-  const profile=CashAdvice.profileFromFacts({...fixture.settings,basis:'net',pay:23000,cash:30000,start:'2026-11-30'});
+  const profile=CashAdvice.profileFromFacts({basis:'net',pay:23000,cash:30000,start:'2026-11-30',spend:6000});
   await store.saveProfile(profile,0);
-  store.saveComposerText(store.agentScope(),'未完成的输入');
   const page=openPage(overview,{month:fixture.month});
-  page.editBudget();
-  page.input({detail:{value:'6900'}});
-  await page.saveBudget();
-  assert.match(page.data.error,/各项预算合计/);
-  page.input({detail:{value:'7600'}});
-  await page.saveBudget();
+  assert.equal(page.editBudget,undefined);
+  page.editJar(tap({}));
+  page.jarInput({...tap({field:'name'}),detail:{value:'大额钱罐'}});
+  page.jarInput({...tap({field:'amount'}),detail:{value:'9500'}});
+  page.jarPick(tap({path:'餐饮'}));
+  await page.saveJar();
   assert.equal(page.data.error,'');
-  assert.equal(store.status().profile.settings.salary,23000);
-  assert.equal(store.status().profile.settings.spend,7600);
-  assert.deepEqual(store.status().profile.settings.annualExpenses,profile.settings.annualExpenses);
-  assert.equal(store.composerText(store.agentScope()),'未完成的输入');
+  assert.equal(page.data.jars.monthly.length,1);
+  assert.equal(page.data.jars.monthly[0].allocation,'¥9,500');
   page.onUnload();
 });
 

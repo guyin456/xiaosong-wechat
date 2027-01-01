@@ -439,12 +439,6 @@ test('entering today’s holdings excludes posted activity from opening and leav
   const engine=require('../miniprogram/lib/engine');
   const profile=engine.CashAdvice.profileFromFacts({basis:'net',pay:12000,cash:1800,start:day,spend:5000});
   await store.saveProfile(profile);
-  const view=await page('pages/overview/index',{scope:'saving'});
-  assert.equal(view.data.error,'');
-  assert.equal(view.data.channelCash,'¥500');
-  assert.equal(view.data.plan.cash,'¥500');
-  view.changeBasis();
-  assert.equal(view.data.plan.cash,'¥1,800');
   assert.equal(store.status().profile.settings.cash,1800);
 });
 
@@ -1186,4 +1180,84 @@ test('simplified current-balance setup auto-anchors existing bills, updates on n
   await afterEdit.saveAccount();
   assert.equal(afterEdit.data.error,'');
   assert.equal(afterEdit.data.dailyAccounts[0].value,'¥435');
+});
+
+test('list switches change only inclusion, even in a past month, and failed saves roll back', async t=>{
+  const {launch,page,offline}=fixture(t);
+  const store=launch();
+  await store.connect(true);
+  await store.updateJournal(book=>{
+    book.tools={accounts:{...accounts,
+      reserve:{name:'储蓄',day,opening:50000,channel:''},
+      house:{name:'公积金',day,opening:200000,channel:'',group:'provident'}},
+      debts:{borrow:{name:'朋友',day,kind:'owed',opening:30000,events:[
+        {id:'partial',kind:'repay',day:'2026-01-02',cents:5000,account:'card'}]}}};
+  });
+  const view=await page('statements/assets',{month});
+  const toggle=(field,id)=>view.toggleFund(tap({field,id}));
+  const original=store.notebook().tools;
+  assert.equal(view.data.total,'¥3,400');
+  for(const [field,id,after] of [['accounts','card','¥2,400'],['accounts','reserve','¥1,900'],
+    ['accounts','house','¥-100'],['debts','borrow','¥200']]){
+    await toggle(field,id);
+    assert.equal(view.data.error,'');
+    assert.equal(view.data.total,after);
+    assert.equal(view.data.mode,'');
+    assert.deepEqual(store.notebook().tools[field][id],{...original[field][id],exclude:true});
+  }
+  assert.deepEqual(view.data.assetPie.slices.map(x=>x.name),['日常流动']);
+  assert.equal(view.data.activeDebts[0].value,'−¥300');
+  await toggle('debts','borrow');
+  await toggle('accounts','house');
+  await toggle('accounts','reserve');
+  await toggle('accounts','card');
+  assert.deepEqual(store.notebook().tools,original);
+  assert.equal(view.data.total,'¥3,400');
+  offline();
+  await toggle('accounts','card');
+  assert.ok(view.data.error);
+  assert.equal(view.data.busy,false);
+  assert.equal(view.data.dailyAccounts.find(a=>a.id==='card').exclude,false);
+  assert.equal(view.data.total,'¥3,400');
+});
+
+test('quick deletion targets the selected debt, blocks linked accounts and clears the last family balance',async t=>{
+  const {launch,page,api}=fixture(t);
+  const store=launch();
+  await store.connect(true);
+  const host=await page('pages/family/index',{month});
+  await host.create();
+  await store.updateJournal(book=>{
+    book.tools={accounts:{card:accounts.card},debts:{
+      paid:{day,name:'甲',kind:'lent',opening:5000,events:[{id:'paid1',day,cents:5000,kind:'repay',account:'card'}]},
+      open:{day,name:'乙',kind:'owed',opening:10000}}};
+  });
+  const view=await page('statements/assets',{month});
+  const remove=(field,id)=>view.remove(tap({field,id}));
+  const toggle=()=>view.toggleFund(tap({field:'accounts',id:'card'}));
+  await toggle();
+  await toggle();
+  await host.refresh();
+  assert.equal(host.data.liveFunds.total,'¥950');
+  view.openFund(tap({field:'debts',id:'open'}));
+  view.close();
+  const confirm=wx.showModal;
+  wx.showModal=options=>{assert.match(options.content,/甲/);options.success({confirm:false});};
+  await remove('debts','paid');
+  assert.equal(view.data.settledDebts.length,1);
+  wx.showModal=confirm;
+  await remove('accounts','card');
+  assert.match(view.data.error,/解除关联/);
+  assert.equal(view.data.dailyAccounts.length,1);
+  await remove('debts','paid');
+  assert.equal(view.data.settledDebts.length,0);
+  assert.equal(view.data.activeDebts[0].name,'乙');
+  assert.equal(view.data.total,'¥900');
+  await remove('debts','open');
+  await host.refresh();
+  assert.equal(host.data.liveFunds.total,'¥1,000');
+  await remove('accounts','card');
+  assert.equal(view.data.total,'¥0');
+  await host.refresh();
+  assert.deepEqual((await api('first').familyGet()).coop.live.a.list,[]);
 });

@@ -1,4 +1,4 @@
-<view class="page ledger">
+<view class="page ledger" bindtap="closeSwipe">
   <view class="row heading">
     <view class="row period">
       <picker disabled="{{locked}}" mode="date" fields="month" value="{{month + '-01'}}" end="{{today}}" bindchange="pickMonth">
@@ -53,7 +53,7 @@
     </view>
     <button class="row saving" disabled="{{locked}}" data-to="assets" bindtap="navigate">
       <image src="/assets/pine/book.svg" aria-hidden="true"/>
-      <view class="plan-label"><view class="goal-name">{{isCurrent?'当前存款':'月末存款'}}</view>
+      <view class="plan-label"><view class="goal-name">{{isCurrent?'当前净资产':'月末净资产'}}</view>
         <view class="hint" wx:if="{{unassigned}}">{{unassigned}} 笔待分配</view></view>
       <text class="goal-gap">{{locked?'':funds||'管理资金与外债'}}</text><view class="chevron"/>
     </button>
@@ -98,11 +98,28 @@
   <view wx:if="{{period.key!=='month'}}" class="row range-summary">
     <text>{{rangeText}} · {{recentCount}} 笔</text><text wx:if="{{recentCount}}" class="amount">支出 {{recentNet}}</text>
   </view>
-  <view wx:if="{{recent.length}}" class="sheet list-sheet">
-    <button class="menu-row" wx:for="{{recent}}" wx:key="key" bindtap="navigate" data-to="day" data-id="{{item.editId}}" data-move="{{item.moveId}}" data-bill="{{item.key}}" data-day="{{item.date}}">
-      <category-icon class="cat-icon" value="{{item.icon}}" label="{{item.category}}"/><view class="info"><view class="label">{{item.label}}</view><view class="row-note">{{item.note}}</view></view>
-      <text class="amount {{item.credit ? 'credit' : ''}} {{item.amount.length>13?'fine':''}}">{{item.amount}}</text>
-    </button>
+  <view wx:if="{{recent.length}}" class="sheet record-list">
+    <block wx:for="{{recent}}" wx:key="key">
+      <view class="row day-head" wx:if="{{item.dayTitle}}">
+        <text>{{item.dayTitle}}</text><text class="day-summary">{{item.daySummary}}</text>
+      </view>
+      <swipe-row class="recent-row" disabled="{{busy}}" label="{{item.label}}" destructive="{{item.canRemove?(item.isMove?'撤销':'删除'):''}}"
+        data-to="day" data-id="{{item.editId}}" data-move="{{item.moveId}}" data-bill="{{item.key}}" data-key="{{item.key}}" data-day="{{item.date}}"
+        bind:activate="navigate" bind:remove="removeRecent">
+        <view class="row record-row" role="button" aria-label="{{item.label}} {{item.amount}}，左滑或长按管理">
+          <category-icon class="cat-icon" value="{{item.icon}}" label="{{item.category}}"/>
+          <view class="info">
+            <view class="record-title">{{item.label}}</view>
+            <view wx:if="{{item.memo}}" class="record-memo">{{item.memo}}</view>
+            <view wx:if="{{item.meta}}" class="record-meta">{{item.meta}}</view>
+          </view>
+          <view class="record-value">
+            <view class="amount {{item.credit ? 'credit' : ''}} {{item.amount.length>13?'fine':''}}">{{item.amount}}</view>
+            <view class="record-meta">{{item.account}}</view>
+          </view>
+        </view>
+      </swipe-row>
+    </block>
   </view>
   <view wx:else class="sheet start">
     <image class="book" src="/assets/pine/book.svg" aria-hidden="true"/>

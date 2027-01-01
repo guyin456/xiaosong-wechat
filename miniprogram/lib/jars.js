@@ -19,6 +19,15 @@ function monthOffset(month, offset) {
   return date.toISOString().slice(0, 7);
 }
 
+function customSettings(jarRules = [], month) {
+  const list = (jarRules || []).filter(r => r.key?.startsWith('custom-'))
+    .map(r => month && r.timeline ? { ...r, cents: require('./jar-rules').amountAt(r, month) } : r);
+  if (!list.length) return null;
+  const { monthlyEquivalent } = require('./jar-rules');
+  const spend = list.reduce((n, r) => n + monthlyEquivalent(r.cents || 0, r.cadence), 0) / 100;
+  return { customOnly: true, spend, jarRules: list, livingCategories: [], livingItems: {}, recurring: [], annualExpenses: [] };
+}
+
 // Without a total spending cap, show the sum of fixed costs and explicit jars.
 function settingsFor(state, jarRules=[],month) {
   if(month)jarRules=jarRules.map(r=>r.timeline?{...r,cents:require('./jar-rules').amountAt(r,month)}:r);
@@ -79,6 +88,9 @@ function definitions(settings) {
   for (const rule of settings.jarRules || []) {
     if (rule.key.startsWith('custom-')) living.push({key:rule.key,name:rule.name,allocation:rule.cents,cadence:rule.cadence||''});
   }
+  if (settings.customOnly) {
+    return living.map(item => ({ ...item, paths: rules.get(item.key) || [] }));
+  }
   const remainder = cents(settings.spend) - fixed.reduce((sum, rule) => sum + cents(schedule.monthly(rule)), 0)
     - living.reduce((sum, item) => sum + monthlyEquivalent(item.allocation, item.cadence), 0);
   living.push({ key: 'living-rest', name: living.length || fixed.length ? '其他生活费' : '生活费', allocation: remainder });
@@ -105,9 +117,10 @@ function freeBudget(settings) {
 function assignments(defs, rows, overrides = {}) {
   const result = new Map();
   if (!defs.length) return result;
+  const jarRules = require('./jar-rules');
   const available = new Set(defs.map((item) => item.key));
-  const mapping = new Map();
-  for (const def of defs) for (const path of def.paths || []) mapping.set(path,def.key);
+  const fallbackKey = available.has('living-rest') ? 'living-rest' : '';
+  const pathDefs = defs.filter((item) => item.paths?.length);
   const named = defs.filter((item) => item.key !== 'living-rest' && !item.paths?.length && !item.annual && item.rule?.interval!==12).map((item) => ({
     key: item.key,
     name: nameKey(item.name),
@@ -121,7 +134,9 @@ function assignments(defs, rows, overrides = {}) {
     const annual=annualMatch(row);
     if (annual) return annual;
     const path = row.categoryPath || require('./classification').standardPath(row.reportCategory || '');
-    const mapped = mapping.get(path) || mapping.get(row.categoryGroup || path.split(' / ')[0]);
+    const base = row.reportCategory && row.reportCategory !== '待分类' && row.reportCategory !== '其他' ? row.reportCategory : '';
+    const mapped = jarRules.select(pathDefs, path, base)?.key
+      || (row.categoryGroup && row.categoryGroup !== path.split(' / ')[0] ? jarRules.select(pathDefs, row.categoryGroup, '')?.key : '');
     if (mapped) return mapped;
     const category = nameKey(row.reportCategory || row.categoryGroup || path);
     const categoryMatches = named.filter((item) => item.name === category || item.aliases.includes(category));
@@ -132,13 +147,13 @@ function assignments(defs, rows, overrides = {}) {
     if (mentions.length === 1) return mentions[0].key;
     if (categoryMatches.length === 1) return categoryMatches[0].key;
     const livingMentions = named.filter((item) => !item.cycle && item.name.length >= 2 && text.includes(item.name));
-    return livingMentions.length === 1 ? livingMentions[0].key : 'living-rest';
+    return livingMentions.length === 1 ? livingMentions[0].key : fallbackKey;
   }
   for (const row of rows) {
     if (row.reportKind !== 'expense') continue;
     const override = overrides[row.key] || (row.manualId && overrides['manual:'+row.manualId]);
     const key = available.has(override) ? override : automatic(row);
-    result.set(row.key, key);
+    if (key) result.set(row.key, key);
     if (row.order) {
       const original = order(row);
       if (!originals.has(original)) originals.set(original, key);
@@ -150,7 +165,8 @@ function assignments(defs, rows, overrides = {}) {
     const override = overrides[row.key] || (row.manualId && overrides['manual:'+row.manualId]);
     const original = row.refundOf != null ? result.get(row.refundOf) :
       !row.chosenCategory && row.order && originals.get(order(row));
-    result.set(row.key, available.has(override) ? override : original || automatic(row));
+    const key = available.has(override) ? override : original || automatic(row);
+    if (key) result.set(row.key, key);
   }
   return result;
 }
@@ -302,13 +318,16 @@ function household(book,month,stats) {
       const original=origins.get(row.refundOf) || row.payment || row;
       const owner=original.author || original.payer;
       const view=book.views?.[owner];
-      const common=byKey.get(view?.joint?.[original.id]) || buckets.find(b=>b.paths.includes(category));
+      const dispCat=family.displayCategory(original);
+      const matched=jarRules.select(rules,dispCat,category);
+      const common=byKey.get(view?.joint?.[original.id]) || (matched && byKey.get(matched.key));
       const member=byKey.get('member-'+owner+'-'+view?.own?.[original.id]);
       const bucket=scheduled ? fixed : common || rest;
       const side=row.payment?.payer;
-      const line={id:row.id,name:row.name,
-        note:(!isCurrent ? m + ' · ' : '') + (!side ? '待付预留' : labels[side] + (row.kind==='refund'?'收到退款':'支付') +
-          (scheduled || row.name===category ? '' : ' · '+category)),
+      const name=scheduled ? row.name : family.displayCategory(row);
+      const line={id:row.id,name,
+        note:[row.name!==name && row.name, !isCurrent && m,
+          !side ? '待付预留' : labels[side] + (row.kind==='refund'?'收到退款':'支付')].filter(Boolean).join(' · '),
         amount:asMoney(row.amount)};
       if (isCurrent || (bucket !== rest && bucket !== fixed && m >= bucket.cycleStart)) {
         if (row.payment) bucket.spent+=row.amount;
@@ -356,4 +375,4 @@ function household(book,month,stats) {
     monthly:buckets.map(card),members:members.map(card),
   }};
 }
-module.exports = { freeBudget, household, settingsFor, budgetChange, definitions, assignments, snapshot, display };
+module.exports = { customSettings, freeBudget, household, settingsFor, budgetChange, definitions, assignments, snapshot, display };

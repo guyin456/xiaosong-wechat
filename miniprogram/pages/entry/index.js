@@ -95,7 +95,7 @@ Page({
       return;
     }
     const jars=require('../../lib/jars');
-    this.defs=jars.definitions(jars.settingsFor(store.status(),ledger.catalog?.jars));
+    this.defs=jars.definitions(jars.customSettings(ledger.catalog?.jars));
     if (options.bill) {
       const key = decodeURIComponent(options.bill);
       const bill = store.checkedLedger().rows.find(row => row.key === key && row.source !== 'manual');
@@ -346,13 +346,6 @@ Page({
     // with a warning while the next digit is being entered.
     this.setData({amount,expression,total:value?.result || '',error:''});
   },
-  sayEntry() {
-    if (this.data.busy || this.data.waiting || this.scope!==store.agentScope() || this.data.editing ||
-        this.data.amount || this.data.note || this.data.formChanged) return;
-    const url='/pages/assistant/index?from=entry';
-    if (wx.redirectTo) wx.redirectTo({url});
-    else wx.navigateTo({url});
-  },
   amountKey(event) {
     if (this.data.busy || this.data.disabled) return;
     const {key}=event.currentTarget.dataset;
@@ -457,19 +450,13 @@ Page({
     if(revised&&!await ui.confirm('更新已共享的交易？','个人手记和家庭账本将一起使用新金额和月份，私人备注保留。','一起更新'))return;
     if (action!=='save' && this.current?.returnedCents)
       return this.setData({error:'请先在退款记录中解除关联，再删除或恢复原订单。'});
-    if (action === 'delete' && !await ui.confirm('移到回收站？',
-      (manualId ? '配对的手记会保留。' : '') + '这笔流水将退出个人统计，可在「我的」恢复。已共享的家庭记录不变。','删除')) return;
     if (action === 'reset' && !await ui.confirm('恢复导入值？','取消对这笔流水的金额、日期、收支类型、备注和分类的修改。','恢复')) return;
     this.setData({busy:true,error:''});
     try {
       await store.updateJournal(book => {
         this.saveOrder(book,action==='save' ? kind : '');
         const changes = book.changes || (book.changes = {});
-        if (action === 'delete') {
-          changes[key] = {...changes[key],deleted:true};
-          book.accepted = book.accepted.filter(k => k !== key);
-          for (const row of book.rows) if (row.link === key) delete row.link;
-        } else if (action === 'reset') {
+        if (action === 'reset') {
           delete changes[key];
           categories.tag(book,key,kind,'');
         } else {
@@ -485,48 +472,21 @@ Page({
         }
       },this.revision,this.scope,revised?require('../../lib/matching').target(manualId,key,link):undefined);
       this.getOpenerEventChannel?.()?.emit?.('saved',date.slice(0,7));
-      wx.navigateBack({success:()=>ui.toast(action === 'delete' ? '已移到回收站' : '已保存')});
+      wx.navigateBack({success:()=>ui.toast('已保存')});
     } catch (e) { this.setData({busy:false,error:e.message}); }
   },
   resetBill() { return this.changeBill('reset'); },
   async remove() {
-    if (this.editingMove) {
-      if (this.data.busy || !this.oldMove) return;
-      const move = this.oldMove;
-      const feeRow = move.feeId && store.checkedLedger().rows.find(r => r.manualId === move.feeId);
-      if (feeRow?.returnedCents) return this.setData({ error: '请先解除手续费的关联退款。' });
-      const paired = move.feeId && store.checkedLedger().rows.some(r => r.manualId === move.feeId && r.source !== 'manual');
-      const { cash } = require('../../lib/ledger-view');
-      const detail = '周转本金将原路冲回。' +
-        (move.fee ? '同时撤销' + (this.linked ? '个人和家庭的 ' : ' ') + cash(move.fee) + ' 手续费。' : '') +
-        (paired ? '已匹配的原始账单仍计入收支。' : '');
-      if (!await ui.confirm('撤销这笔资金周转？', detail, '撤销')) return;
-      this.setData({ busy: true, error: '' });
-      try {
-        await store.updateJournal(draft => {
-          finance.removeMove(draft, this.moveId);
-        }, this.revision, this.scope, this.linked ? { id: this.family.id, note: move.feeId, share: false } : undefined);
-        this.getOpenerEventChannel?.()?.emit?.('saved', move.day.slice(0, 7));
-        wx.navigateBack({ success: () => ui.toast('已撤销周转') });
-      } catch (error) { this.setData({ busy: false, error: error.message }); }
-      return;
-    }
-    if (this.bill) return this.changeBill('delete');
-    if (this.data.busy || !this.old) return;
-    if (this.current?.returnedCents) return this.setData({error:'请先在退款记录中解除关联，再删除原订单。'});
-    if (!(await ui.confirm('移到回收站？', this.linked ? '对应的家庭记录会一起删除。恢复时默认仅自己可见。' : '可在「我的」恢复。原始支付流水保留。', '删除'))) return;
-    this.setData({ busy: true });
+    if (this.data.busy || this.data.disabled || !this.data.editing) return;
+    const key = this.editingMove ? 'move:'+this.moveId : this.bill?.key || 'manual:'+this.id;
+    this.setData({busy:true,error:''});
     try {
-      await store.updateJournal((draft) => {
-        const key='manual:'+this.id;
-        require('../../lib/finance-tools').set(draft,'trash',key,{row:this.old,refund:draft.refunds?.[key],tag:draft.catalog?.tags[key],pin:draft.tools?.pins?.[key]});
-        if(draft.tools.pins)delete draft.tools.pins[key];
-        this.saveOrder(draft,'');
-        draft.rows = draft.rows.filter((row) => row.id !== this.id);
-      }, this.revision, this.scope, this.syncTarget(null));
-      this.getOpenerEventChannel?.()?.emit?.('saved',this.old.date.slice(0,7));
-      wx.navigateBack();
-    } catch (error) { this.setData({ busy: false, error: error.message }); }
+      const result = await require('../../lib/remove-record').removeRecord(store,key,this.scope,this.revision);
+      if (!result) return;
+      this.getOpenerEventChannel?.()?.emit?.('saved',result.month);
+      wx.navigateBack({success:()=>ui.toast(result.message)});
+    } catch (error) { this.setData({error:error.message}); }
+    finally { this.setData({busy:false}); }
   },
   async saveMove(cents) {
     const { date, moveFrom, moveTo, moveFee, sharing } = this.data;

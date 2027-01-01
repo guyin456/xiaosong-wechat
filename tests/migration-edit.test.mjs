@@ -552,28 +552,23 @@ test('personal toggle shares only this entry without changing an opt-out, and re
 });
 
 
-test('quick budget survives cloud reconnect and respects a later increase in fixed costs',async t=>{
+test('custom jars persist across cloud reconnect without any legacy global budget cap',async t=>{
   const {load,page,api}=fixture(t);
   const store=load();
   await store.connect();
   const jars=page('pages/overview/index',{month:'2025-08'});
-  jars.editBudget();
-  jars.input({detail:{value:'1500'}});
-  await jars.saveBudget();
+  jars.editJar(tap({}));
+  jars.jarInput({...tap({field:'name'}),detail:{value:'日常餐食'}});
+  jars.jarInput({...tap({field:'amount'}),detail:{value:'7500'}});
+  jars.jarPick(tap({path:'餐饮'}));
+  await jars.saveJar();
   assert.equal(jars.data.error,'');
-  assert.equal(jars.data.jars.allocation,'¥1,500');
-  const fixed=page('pages/fixed/index');
-  fixed.edit(tap({}));
-  fixed.setData({name:'房租',amount:'1800'});
-  await fixed.save();
-  assert.equal(fixed.data.error,'');
-  assert.equal(store.agentState().draft.facts.spend,1800);
+  assert.equal(jars.data.jars.jarQuota,'¥7,500');
   jars.onUnload();
   const again=load();
   await again.ensureOnline();
-  assert.equal(again.status().starter.facts.spend,1800);
-  assert.equal(again.status().profile,null);
-  assert.equal(again.status().starter.items.length,1);
+  assert.equal(again.notebook().catalog.jars.length,1);
+  assert.equal(again.notebook().catalog.jars[0].cents,750000);
   assert.equal((await api().getJournal()).rows.length,0);
 });
 
@@ -585,9 +580,6 @@ test('jar editor persists separate private and family budgets, with private subc
   await store.connect();
   const screen=page('pages/overview/index',{month:'2025-03'});
   await tick();
-  screen.editBudget();
-  screen.input({detail:{value:'4500'}});
-  await screen.saveBudget();
   const add=async (name,amount,path)=>{
     screen.editJar(tap({}));
     for (const [field,value] of Object.entries({name,amount}))
@@ -602,9 +594,8 @@ test('jar editor persists separate private and family budgets, with private subc
   await add('另一个','300','餐饮 / 买菜');
   assert.match(screen.data.error,/买菜钱/);
   screen.cancelJar();
-  await add('超额','4400','日用购物');
-  assert.match(screen.data.error,/可分配/);
-  screen.cancelJar();
+  await add('日用大罐','7400','日用购物');
+  assert.equal(screen.data.error,'');
   await screen.switchTab(tap({tab:'family'}));
   await add('家里吃饭','1600','餐饮');
   assert.equal(screen.data.error,'');
@@ -625,8 +616,8 @@ test('jar editor persists separate private and family budgets, with private subc
   assert.equal(screen.data.house.monthly[0].balance,'¥1,567.2');
   assert.equal(screen.data.jars.monthly.find(j=>j.key===rule.key).balance,'¥367.2');
   assert.doesNotMatch(JSON.stringify(await api().familyGet()),/私人文字|买菜钱/);
-  assert.equal(screen.data.jars.allocation,'¥4,500');
-  assert.equal((await api().getJournal()).catalog.jars[0].key,rule.key);
+  assert.equal(screen.data.jars.jarQuota,'¥7,800');
+  assert.ok((await api().getJournal()).catalog.jars.some(j=>j.key===rule.key));
   const changed=page('pages/entry/index',{id:note.id});
   changed.setData({category:'餐饮 / 午餐'});changed.picked=true;
   await changed.save();
@@ -638,7 +629,7 @@ test('jar editor persists separate private and family budgets, with private subc
   await screen.deleteJar();
   assert.equal((await api().familyGet()).jars.length,0);
   assert.equal(screen.data.house.other,'¥32.8');
-  assert.equal(store.notebook().catalog.jars.length,1);
+  assert.equal(store.notebook().catalog.jars.length,2);
   screen.onUnload();
 });
 
@@ -891,7 +882,6 @@ test('first jar without a global cap, consent, multi-select, shared drill-down a
   const month='2025-03';
   const screen=page('pages/overview/index',{month});
   await tick();
-  assert.equal(screen.data.hasBudget,false);
   screen.editJar(tap({}));
   assert.equal(screen.data.jarEdit.canSync,true);
   assert.equal(screen.data.jarEdit.publish,false);
@@ -937,10 +927,6 @@ test('first jar without a global cap, consent, multi-select, shared drill-down a
   assert.equal(detail.data.breakdown.label,'一起买菜');
   assert.equal(detail.data.breakdown.entries.length,1);
   assert.doesNotMatch(JSON.stringify(detail.data.house),/不公开的内容/);
-  let nav;
-  wx.navigateTo=({url})=>{nav=url;};
-  home.openSavings();
-  assert.equal(nav,'/pages/savings/index?scope=family&month='+month);
   const plan=page('pages/savings/index',{scope:'family',month});
   await tick();
   assert.equal(plan.data.mode,'goal',plan.data.error);
@@ -1012,7 +998,6 @@ test('real savings page isolates household and personal confirmations, even afte
   await screen.onShow();
   assert.equal(screen.data.info.amount,'¥180.35');
   assert.equal(screen.data.info.available,'¥200');
-  assert.equal(page('pages/home/index').data.saving.name,'个人旅行');
   await screen.switchScope(tap({scope:'family'}));
   assert.equal(screen.data.mode,'goal',screen.data.error);
   screen.setData({form:{name:'一起旅行',target:'1000',opening:'0',start:month,end:'2025-12'}});
@@ -1434,36 +1419,23 @@ test('one tap deletes published, joint and fixed jars without destroying transac
   assert.deepEqual(store.jarChoices(),{});
   assert.equal((await api().familyGet({})).views.a.jars.length,0);
   assert.equal((await api().familyGet({})).items.length,1);
-  const fixed=page('pages/fixed/index');
-  fixed.edit(tap({}));
-  fixed.setData({name:'父亲节',amount:'600',index:3,anchor:'2026-06-21'});
-  await fixed.save();
-  assert.equal(fixed.data.error,'');
-  view.render();
-  const cycle=view.data.jars.cycles[0];
-  assert.equal(cycle.name,'父亲节');
-  await view.deleteJar(tap({key:cycle.key}));
-  assert.equal(view.data.error,'');
-  assert.equal(view.data.jars.cycles.length,0);
-  assert.equal(store.notebook().rows.length,1);
   const next=load();await next.ensureOnline();
   assert.equal(next.notebook().rows.length,1);
-  assert.equal(require('../miniprogram/lib/fixed').list(next.status()).length,0);
 });
 
-test('normal form suggests a subcategory and a budget, and respects explicit choices after note changes',async t=>{
+test('normal form suggests a subcategory and a custom jar, and respects explicit choices after note changes',async t=>{
   const {load,page}=fixture(t);
   const store=load();
   await store.connect();
-  const fixed=page('pages/fixed/index');
-  fixed.edit(tap({}));
-  fixed.setData({name:'母亲节',amount:'600',index:3,anchor:'2026-05-10'});
-  await fixed.save();
+  await store.updateJournal(book=>{
+    book.catalog={...(book.catalog||{added:[],hidden:[],tags:{}}),
+      jars:[{key:'custom-gift',name:'人情礼物',cents:60000,cadence:'year',paths:['人情往来 / 礼物']}]};
+  });
   const entry=page('pages/entry/index');
   const type=(key,value)=>entry.input({...tap({key}),detail:{value}});
   type('note','母亲节给妈妈买鲜花');
   assert.equal(entry.data.autoCategory,'人情往来 / 礼物');
-  assert.equal(entry.data.personalJar,'母亲节');
+  assert.equal(entry.data.personalJar,'人情礼物');
   type('amount','268');
   await entry.save();
   assert.equal(entry.data.error,'');
@@ -1847,4 +1819,80 @@ test('custom dates bound bulk confirmation, review reminders, paired dates and t
   assert.ok(exp.rows.every(r=>r.date===start));
   exp.range(tap({index:2}));
   assert.equal(exp.data.count,5);
+});
+
+test('history uses category titles for manual, imported and unclassified records across lists and refunds', async t=>{
+  const {load,page}=fixture(t);
+  const store=load();
+  await store.connect();
+  const [bill]=rows(1);
+  await store.importEntries([bill]);
+  await store.updateJournal(book=>{
+    book.rows.push({id:'mold0001',date:bill.date,channel:'cash',kind:'expense',category:'待分类',note:'XYZ-378',cents:600});
+  });
+  const home=page('pages/home/index');
+  home.pickMonth({detail:{value:'2026-01'}});
+  const statement=page('statements/index',{month:'2026-01'});
+  const refund=page('pages/entry/index');
+  refund.select(tap({key:'kind',value:'refund'}));
+  refund.chooseOrder();
+  const small=r=>[r.label,r.memo];
+  for(const list of [home.data.recent,statement.data.details,refund.data.orders]){
+    assert.deepEqual(small(list.find(r=>r.key===bill.key)),['餐饮 / 午餐','食堂']);
+    assert.deepEqual(small(list.find(r=>r.key==='manual:mold0001')),['待分类','XYZ-378']);
+  }
+  refund.pickOrder(tap({key:bill.key}));
+  assert.deepEqual(small(refund.data.original),['餐饮 / 午餐','食堂']);
+  statement.mode(tap({mode:'对账'}));
+  statement.section(tap({tab:'done'}));
+  assert.equal(statement.data.check.cards[0].name,'待分类');
+  assert.match(statement.data.check.cards[0].info,/XYZ-378/);
+  assert.equal(store.notebook().rows[0].note,'XYZ-378');
+});
+
+test('home and history use the recycle bin with cancellation, refund protection, and a stale-key check',async t=>{
+  const {load,page}=fixture(t);
+  const store=load();
+  await store.connect();
+  const [bill]=rows(1);
+  await store.importEntries([bill]);
+  const note=page('pages/entry/index');
+  note.setData({date:bill.date,channel:'cash',amount:'55',note:'街角小店',category:'餐饮 / 早餐'});
+  await note.save();
+  const key='manual:'+note.id;
+  const refund=page('pages/entry/index',{refundOf:encodeURIComponent(key)});
+  refund.setData({amount:'5',date:bill.date});
+  await refund.save();
+  const history=page('statements/index',{month:'2026-01'});
+  const home=page('pages/home/index');
+  home.pickMonth({detail:{value:'2026-01'}});
+  let toast;
+  wx.showToast=({title})=>{toast=title;};
+  await home.removeRecent(tap({key}));
+  assert.match(toast,/解除关联/);
+  assert.equal(store.notebook().rows.length,2);
+  const accept=wx.showModal;
+  wx.showModal=o=>o.success({confirm:false});
+  await history.removeDetail(tap({key:bill.key}));
+  assert.equal(history.data.count,3);
+  wx.showModal=accept;
+  await history.removeDetail(tap({key:'manual:'+refund.id}));
+  assert.equal(history.data.count,2);
+  await home.removeRecent(tap({key}));
+  assert.match(toast,/记录已变更/);
+  assert.equal(home.data.recentCount,2);
+  await home.removeRecent(tap({key}));
+  assert.equal(home.data.recentCount,1);
+  history.onShow();
+  await history.removeDetail(tap({key:bill.key}));
+  assert.equal(store.checkedLedger().rows.length,0);
+  const account=page('pages/account/index');
+  const trash=account.data.removed;
+  assert.equal(trash.length,3);
+  assert.equal(trash.find(r=>r.key===key).memo,'街角小店');
+  assert.equal(trash.find(r=>r.key===key).label,'餐饮 / 早餐');
+  assert.equal(trash.find(r=>r.key===bill.key).label,'餐饮 / 午餐');
+  await account.bringBack(tap({key}));
+  await account.bringBack(tap({key:bill.key}));
+  assert.equal(store.checkedLedger().rows.length,2);
 });

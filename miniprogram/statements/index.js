@@ -8,9 +8,9 @@ const classification = require('../lib/classification');
 const { calendar, breakdown, selectRows, periodSummary } = require('./report');
 const jars = require('../lib/jars');
 const check = require('./check');
-const { isQing } = require('../lib/history');
+const { isQing, qingDetails } = require('../lib/history');
 const { includesDay, rangeLabel, rangeQuery, fromQuery } = require('../lib/bill-dates');
-const { totals, line, moveLine, cash:asMoney } = require('../lib/ledger-view');
+const { totals, line, moveLine, dayHeaders, cash:asMoney } = require('../lib/ledger-view');
 const kindNames = {
   expense: '支出',
   refund: '退款',
@@ -20,6 +20,7 @@ const kindNames = {
   duplicate: '重复',
 };
 Page({
+  closeSwipe:require('../lib/swipe').closeSwipe,
   ...check.actions,
   ...require('./organize'),
   ...require('./dates').actions,
@@ -99,11 +100,13 @@ Page({
     if (this.resolvePass) this.resolvePass(null);
   },
   render() {
+    this.closeSwipe();
     this.result = store.checkedLedger();
     const book=store.notebook();
     if(this.owner&&this.owner!==store.agentScope()){this.chosen=null;this.undoTags=null;this.setData({batch:false,dateRange:null,datePickerOpen:false,keyword:""})}
     this.setData({undoReady:!!this.undoTags&&this.undoTags.revision===book.revision});
     this.revision = book.revision;
+    this.listToken = store.importToken(this.revision);
     this.owner = store.agentScope();
     const split=this.data.mode==='统计'||['category','jar'].includes(this.data.scope?.kind);
     const all=split?require('../lib/allocation').expand(this.result.rows):this.result.rows;
@@ -125,7 +128,7 @@ Page({
     this.monthRows = scope?.kind==='category'?breakdownRows:rows;
     const credits = rows.filter(r=>r.reportKind==='refund');
     if (scope?.kind === 'jar') {
-      const defs = jars.definitions(jars.settingsFor(store.status(),store.notebook().catalog?.jars));
+      const defs = jars.definitions(jars.customSettings(store.notebook().catalog?.jars, month));
       const assigned = jars.assignments(defs, all, store.jarChoices());
       this.monthRows = rows.filter((row) => assigned.get(row.key) === scope.key);
       this.setData({ scopeTitle: defs.find((item) => item.key === scope.key)?.name || '钱罐流水' });
@@ -195,11 +198,6 @@ Page({
       if (item) this.drill({currentTarget:{dataset:{key:item.key,kind:this.data.incomeStats?'income':'category'}}});
     }).exec();
   },
-  askReport() {
-    if (this.data.busy || this.data.annual || this.data.dateRange) return;
-    if (this.fromAssistant === this.data.month) return wx.navigateBack();
-    wx.navigateTo({url:'/pages/assistant/index?from=stats&month='+this.data.month});
-  },
   toggleRefunds() {
     this.setData({refundsOnly:!this.data.refundsOnly,limit:60,keyword:''});
     this.refreshDetails();
@@ -218,7 +216,7 @@ Page({
     const items = selected.map(e => ({
       ...line(e), sortKey: e.date + (e.time || '24'), shortDate:this.data.dateRange?e.date:e.date.slice(5), picked:!!this.chosen?.has(e.key),
       allocation:e.splitConflict?'金额已变，请重新拆分':e.parts?'已拆 '+e.parts.length+' 项':e.originalKey?'拆分明细':'',
-      origin:isQing(e) ? [e.description, e.reason].filter(Boolean).join(' · ') : '',
+      origin:isQing(e) ? [qingDetails(e).book, e.reason].filter(Boolean).join(' · ') : '',
     }));
     const scope = this.data.scope;
     const showMoves = !this.data.refundsOnly && !this.data.batch && (!scope || ['day', 'fund'].includes(scope.kind));
@@ -239,7 +237,7 @@ Page({
       scopeAmount: this.data.scope?.kind === 'income' ? totals(selected).income : asMoney(summary.spend - summary.refund),
       count: items.length,
       more: items.length > this.data.limit,
-      details: items.slice(0, this.data.limit),
+      details: dayHeaders(items.slice(0, this.data.limit), selected, require('../lib/engine').CashPlan.today()),
     });
   },
   periodType(e) {
@@ -478,6 +476,9 @@ Page({
     wx.navigateTo({url:'/pages/entry/index?bill=' + encodeURIComponent(row.key),
       events:{saved:month => { if (!this.data.scope && !this.data.dateRange) this.setData({month}); }}});
   },
+  removeDetail(e) {
+    return require('../lib/remove-record').removeFromList(store,this,this.data.details,e.currentTarget.dataset.key);
+  },
   moreActions(e) {
     if (this.data.busy) return;
     const key=e.currentTarget.dataset.key.split('~')[0];
@@ -489,19 +490,26 @@ Page({
     }
     const allocate=()=>wx.navigateTo({url:'/statements/assets?key='+encodeURIComponent(key)});
     if (row?.source === 'manual') {
+      const defs = row.reportKind === 'expense'
+        ? jars.definitions(jars.customSettings(store.notebook().catalog?.jars))
+        : [];
       const options = ['修改手记', '查看对账','账户、拆分与报销'];
-      if(row.reportKind==='expense')options.push('调整钱罐','修改分类');
+      if(row.reportKind==='expense'){
+        if(defs.length)options.push('调整钱罐');
+        options.push('修改分类');
+      }
       return wx.showActionSheet({ itemList: options, success: ({ tapIndex }) => {
-        if(tapIndex===2)return allocate();
-        if(tapIndex===3)return this.chooseCorrection(key,'jar',jars.definitions(jars.settingsFor(store.status(),store.notebook().catalog?.jars)));
-        if(tapIndex===4)return this.category(row);
-        if (tapIndex === 0) this.openEntry({ currentTarget: { dataset: { id: row.manualId } } });
-        else if (tapIndex === 1) wx.navigateTo({url: '/statements/index?check=1&month=' + row.date.slice(0,7)});
+        const picked=options[tapIndex];
+        if(picked==='账户、拆分与报销')return allocate();
+        if(picked==='调整钱罐')return this.chooseCorrection(key,'jar',defs);
+        if(picked==='修改分类')return this.category(row);
+        if (picked === '修改手记') this.openEntry({ currentTarget: { dataset: { id: row.manualId } } });
+        else if (picked === '查看对账') wx.navigateTo({url: '/statements/index?check=1&month=' + row.date.slice(0,7)});
       } });
     }
     if (!row) return;
     const defs = ['expense', 'refund'].includes(row?.reportKind)
-      ? jars.definitions(jars.settingsFor(store.status(),store.notebook().catalog?.jars))
+      ? jars.definitions(jars.customSettings(store.notebook().catalog?.jars))
       : [];
     const itemList = ['修改收支用途', '修改分类'];
     if (defs.length) itemList.push('调整钱罐');

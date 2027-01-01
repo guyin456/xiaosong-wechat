@@ -4,6 +4,7 @@ const { CashPlan } = require('../../lib/engine');
 const { dashboard, cash, periods, recentRange, recentPage } = require('../../lib/ledger-view');
 
 Page({
+  closeSwipe:require('../../lib/swipe').closeSwipe,
   data: { locked:true, preview:null, lockError:'', busy:false, recent:[], periods, rangeOpen:false, customOpen:false, rangeError:'' },
   onShow() {
     this.visible = true;
@@ -80,7 +81,11 @@ Page({
     this.setData(list);
     wx.pageScrollTo?.({selector:'#recent',duration:130});
   },
+  removeRecent(e) {
+    return require('../../lib/remove-record').removeFromList(store,this,this.data.recent,e.currentTarget.dataset.key);
+  },
   render() {
+    this.closeSwipe();
     if (this.owner !== store.agentScope()) {
       if (this.data.lockError) this.setData({lockError:''});
       this.owner = store.agentScope();
@@ -105,18 +110,13 @@ Page({
     const build=()=>{
       const tools=store.notebook().tools;
       const view=dashboard(store.checkedLedger(),today,this.chosen || undefined,this.filter,this.recentIndex,tools);
-      const due=view.isCurrent?require('../../lib/fixed').due(state,store.checkedLedger().rows,today,store.notebook()):[];
-      if(due.length)view.pending+=due.length;
-      const goal=store.savingGoal();
-      const through=[today.slice(0,7),view.month].sort()[0];
-      const saved=goal?require('../../lib/savings').savedThrough(goal,through):0;
-      const saving=goal?{name:goal.name,percent:Math.min(100,Math.floor(saved*100/goal.cents)),
-        left:cash(Math.max(0,goal.cents-saved))}:null;
       const funds=(Object.keys(tools?.accounts||{}).length||Object.keys(tools?.debts||{}).length)?require('../../lib/finance-tools').snapshot(
         tools,store.checkedLedger().rows,view.month,today):null;
-      return {...view,saving,funds:funds&&(funds.list.length||funds.debts.length)?cash(funds.total):'',unassigned:funds?.unassigned||0};
+      return {...view,funds:funds&&(funds.list.length||funds.debts.length)?cash(funds.total):'',unassigned:funds?.unassigned||0};
     };
     const view=!this.chosen && !this.filter && !this.recentIndex ? store.homeView(today,build) : build();
+    this.revision=store.notebook().revision;
+    this.listToken=store.importToken(this.revision);
     this.recentIndex=view.recentPage;
     this.setData({locked:false,signedOut:false,preview:null,lockError:'',cloud:state.cloud,syncing:state.syncing,syncMessage:state.syncMessage,...view});
   },
@@ -170,7 +170,7 @@ Page({
     const { to, day, id, bill, move } = e.currentTarget.dataset;
     const month = this.data.month;
     const path = { assets:'/statements/assets?month='+month,entry:'/pages/entry/index' + (this.chosen && !this.data.isCurrent ? '?date=' + month + '-01' : ''), account:'/pages/account/index', family:'/pages/family/index?month=' + month,
-      savings:'/pages/savings/index?month='+month, assistant:'/pages/assistant/index?month=' + month, jars:'/pages/overview/index?month=' + month, imported:'/statements/index?month=' + (this.data.job?.month || month), bills:'/statements/index?month=' + month + require('../../lib/bill-dates').rangeQuery(this.data.period),
+      assistant:'/pages/assistant/index?month=' + month, jars:'/pages/overview/index?month=' + month, imported:'/statements/index?month=' + (this.data.job?.month || month), bills:'/statements/index?month=' + month + require('../../lib/bill-dates').rangeQuery(this.data.period),
       summary:'/statements/index?stats=1&month=' + month,
       check:'/statements/index?check=1&month=' + this.data.pendingMonth }[to];
     if (this.data.locked && to !== 'account' && (to !== 'entry'||this.data.signedOut)) return;

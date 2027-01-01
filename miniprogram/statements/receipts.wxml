@@ -7,7 +7,8 @@
  </view>
  <view class="warn" wx:if="{{error}}">{{error}}</view>
  <view class="sheet" wx:for="{{lines}}" wx:key="id">
-  <view class="row"><text class="title">{{item.row.note}}</text><text class="amount">{{item.value}}</text></view>
+  <view class="row"><text class="record-title">{{item.path || item.row.category}}</text><text class="amount">{{item.value}}</text></view>
+  <view class="record-memo" wx:if="{{item.row.note}}">{{item.row.note}}</view>
   <view class="hint">{{item.info}}{{item.duplicate?' · 疑似重复':''}}</view>
   <picker wx:if="{{item.options.length>1}}" range="{{item.options}}" value="{{item.selected}}" data-i="{{index}}" disabled="{{busy||item.saved}}" bindchange="chooseFund">
    <view class="row"><text class="hint">资金渠道</text><text>{{item.options[item.selected]}} <view class="chevron"/></text></view>

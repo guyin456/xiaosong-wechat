@@ -3,7 +3,8 @@ const qing = require('./qing');
 const store = require('../lib/store');
 const ui = require('../lib/ui');
 const { kinds } = require('../lib/journal');
-const { cash } = require('../lib/ledger-view');
+const { cash, recordText } = require('../lib/ledger-view');
+const { original } = require('../lib/classification');
 const distinct = list => [...new Set(list)];
 const pageSize = 24;
 
@@ -214,9 +215,9 @@ Page({
     const start = page * pageSize;
     const detail = list.slice(start, start + pageSize).map((v,i) => {
       const e = skip ? v.entry : v;
-      const label = e?.merchant || v.date || '无有效日期';
-      const info = skip ? [v.date, '第 ' + v.number + ' 行', v.reason].filter(Boolean).join(' · ') :
-        [e.date, kinds[e.kind], e.description || e.category].filter(Boolean).join(' · ');
+      const {label,memo} = e ? recordText({...e,categoryPath:original(e)}) : {label:v.date || '无有效日期'};
+      const info = skip ? [memo,v.date, '第 ' + v.number + ' 行', v.reason].filter(Boolean).join(' · ') :
+        [memo,e.date, kinds[e.kind], e.description].filter(Boolean).join(' · ');
       const option = skip && v.similar ? '是另一笔，加入预览' : (!skip && e.chosenKind ? '撤销单独导入' : '');
       return { id:start + i, label, info, option, key:e?.key || '', amount:e ? cash(e.cents) : '' };
     });

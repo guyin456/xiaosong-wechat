@@ -42,6 +42,7 @@
   </block>
   <view class="section"><text class="section-title">数据管理</text></view>
   <view class="sheet list-sheet">
+    <button wx:if="{{pre2027}}" class="menu-row" bindtap="purgePre2027" disabled="{{busy || locked}}"><view>清理 2027 年前记录<view class="row-note">共 {{pre2027}} 笔 · 保留 2027 年起记录和当前余额</view></view><view class="chevron"></view></button>
     <button wx:if="{{online && info.encrypted}}" class="menu-row" bindtap="encrypt" disabled="{{busy}}"><view>检查并加密旧记录<view class="row-note">已同步的个人规划、流水和手记</view></view><view class="chevron"></view></button>
     <button class="menu-row" bindtap="clearChat" disabled="{{busy || locked}}"><view>清空当前会话<view class="row-note">保留已经保存的资金规划</view></view><view class="chevron"></view></button>
     <button class="menu-row" bindtap="clearCloud" disabled="{{busy}}"><view>清除微信账本缓存<view class="row-note">仅清理此设备，同时退出云账本</view></view><view class="chevron"></view></button>

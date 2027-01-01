@@ -102,7 +102,7 @@
       </view>
       <view class="sheet list-sheet" wx:if="{{detail.length}}">
         <view class="row line" wx:for="{{detail}}" wx:key="id">
-          <view class="label">{{item.label}}<view class="row-note">{{item.info}}</view>
+          <view class="label"><view class="record-title">{{item.label}}</view><view class="row-note">{{item.info}}</view>
             <button wx:if="{{item.option}}" class="link" disabled="{{busy}}" bindtap="separate" data-key="{{item.key}}">{{item.option}}</button>
           </view>
           <view class="amount">{{item.amount}}</view>

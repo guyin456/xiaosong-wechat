@@ -99,9 +99,6 @@ Page({
       ready: (path) => this.clipReady(path),
     };
     this.restore();
-    if (!this.data.locked && this.from==='entry' && !this.data.text) this.openComposer('记一笔 ');
-    if (!this.data.locked && this.from === 'stats') this.openComposer(this.data.reviewPrompt);
-    this.getOpenerEventChannel?.()?.on?.('compose',text=>this.openComposer(text));
   },
   chooseMonth(e) {
     const month=e.detail.value;
@@ -357,13 +354,7 @@ Page({
     const target = e.currentTarget.dataset.to;
     if (target === 'stats') {
       const month = e.currentTarget.dataset.month || this.data.month;
-      if (this.from === 'stats' && month === this.entryMonth) return wx.navigateBack();
-      return wx.navigateTo({url:'/statements/index?stats=1&from=assistant&month='+month});
-    }
-    if (target === 'summary') {
-      if (this.from === 'jars' && this.data.month === this.entryMonth) return wx.navigateBack();
-      wx.navigateTo({ url:'/pages/overview/index?from=assistant&month='+this.data.month, events:{ compose:text => this.openComposer(text) } });
-      return;
+      return wx.navigateTo({url:'/statements/index?stats=1&month='+month});
     }
     if (target === 'assistant') wx.navigateTo({ url:'/pages/account/index?assistant=1' });
     if (target === 'account') wx.navigateTo({ url:'/pages/account/index' });

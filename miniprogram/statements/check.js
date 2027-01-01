@@ -2,7 +2,7 @@ const store = require('../lib/store');
 const ui = require('../lib/ui');
 const { byMonth, sourceName, familyKey } = require('../lib/reconcile');
 const { kinds, channels } = require('../lib/journal');
-const { cash:value } = require('../lib/ledger-view');
+const { cash:value, recordText } = require('../lib/ledger-view');
 const hints = {
   check: '疑似重复的手记暂不计入，确认是两笔后再分开。',
   missing: '已计入，还没匹配到支付流水。',
@@ -11,17 +11,19 @@ const hints = {
 };
 const billName = (bill) => bill.overrideNote || bill.merchant || bill.description || bill.reportCategory;
 function billView(bill) {
-  return { key: bill.key, label: billName(bill), amount: value(bill.cents),
-    info: [bill.date, bill.time?.slice(0,5), sourceName(bill), kinds[bill.reportKind] || bill.reason].filter(Boolean).join(' · ') };
+  const {label,memo} = recordText({...bill,manualNote:''});
+  return { key: bill.key, label, amount: value(bill.cents),
+    info: [memo,bill.date, bill.time?.slice(0,5), sourceName(bill), kinds[bill.reportKind] || bill.reason].filter(Boolean).join(' · ') };
 }
-function card(item) {
+function card(item, classified) {
   const { row, state, choices = [], bill, explicit } = item;
   const tag = state === 'separate' ? row.channel === 'cash' ? '现金' : '单独计入'
     : state === 'matched' ? explicit ? '已确认' : '自动匹配' : state === 'missing' ? '仅手记'
     : choices.length > 1 ? choices.length + ' 笔相似' : choices[0]?.reason || '请重新核对';
   const amount = choices[0]?.bill.cents ?? bill?.cents;
-  return { id: row.id, state, tag, name: row.note || row.category, amount: value(row.cents),
-    info: row.date + ' · ' + channels[row.channel] + ' · ' + kinds[row.kind],
+  const {label,memo} = recordText({...row,categoryPath:classified?.categoryPath});
+  return { id: row.id, state, tag, name:label, amount: value(row.cents),
+    info: [memo,row.date,channels[row.channel],kinds[row.kind]].filter(Boolean).join(' · '),
     bill: bill ? billView(bill) : choices.length === 1 ? billView(choices[0].bill) : null,
     gap: amount && amount !== row.cents && choices.length <= 1 ? '相差 ' + value(Math.abs(amount - row.cents)) : '',
     cash: row.channel === 'cash', choices: choices.length };
@@ -36,8 +38,11 @@ function monthView(result, month, selected, limit) {
   };
   const labels = { check: '待核对', missing: '仅手记', only: '仅账单', done: '已处理' };
   const tab = selected && counts[selected] ? selected : Object.keys(counts).find((key) => counts[key]) || 'done';
+  const byManualId = new Map();
+  for (const row of result.rows) if (row.manualId) byManualId.set(row.manualId,row);
   const cards = (tab === 'done' ? part.matched.concat(part.separate) : tab === 'only' ? [] : part[tab])
-    .slice().sort((a,b) => b.row.date.localeCompare(a.row.date)).slice(0,limit).map(card);
+    .slice().sort((a,b) => b.row.date.localeCompare(a.row.date)).slice(0,limit)
+    .map(item=>card(item,byManualId.get(item.row.id)));
   const list = tab === 'check' ? part.reviews : tab === 'only' ? part.only : tab === 'done' ? part.confirmed : [];
   const extra = list.slice().sort((a,b) => b.date.localeCompare(a.date)).slice(0, limit - cards.length).map(billView);
   return { tab, cards, extra, more: counts[tab] > limit, hint: hints[tab],
@@ -53,30 +58,6 @@ function share(row) {
 const matching=require('../lib/matching');
 const {includesDay}=require('../lib/bill-dates');
 const actions = {
-  fixedDue(e){
-    const key=e.currentTarget.dataset.key;
-    this.setData({openedDue:key===this.data.openedDue?'':key});
-  },
-  payDue(e){
-    const rule=this.data.due.find(x=>x.key===e.currentTarget.dataset.key);
-    if(!rule||this.owner!==store.agentScope())return;
-    wx.navigateTo({url:'/pages/entry/index?fixed=1',success:res=>res.eventChannel.emit('charge',{
-      jar:rule.key,name:rule.name,amount:String(rule.cents/100)})});
-  },
-  async linkDue(e){
-    const {key,bill}=e.currentTarget.dataset;
-    const rule=this.data.due.find(x=>x.key===key),candidate=rule?.choices.find(x=>x.key===bill);
-    if(this.data.busy||!candidate)return;
-    const revision=this.revision,owner=this.owner,plan=store.status().revision;
-    if(!await ui.confirm('认领本次实付？',candidate.label+' '+candidate.amount+' 将转入「'+rule.name+'」钱罐。只调整这笔的个人归属，不新增支出，不更改以后各期金额。','关联'))return;
-    this.setData({busy:true,error:''});
-    try{
-      if(plan!==store.status().revision)throw Error('固定开销已变更，请刷新。');
-      await store.setJar(bill,key,revision,owner);
-      ui.toast('已关联实付');
-    }catch(e){this.setData({error:e.message})}
-    finally{this.setData({busy:false});this.render()}
-  },
   async reviewShared(event){
     const {key,skip}=event.currentTarget.dataset;
     const issue=this.result.household?.find(x=>x.key===key),family=store.familyLink();
@@ -108,14 +89,8 @@ const actions = {
     const shared=(this.result.household||[]).filter(x=>includesDay(x.date,period)).map(x=>({
       key:x.key,parent:!!x.parent,label:x.parent?'已共享原单的退款':x.month+' 已共享 '+value(x.old),
       summary:x.date+' · '+value(x.cents)}));
-    const today=require('../lib/engine').CashPlan.today();
-    const currentMonth=today.slice(0,7);
-    const showDue=this.data.dateRange ? (!period.end||period.end>=currentMonth+'-01') : period===currentMonth;
-    const due=showDue ? require('../lib/fixed').due(store.status(),this.result.rows,today,store.notebook())
-      .filter(x=>includesDay(x.date,period))
-      .map(x=>({...x,amount:value(x.cents),choices:x.choices.map(k=>billView(this.result.rows.find(r=>r.key===k)))})):[];
-    this.setData({due});
-    check.pending+=shared.length+due.length;
+    this.setData({due:[]});
+    check.pending+=shared.length;
     const unresolved=matching.attention(this.result.rows,period);
     check.pending+=unresolved.length;
     this.setData({check,shared,attention:unresolved.slice(0,this.checkLimit||24).map(r=>({...billView(r),hint:r.reportKind==='refund'?'待关联退款':'待分类'})),moreAttention:unresolved.length>(this.checkLimit||24)});
@@ -151,7 +126,7 @@ const actions = {
     const item = this.result.cases.find((entry) => entry.row.id === id);
     if (!item) return;
     this.current = item;
-    this.setData({ looking: card(item), lookup: '' });
+    this.setData({ looking: card(item,this.result.rows.find(r=>r.manualId===id)), lookup: '' });
     this.filterBills();
   },
   filterBills(event) {

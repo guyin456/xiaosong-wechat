@@ -13,7 +13,8 @@ Page({
   onShow() { if (!this.data.busy) return this.refresh(); },
   async refresh() {
     const status = store.status();
-    this.setData({ online: status.connected,  speech: store.speechAllowed(), ai: store.aiPreferences(),
+    const pre2027 = (status.cloud && !status.connected) ? 0 : store.countBefore('2027-01-01').total;
+    this.setData({ online: status.connected, pre2027, speech: store.speechAllowed(), ai: store.aiPreferences(),
       locked: status.cloud && !status.connected, legacy:!!['profile','ledger','journal'].some(k=>wx.getStorageSync('squirrel-v1-device-'+k)),
       oldFamily:!!wx.getStorageSync('squirrel-family-device-v1'),scopeName:'个人账本', info: null, log: [], stats: [] });
     if (!cloudEnv || status.signedOut) return;
@@ -78,6 +79,17 @@ Page({
       if (!await ui.confirm('再次确认', '未备份的本机家庭草稿无法恢复。', '永久清空')) return;
       require('../../lib/family-storage').clear();
       ui.toast('已清空家庭草稿');
+    });
+  },
+  purgePre2027() {
+    return this.run(async () => {
+      const counts = store.countBefore('2027-01-01');
+      if (!counts.total) return ui.toast('已没有 2027 年以前的记录');
+      const detail = '将永久删除本账号 2027-01-01 之前的 ' + counts.total + ' 笔历史记录（含已同步到家庭账本的本人旧记录），同时保留 2027 年起的全部记录和当前各账户余额，并清理旧版预算残留。';
+      if (!await ui.confirm('清理 2027 年前记录？', detail, '确认清理')) return;
+      const res = await store.purgeBefore('2027-01-01', (progress) => this.setData({ progress }));
+      const total = res.removedBills + res.removedManual;
+      await ui.message('清理完成', '已清理 ' + total + ' 笔个人历史记录' + (res.removedFamily ? '及 ' + res.removedFamily + ' 笔家庭旧记录' : '') + '，当前账户余额与 2027 年起的记录均已保留。');
     });
   },
   clearLocal() {

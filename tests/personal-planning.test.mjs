@@ -189,8 +189,8 @@ test('end to end: consent, saved salary without balance, new chat, new device, u
   f.choice.offline=true;
   await home.submit('帮我规划下个月');
   assert.match(home.data.messages.at(-1).text,/6,400/);
-  const account=f.account();
-  await account.forgetStarter();
+  await store.saveProfile(null, store.status().revision, null);
+  store.clearChat();
   assert.equal(store.status().starter,null);
   assert.equal(store.agentState(),null);
   assert.equal((await f.api('one').getPlan()).starter,undefined);
@@ -213,22 +213,15 @@ test('offline fallback reads named commitments, preserves net basis and avoids w
   await home.submit('帮我规划下个月');
   assert.equal(home.data.messages.at(-1).card.value,'¥7,000');
 });
-test('old device drafts only become personal facts through explicit review',async t=>{
+test('old device drafts do not become personal facts without explicit save',async t=>{
   const f=fixture(t), store=f.store(), home=f.home();
-  // Simulate the original local-only choice before creating a legacy draft.
   f.choice.confirm=false;
   await home.submit('每月到手12000，房租3000');
   assert.equal(store.status().starter,null);
   store.setAI('chat',true);
-  store.setAI('planning',true);
   const account=f.account();
-  assert.equal(account.data.canSaveDraft,true);
-  f.choice.confirm=false;
-  await account.saveDraftFacts();
+  assert.equal(account.saveDraftFacts,undefined);
   assert.equal(store.status().starter,null);
-  f.choice.confirm=true;
-  await account.saveDraftFacts();
-  assert.equal(store.status().starter.facts.pay,12000);
   assert.equal(f.payloads.length,0);
 });
 test('fresh ledger makes a text-free readiness check, then one consent enables all three and persists',async t=>{

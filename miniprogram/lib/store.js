@@ -134,7 +134,7 @@ function checkedLedger() {
 // journal edits bump its revision. Local rewrites also change the batch IDs.
 let home = null;
 function homeStamp(scope,uid,today,revision,count,version,index,plan,link) {
-  return JSON.stringify([7,scope,uid,today,revision,count,version,index,plan,link?.id,link?.linked]);
+  return JSON.stringify([8,scope,uid,today,revision,count,version,index,plan,link?.id,link?.linked]);
 }
 function homeView(today, build) {
   context();
@@ -181,12 +181,23 @@ function rememberFamily(link, owner) {
     if (!link || link.id !== familySnapshot?.id) familySnapshot = null;
   }
 }
-async function syncFamilyFunds(force = false) {
+const hasFunds = book => Object.keys(book.tools?.accounts || {}).length || Object.keys(book.tools?.debts || {}).length;
+let fundsQueue = Promise.resolve();
+function syncFamilyFunds(force = false, clearLast = false) {
+  // A slow response to an earlier switch must not overwrite a newer balance.
+  const scope = active, familyId = currentFamily?.id;
+  const job = fundsQueue.then(() => {
+    if (scope !== active || familyId !== currentFamily?.id) return false;
+    return publishFamilyFunds(force,clearLast);
+  });
+  fundsQueue = job.catch(() => {});
+  return job;
+}
+async function publishFamilyFunds(force,clearLast) {
   context();
   if (!connected || !currentFamily?.id || currentFamily.autoFunds === false || active === 'device') return false;
   const book = notebook();
-  const hasFunds = Object.keys(book.tools?.accounts || {}).length || Object.keys(book.tools?.debts || {}).length;
-  if (!hasFunds) return false;
+  if (!hasFunds(book) && !clearLast) return false;
   const today = CashPlan.today();
   const finance = require('./finance-tools');
   const report = finance.balances(book.tools, checkedLedger().rows, today);
@@ -258,9 +269,8 @@ async function updateJournal(change, expectedRevision, expectedScope, family) {
     if(saved.tools?.pins)wx.removeStorageSync(PREFIX+scope+'-jar-choices');
     if(connected)lastSync=Date.now();
     home = checked = null;
-    if (connected && currentFamily?.id && currentFamily.autoFunds !== false &&
-        (Object.keys(saved.tools?.accounts || {}).length || Object.keys(saved.tools?.debts || {}).length)) {
-      syncFamilyFunds().catch(() => {});
+    if (connected && currentFamily?.id && currentFamily.autoFunds !== false && (hasFunds(saved) || hasFunds(old))) {
+      syncFamilyFunds(false,!hasFunds(saved)).catch(() => {});
     }
     return saved;
   } finally { writingNotes = false; }
@@ -300,8 +310,8 @@ function ownEntries(entries) {
   return normalized;
 }
 let ledgerRevision = 0;
-function importToken() {
-  return [agentScope(), generation, ledgerRevision, notebook().revision].join('/');
+function importToken(revision = notebook().revision) {
+  return [agentScope(), generation, ledgerRevision, revision].join('/');
 }
 function saveLedger(entries) {
   const old = read(active + '-ledger', {}),
@@ -528,7 +538,7 @@ async function waitForBills() {
   if (background) await background;
   if (syncMessage) throw new Error(syncMessage);
 }
-async function connect(enroll = false, expected = '') {
+async function connect(enroll = false, expected = '', forceDownload = false) {
   context();
   const attempt = ++generation;
   background = null;
@@ -547,8 +557,8 @@ async function connect(enroll = false, expected = '') {
   const cache = await verifiedCache(scope,credentials.actor,info,attempt,
     !connected && active===scope && !!expected && session.catalogSync===true);
   assertAttempt(attempt);
-  const minimum = Math.max(cache?.entries.length || 0, info?.count || 0);
-  const defer = !!(expected && cache?.entries.length && !cache.current);
+  const minimum = info && Number.isSafeInteger(info.count) ? info.count : Math.max(cache?.entries.length || 0, info?.count || 0);
+  const defer = !!(!forceDownload && expected && cache?.entries.length && !cache.current);
   const reuse = cache?.current || defer;
   const entries = reuse ? cache.entries : info?.count === 0 && !minimum ? [] : await downloadBills(credentials,attempt,minimum);
   assertAttempt(attempt);
@@ -860,6 +870,166 @@ async function correct(key, field, value) {
   else delete e[field];
   saveLedger(entries);
 }
+function countBefore(cutoff = '2027-01-01') {
+  context();
+  const rawBills = ledger().filter((e) => e.date < cutoff);
+  const book = notebook();
+  const manual = book.rows.filter((r) => r.date < cutoff);
+  const moves = Object.values(book.tools?.moves || {}).filter((m) => m.day < cutoff);
+  const trash = Object.values(book.tools?.trash || {}).filter((t) => t?.row?.date < cutoff);
+  return {
+    total: rawBills.length + manual.length + moves.length + trash.length,
+    bills: rawBills.length,
+    manual: manual.length,
+    moves: moves.length,
+    trash: trash.length,
+  };
+}
+function dayBefore(date) {
+  const d = new Date(date + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+async function purgeBefore(cutoff = '2027-01-01', onProgress) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(cutoff))
+    throw new Error('请提供有效的清理日期。');
+  await ensureOnline();
+  await waitForBills();
+  const scope = agentScope();
+  const before = notebook();
+  const rawBills = ledger();
+  const allRows = checkedLedger().rows;
+  const finance = require('./finance-tools');
+  const prevDay = dayBefore(cutoff);
+  const preSnap = Object.keys(before.tools?.accounts || {}).length
+    ? finance.balances(before.tools, allRows, prevDay) : null;
+  const foldedOpenings = new Map();
+  if (preSnap) {
+    for (const acc of preSnap.list) {
+      if (acc.day < cutoff) foldedOpenings.set(acc.id, acc.balance);
+    }
+  }
+  const oldBillKeys = new Set(rawBills.filter((r) => r.date < cutoff).map((r) => r.key));
+  const oldRowIds = new Set(before.rows.filter((r) => r.date < cutoff).map((r) => r.id));
+  const oldKeys = new Set([...oldBillKeys, ...[...oldRowIds].map((id) => 'manual:' + id)]);
+  const preservedRefundBindings = new Map();
+  for (const row of allRows) {
+    if (row.date >= cutoff && row.reportKind === 'refund' && row.refundOf && oldKeys.has(row.refundOf) && row.fundId) {
+      preservedRefundBindings.set(row.manualId ? 'manual:' + row.manualId : row.key, row.fundId);
+    }
+  }
+  const hasJournalChanges = oldRowIds.size > 0 || foldedOpenings.size > 0 ||
+    before.accepted.some((k) => oldKeys.has(k)) ||
+    Object.keys(before.changes || {}).some((k) => oldKeys.has(k)) ||
+    Object.entries(before.refunds || {}).some(([k, v]) => oldKeys.has(k) || oldKeys.has(v)) ||
+    Object.keys(before.catalog?.tags || {}).some((k) => oldKeys.has(k)) ||
+    Object.values(before.tools?.moves || {}).some((m) => m.day < cutoff) ||
+    Object.values(before.tools?.trash || {}).some((t) => t?.row?.date < cutoff) ||
+    ['bindings', 'pins', 'expenses', 'original', 'dismissed'].some((f) =>
+      Object.keys(before.tools?.[f] || {}).some((k) => oldKeys.has(k)));
+  if (hasJournalChanges) {
+    onProgress?.('正在保留当前余额并清理手记…');
+    await updateJournal((draft) => {
+      if (draft.tools?.accounts) {
+        for (const [id, acc] of Object.entries(draft.tools.accounts)) {
+          if (acc.day < cutoff) {
+            if (foldedOpenings.has(id)) acc.opening = foldedOpenings.get(id);
+            acc.day = cutoff;
+            if (acc.asOf && acc.asOf < cutoff) acc.asOf = cutoff;
+          }
+        }
+      }
+      if (draft.tools?.adjusts) {
+        for (const [id, adj] of Object.entries(draft.tools.adjusts)) {
+          if (adj.day < cutoff) delete draft.tools.adjusts[id];
+        }
+      }
+      if (draft.tools?.moves) {
+        for (const [id, move] of Object.entries(draft.tools.moves)) {
+          if (move.day < cutoff) {
+            if (move.feeId) oldRowIds.add(move.feeId);
+            delete draft.tools.moves[id];
+          }
+        }
+      }
+      for (const id of oldRowIds) oldKeys.add('manual:' + id);
+      draft.rows = draft.rows.filter((r) => r.date >= cutoff && !oldRowIds.has(r.id));
+      draft.accepted = draft.accepted.filter((k) => !oldKeys.has(k));
+      if (draft.changes) {
+        for (const k of Object.keys(draft.changes)) if (oldKeys.has(k)) delete draft.changes[k];
+      }
+      if (draft.refunds) {
+        for (const [k, v] of Object.entries(draft.refunds)) {
+          if (oldKeys.has(k) || oldKeys.has(v)) delete draft.refunds[k];
+        }
+      }
+      if (draft.catalog?.tags) {
+        for (const k of Object.keys(draft.catalog.tags)) if (oldKeys.has(k)) delete draft.catalog.tags[k];
+      }
+      for (const mapName of ['bindings', 'pins', 'expenses', 'original', 'dismissed']) {
+        const map = draft.tools?.[mapName];
+        if (!map) continue;
+        for (const k of Object.keys(map)) if (oldKeys.has(k)) delete map[k];
+      }
+      for (const [k, fundId] of preservedRefundBindings) {
+        if (draft.tools?.accounts?.[fundId] && !draft.tools.bindings?.[k]) {
+          finance.set(draft, 'bindings', k, fundId);
+        }
+      }
+      if (draft.tools?.trash) {
+        for (const [k, item] of Object.entries(draft.tools.trash)) {
+          if (oldKeys.has(k) || item?.row?.date < cutoff) delete draft.tools.trash[k];
+        }
+      }
+    }, before.revision, scope);
+  }
+  let removedBills = 0, removedFamily = 0;
+  if (connected) {
+    if (currentFamily?.id) {
+      let done = false, round = 0;
+      while (!done) {
+        onProgress?.('正在清理家庭账本历史记录（第 ' + (++round) + ' 批）…');
+        const res = await request('familyPurgeBefore', { cutoffMonth: cutoff.slice(0, 7) });
+        if (scope !== agentScope()) throw new Error('账本已切换。');
+        removedFamily += res.removed || 0;
+        if (res.sync !== undefined) rememberFamily(res.sync, scope);
+        familySnapshot = null;
+        done = res.done !== false;
+      }
+    }
+    let cursor = '', batch = 0;
+    while (true) {
+      onProgress?.('正在清理历史账单（第 ' + (++batch) + ' 批）…');
+      const res = await request('purgeBillsBefore', { cutoff, cursor });
+      if (scope !== agentScope()) throw new Error('账本已切换。');
+      removedBills += res.removed || 0;
+      if (res.done || !res.next) break;
+      if (res.next <= cursor) throw new Error('清理进度异常，请重试。');
+      cursor = res.next;
+    }
+    const planState = status();
+    if (planState.profile || planState.starter) {
+      onProgress?.('正在清理旧版预算残留…');
+      await saveProfile(null, planState.revision, null).catch(() => {});
+    }
+    wx.removeStorageSync(PREFIX + active + '-last-import');
+    wx.removeStorageSync(PREFIX + active + '-bill-version');
+    onProgress?.('正在重新同步账本…');
+    await connect(false, active.slice(3), true);
+    if (currentFamily?.id && currentFamily.autoFunds !== false) {
+      syncFamilyFunds(true).catch(() => {});
+    }
+  } else {
+    const remaining = rawBills.filter((r) => r.date >= cutoff);
+    removedBills = rawBills.length - remaining.length;
+    saveLedger(remaining);
+    const planState = status();
+    if (planState.profile || planState.starter) {
+      await saveProfile(null, planState.revision, null).catch(() => {});
+    }
+  }
+  return { removedBills, removedManual: oldRowIds.size, removedFamily };
+}
 function deviceDraft() {
   context();
   const was = active;
@@ -897,6 +1067,7 @@ module.exports = {
   composerText,
   saveComposerText, saveReceipt,
   importEntries, importToken, migration,reversible,
+  countBefore, purgeBefore,
   classifyNew,
   correct,
   connect,

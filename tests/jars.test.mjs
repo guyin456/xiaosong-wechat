@@ -59,7 +59,7 @@ test('annual prepayments and refunds follow one jar, with no charge from ignored
   assert.deepEqual(amounts('2027-01', entries, { gift: 'living-rest' }).get('repeat-birthday'), [600, 0, 1200]);
 });
 
-test('overview opens the same bill group and reflects adjustments after returning', async () => {
+test('overview edits jars on tap, drills down via viewJarBills, and reflects adjustments after returning', async () => {
   const data = new Map();
   let pageDef, url;
   globalThis.wx = {
@@ -72,7 +72,10 @@ test('overview opens the same bill group and reflects adjustments after returnin
   globalThis.Page = (definition) => { pageDef = definition; };
   try {
     const store = require('../miniprogram/lib/store.js');
-    await store.saveProfile(profile);
+    await store.updateJournal((book) => {
+      book.catalog = { ...(book.catalog || { added: [], hidden: [], tags: {} }),
+        jars: [{ key: 'custom-rent', name: '房租', cents: 1440000, cadence: 'quarter', paths: ['住房水电 / 房租'] }] };
+    });
     const imported = bills.parseRows([
       ['交易时间', '交易对方', '商品', '收/支', '金额(元)', '交易单号'],
       ['2027-02-23 12:00:00', '住房', '房租', '支出', '14400', 'rent-example'],
@@ -91,9 +94,16 @@ test('overview opens the same bill group and reflects adjustments after returnin
     overview.onShow();
     assert.equal(overview.data.month, finance.today().slice(0, 7));
     overview.monthChange({ detail: { value: overview.data.months.indexOf('2027-02') } });
-    assert.equal(overview.data.jars.cycles.find((item) => item.key === 'fixed-rent').balance, '¥0');
-    overview.openJar({ currentTarget: { dataset: { key: 'fixed-rent', count: 1 } } });
-    assert.equal(url, '/statements/index?kind=jar&month=2027-02&key=fixed-rent');
+    const rentJar = overview.data.jars.monthly.find((item) => item.key === 'custom-rent');
+    assert.equal(rentJar.balance, '¥0');
+    // Tapping the jar card opens jar editing, not bookkeeping.
+    overview.openJar({ currentTarget: { dataset: { key: 'custom-rent', count: 1 } } });
+    assert.equal(overview.data.jarEdit.key, 'custom-rent');
+    assert.equal(url, undefined);
+    overview.cancelJar();
+    // Explicit details button drills into the jar's bills.
+    overview.viewJarBills({ currentTarget: { dataset: { key: 'custom-rent', count: 1 } } });
+    assert.equal(url, '/statements/index?kind=jar&month=2027-02&key=custom-rent&start=2027-01-01&end=2027-02-28');
 
     require('../miniprogram/statements/index.js');
     const ledger = createPage();
@@ -101,13 +111,6 @@ test('overview opens the same bill group and reflects adjustments after returnin
     ledger.onShow();
     assert.equal(ledger.data.scopeTitle, '房租');
     assert.deepEqual(ledger.data.details.map((item) => item.key), [entry.key]);
-    ledger.chooseCorrection(entry.key, 'jar', jars.definitions(profile.settings));
-    const choice = ledger.data.choices.findIndex((item) => item.value === 'living-rest');
-    await ledger.apply({ currentTarget: { dataset: { index: choice } } });
-    assert.equal(ledger.data.count, 0);
-    overview.onShow();
-    assert.equal(overview.data.jars.cycles.find((item) => item.key === 'fixed-rent').balance, '¥14,400');
-    assert.equal(overview.data.jars.monthly.find((item) => item.key === 'living-rest').spent, '¥14,400');
   } finally {
     delete globalThis.Page;
     delete globalThis.wx;

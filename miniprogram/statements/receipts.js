@@ -56,7 +56,7 @@ Page({
         const account=notes.tools?.accounts?.[automatic];
         const options=[account?'自动 · '+account.name:'待分配',...this.accounts.map(a=>a.name)];
         return {line,id:row.id,row,path,duplicate,options,selected:0,share:!!family?.enabled&&!parsed.privateOnly,personal:parsed.privateOnly,
-          value:cash(cents),info:[date,kind==='income'?'收入':'支出',path||category,label].filter(Boolean).join(' · ')};
+          value:cash(cents),info:[date,kind==='income'?'收入':'支出',label].filter(Boolean).join(' · ')};
       });
       this.setData({lines:this.items,canShare:!!family,error:''});
     }catch(e){this.setData({error:e.message,lines:[]})}

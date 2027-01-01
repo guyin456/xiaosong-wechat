@@ -98,6 +98,32 @@ button[disabled] {
 .row-note {
   margin-top: 6rpx;
 }
+.record-list {padding:0}
+.day-head {background:var(--mist);color:var(--caption);padding:16rpx 26rpx;gap:14rpx;font-size:24rpx;font-weight:530}
+.day-head>text:first-child {flex:none}
+.day-summary {color:var(--muted);font-size:23rpx;text-align:right;overflow-wrap:anywhere;font-weight:400}
+.record-row {padding:20rpx 26rpx;min-height:128rpx;gap:18rpx;border-bottom:1rpx solid var(--line)}
+.record-meta {margin-top:4rpx;font-size:22rpx;font-weight:400;color:var(--muted);line-height:1.45;overflow-wrap:anywhere}
+.record-value {text-align:right;max-width:43%;min-width:0}
+.record-value .amount {font-size:31rpx;max-width:none}
+.record-value .amount.fine {font-size:26rpx;max-width:none}
+.record-value .credit {color:var(--mint-ink)}
+.record-title {
+  font-size: 31rpx;
+  font-weight: 600;
+  color: var(--deep);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.record-memo {
+  font-size: 23rpx;
+  font-weight: 400;
+  color: var(--muted);
+  margin-top: 4rpx;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .amount {
   font-weight: 610;
   letter-spacing: -0.5rpx;

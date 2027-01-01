@@ -3,22 +3,9 @@
   <button class="link" bindtap="reviewShared" data-key="{{item.key}}" disabled="{{busy}}">同步到家庭</button></view>
   <button wx:if="{{item.parent}}" class="link" bindtap="reviewShared" data-key="{{item.key}}" data-skip="{{true}}">仅自己可见</button>
 </view>
-<view class="sheet list-sheet" wx:for="{{due}}" wx:key="key">
-  <button class="menu-row" bindtap="fixedDue" data-key="{{item.key}}">
-    <view>{{item.name}} · {{item.amount}}<view class="hint">{{item.date}} 到期，核对是否已付</view></view>
-    <text class="link">{{openedDue===item.key?'收起':'核对'}}</text>
-  </button>
-  <block wx:if="{{openedDue===item.key}}">
-    <view class="hint">仅核对本次实付，后续计划不变。</view>
-    <button wx:for="{{item.choices}}" wx:for-item="bill" wx:key="key" class="menu-row" bindtap="linkDue" data-key="{{item.key}}" data-bill="{{bill.key}}" disabled="{{busy}}">
-      <view>{{bill.label}}<view class="hint">{{bill.info}}</view></view><text>关联 {{bill.amount}}</text>
-    </button>
-    <button class="link wide" data-key="{{item.key}}" bindtap="payDue" disabled="{{busy}}">还没记，新增实付</button>
-  </block>
-</view>
 <view wx:if="{{attention.length}}" class="sheet list-sheet">
   <button class="menu-row" wx:for="{{attention}}" wx:key="key" bindtap="edit" data-key="{{item.key}}">
-    <view>{{item.label}}<view class="hint">{{item.hint}} · {{item.info}}</view></view>{{item.amount}} <view class="chevron"/>
+    <view class="entry-text"><view class="record-title">{{item.label}}</view><view class="hint">{{item.hint}} · {{item.info}}</view></view>{{item.amount}} <view class="chevron"/>
   </button>
   <button wx:if="{{moreAttention}}" bindtap="nextChecks" class="link wide">查看更多</button>
 </view>
@@ -38,11 +25,11 @@
     <button class="link pencil" bindtap="openEntry" data-id="{{item.id}}" disabled="{{busy}}">修改手记</button>
   </view>
   <view class="row detail-line">
-    <view class="entry-text"><view class="entry-name">{{item.name}}</view><view class="row-note">手记 · {{item.info}}</view></view>
+    <view class="entry-text"><view class="record-title">{{item.name}}</view><view class="row-note">手记 · {{item.info}}</view></view>
     <view class="amount">{{item.amount}}</view>
   </view>
   <view wx:if="{{item.bill}}" class="row detail-line">
-    <view class="entry-text"><view class="entry-name">{{item.bill.label}}</view><view class="row-note">{{item.bill.info}}</view></view>
+    <view class="entry-text"><view class="record-title">{{item.bill.label}}</view><view class="row-note">{{item.bill.info}}</view></view>
     <view class="amount">{{item.bill.amount}}</view>
   </view>
   <block wx:if="{{item.state === 'check' || item.state === 'missing'}}">
@@ -58,7 +45,7 @@
 <view wx:if="{{check.extra.length}}" class="sheet list-sheet">
   <view wx:for="{{check.extra}}" wx:key="key" class="extra">
     <view class="row detail-line">
-      <view class="entry-text"><view class="entry-name">{{item.label}}</view>
+      <view class="entry-text"><view class="record-title">{{item.label}}</view>
         <view class="row-note">{{item.info}}</view></view>
       <view class="amount">{{item.amount}}</view>
     </view>
@@ -78,7 +65,7 @@
     <input class="search" placeholder="搜商户、日期或金额" value="{{lookup}}" bindinput="filterBills"/>
     <scroll-view scroll-y class="choice-scroll">
       <button class="menu-row" wx:for="{{found}}" wx:key="key" data-key="{{item.key}}" bindtap="pair" disabled="{{busy}}">
-        <view class="entry-text"><view class="entry-name">{{item.label}}</view><view class="row-note">{{item.info}}</view></view>
+        <view class="entry-text"><view class="record-title">{{item.label}}</view><view class="row-note">{{item.info}}</view></view>
         <view class="amount">{{item.amount}}</view>
       </button>
       <view class="hint" wx:if="{{truncated}}">仅展示前 60 笔，输入关键字缩小范围。</view>

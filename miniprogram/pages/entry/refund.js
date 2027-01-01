@@ -6,14 +6,14 @@ const { channels } = require('../../lib/journal');
 const { rankOrders } = require('../../lib/order-search');
 
 function describe(row,editing,matchTag='') {
-  const {key,label,icon,source,category} = line(row);
+  const {key,label,memo,icon,source,category} = line(row);
   const avail = links.available(row, editing);
   const returned = (row.returnedCents || 0) - (editing?.refundOf === row.key ? editing.cents : 0);
   const statusText = returned <= 0 ? '未退款'
     : avail > 0 ? '已退 ' + cash(returned)
     : avail === 0 ? '已全退'
     : '已超退 ' + cash(-avail);
-  return {key,label,icon,source,category,date:row.date,amount:cash(row.cents),
+  return {key,label,memo,icon,source,category,date:row.date,amount:cash(row.cents),
     balance:cash(Math.max(0,avail)),returned:returned > 0 ? cash(returned) : '',statusText,matchTag};
 }
 const manual = key=>key?.startsWith('manual:');

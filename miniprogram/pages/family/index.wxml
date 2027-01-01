@@ -335,7 +335,7 @@
       <view class="hint blank" wx:if="{{tab === 'expenses' ? !rows.length : !records.length}}">{{tab === 'expenses' ? '所选时段暂无支出' : '所选时段暂无收入'}}</view>
       <button class="menu-row" wx:for="{{tab === 'expenses' ? rows : records}}" wx:key="id" data-id="{{item.id}}" bindtap="inspect">
         <category-icon class="cat-icon" value="{{item.icon}}" label="{{item.name}}"/>
-        <view class="line-name">{{item.name}}<view class="row-note">{{item.note}}</view><view wx:if="{{item.route && !archive}}" class="route" data-jar="{{item.jar}}" catchtap="openJars">{{item.route}} <view class="chevron"/></view></view>
+        <view class="line-name"><view class="record-title">{{item.name}}</view><view class="row-note">{{item.note}}</view><view wx:if="{{item.route && !archive}}" class="route" data-jar="{{item.jar}}" catchtap="openJars">{{item.route}} <view class="chevron"/></view></view>
         <text class="amount {{item.credit ? 'credit' : ''}}">{{item.value}}</text><view class="chevron" wx:if="{{!archive}}"></view>
       </button>
     </view>
@@ -365,7 +365,7 @@
         <scroll-view scroll-y class="cat-detail-scroll">
           <button class="menu-row cat-detail-item" wx:for="{{categoryDetail.items}}" wx:key="id" data-id="{{item.id}}" bindtap="inspectFromDetail">
             <category-icon class="cat-icon" value="{{item.icon}}" label="{{item.title}}"/>
-            <view class="line-name">{{item.title}}<view class="row-note">{{item.note}}</view></view>
+            <view class="line-name"><view class="record-title">{{item.title}}</view><view class="row-note">{{item.note}}</view></view>
             <text class="amount {{item.credit ? 'credit' : ''}}">{{item.value}}</text>
             <view class="chevron" wx:if="{{!archive}}"></view>
           </button>

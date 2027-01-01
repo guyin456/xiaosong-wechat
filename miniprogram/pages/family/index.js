@@ -265,14 +265,7 @@ Page({
     this.drawCurve();
   },
   drawCurve() {
-    const curve=this.curve;
-    if (!curve || !wx.createSelectorQuery || !wx.nextTick) return;
-    wx.nextTick(()=>{
-      if (this.curve!==curve || this.data.kind) return;
-      wx.createSelectorQuery().in(this).select('#savingsCurve').fields({node:true,size:true},box=>{
-        if (box && this.curve===curve) savings.draw(box,wx.getWindowInfo?.()?.pixelRatio||2,curve);
-      }).exec();
-    });
+    wx.nextTick?.(()=>{});
   },
   async remote(action, data = {}) {
     const result = await disk.receive(store.request, action,
@@ -300,10 +293,6 @@ Page({
       await this.read();
       ui.toast(enabled ? '已开启自动汇总资金' : '已关闭并撤回个人资金汇总');
     });
-  },
-  openSavings() {
-    if (!this.book || this.data.archive || this.data.busy || this.scope!==store.agentScope()) return;
-    wx.navigateTo({url:'/pages/savings/index?scope=family&month='+this.data.month+(this.book.id?'':'&local=1')});
   },
   openJars(e) {
     if (this.data.busy || this.data.archive) return;
@@ -575,10 +564,6 @@ Page({
       await this.read();
       ui.toast('已移除我的归档');
     });
-  },
-  openWorth(){
-    if(!this.book?.id||this.data.busy||this.scope!==store.agentScope())return;
-    wx.navigateTo({url:'/pages/worth/index?month='+this.data.month+(this.book.archived?'&archive=1':'')});
   },
   backup() {
     return this.run(async () => {

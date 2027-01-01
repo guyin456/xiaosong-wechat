@@ -1,6 +1,7 @@
 .identity {gap:20rpx}
 .identity .book {width:92rpx;height:92rpx}
 .identity .name {flex:1}
+.trash-info {flex:1;min-width:0}
 .identity .section-title {font-size:32rpx}
 .group, .page button.wide {margin-top:24rpx}
 .page .menu-row {min-height:108rpx}
