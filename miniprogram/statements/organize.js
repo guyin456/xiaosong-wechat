@@ -18,6 +18,7 @@ module.exports={
     if(this.chosen.has(key))this.chosen.delete(key);
     else {
       const row=this.visibleRows.find(x=>x.key===key);
+      if(row?.transferFee)return ui.toast('周转手续费随周转记录管理');
       if(!row||!['expense','income'].includes(row.reportKind)||row.parts)return ui.toast('仅支持未拆分的收入或支出');
       if(this.chosen.size&&this.batchKind!==row.reportKind)return ui.toast('请分开选择收入和支出');
       this.batchKind=row.reportKind;
@@ -27,7 +28,7 @@ module.exports={
   },
   selectExpenses(){
     this.batchKind='expense';
-    this.chosen=new Set(this.visibleRows.filter(x=>x.reportKind==='expense'&&!x.parts).map(x=>x.key));
+    this.chosen=new Set(this.visibleRows.filter(x=>x.reportKind==='expense'&&!x.parts&&!x.transferFee).map(x=>x.key));
     this.countPicked();
   },
   countPicked(){
@@ -72,7 +73,7 @@ module.exports={
     const name=merchant(row);
     if(!name||name.length>120||!path||!['expense','income'].includes(kind)||
         finance.rule(store.notebook().tools,name,kind)===path)return false;
-    return ui.confirm('记住这个分类？','将同名「'+name+'」的未手动分类记录归到「'+path+'」，包括历史和以后导入的记录。可在资产账户移除规则。','记住');
+    return ui.confirm('记住这个分类？','将同名「'+name+'」的未手动分类记录归到「'+path+'」，包括历史和以后导入的记录。可在「我的资金」移除规则。','记住');
   },
   learn
 };

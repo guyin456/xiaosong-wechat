@@ -123,7 +123,7 @@ Page({
       const summary = budgetView.describe({ starter });
       const text = summary.rows.map(row => row.name + ' ' + row.value).join('\n');
       if (!await ui.confirm('从草稿保存收支', text + '\n\n仅保存工资、固定收支及生活费。' +
-        (state.connected ? '同步到个人账本。' : '仅在本机保存。') + '聊天不会补发。', '保存')) return;
+        '同步到个人账本。' + '聊天不会补发。', '保存')) return;
       if (scope !== store.agentScope() || !store.aiPreferences().planning) throw new Error('账本或授权已切换。');
       await store.saveAgent(null, store.agentState(), state.revision, scope, undefined, store.chatVersion(), starter);
       ui.toast('已保存收支资料');
@@ -169,7 +169,7 @@ Page({
       ai: store.aiPreferences(), locked:s.cloud && !s.connected,
       planningView: budgetView.describe(s), canSaveDraft,
       partial: !!s.starter && !s.profile,
-      cloud: s.cloud,
+      signedOut:s.signedOut,cloud: s.cloud,
       connected: s.connected,
     });
   },
@@ -188,16 +188,9 @@ Page({
   privacy() { wx.navigateTo({ url: '/pages/privacy/index' }); },
   login() {
     return this.run(async () => {
-      if (!await ui.confirm('连接个人账本', '使用微信身份创建或打开个人账号，同步规划、流水、手记和对账结果。记录连接时间和必要操作，用于账号管理。本机账本单独保留。', '连接')) return;
+      if (!await ui.confirm('连接个人账本', '使用微信身份创建或打开个人账号，同步规划、流水、手记和对账结果。记录连接时间和必要操作，用于账号管理。每个微信仅有一个个人账本。', '连接')) return;
       await store.connect(true);
       ui.toast('已连接个人账本');
-    });
-  },
-  offline() {
-    return this.run(async () => {
-      if (!await ui.confirm('退出并清除缓存', '将清除这台设备上微信账本的缓存、对话、未完成的规划草稿和授权设置。已同步数据与独立的本机账本保留。', '退出')) return;
-      store.clearCloud();
-      ui.toast('已切换到本机账本');
     });
   },
   preferences(event) {

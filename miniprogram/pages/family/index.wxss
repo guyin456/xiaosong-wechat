@@ -35,3 +35,8 @@
 .family-jars > text { font-size:25rpx; color:var(--primary); }
 .category-pick { padding:20rpx 4rpx; font-size:28rpx; color:var(--primary); }
 .route { font-size:23rpx; margin-top:6rpx; color:var(--primary); }
+
+.shared-funds{margin-top:20rpx;overflow-wrap:anywhere}
+.fund-side{margin-top:26rpx;padding:22rpx;background:var(--mist);border-radius:24rpx;font-size:27rpx}
+.fund-row{border-top:1rpx solid var(--line);margin-top:14rpx;padding-top:14rpx}
+.fund-row .hint{margin-top:6rpx}

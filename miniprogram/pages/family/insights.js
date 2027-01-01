@@ -30,22 +30,75 @@ module.exports={
     this.dupes=pending.concat(decisions);
     const lines=plan.budget(book,m,stats).lines;
     this.funds=lines;
+    const names=plan.labels(book);
+    const holdings=require('../../lib/holdings');
+    const sheets=book.coop?.sheets||{},last=holdings.latest(sheets,m);
+    const worth=last&&holdings.report(sheets[last],sheets[holdings.previous(last)]);
     const assets=book.coop?.assets||{},side=book.self,partner=family.other(side);
-    const sharedAssets=[side,partner].filter(k=>assets[k]).map(k=>({side:k,name:k===side?'我':'另一半',
+    const sharedAssets=[side,partner].filter(k=>assets[k]).map(k=>({side:k,name:names[k],
       day:assets[k].day,value:cash(assets[k].cents)}));
     this.setData({
+      worthTotal:worth?cash(worth.total.cents):'',worthCommon:worth?cash(worth.common.cents):'',
+      worthAsOf:last?sheets[last].day:'',worthStale:!!last&&last!==m,
+      role:book.coop?.roles?.[side]||'',selfName:names[side],partnerName:names[partner],
+      canPublish:m<=require('../../lib/engine').CashPlan.today().slice(0,7),
+      ownFunds:!!book.coop?.funds?.[m]?.[side],
+      channelReports:[side,partner].flatMap(k=>{
+        const report=book.coop?.funds?.[m]?.[k];
+        if(!report)return [];
+        return [{side:k,owner:names[k],day:report.day,total:cash(report.list.reduce((n,x)=>n+x.balance,0)),
+          rows:report.list.map(a=>({name:a.name,balance:cash(a.balance),income:cash(a.income),expense:cash(a.expense),
+            refund:cash(a.refund),incoming:cash(a.incoming),outgoing:cash(a.outgoing)}))}];
+      }),
       sharedAssets,ownAssets:!!assets[side],assetsSum:sharedAssets.length===2?cash(assets.a.cents+assets.b.cents):'',
       insightsRows:this.data.showSummary?summary(book,m,this.data.summaryAnnual):[],
       dupes:pending.map(view),resolved:decisions.map(view),canSave:cash(require('../../lib/saving-budget').available(budget)),
       funds:lines.map(x=>({key:x.key,name:x.name,canStop:book.self===x.author,due:x.next===m,
         current:x.paid?'已付 · 抵回 '+cash(x.release):'预留 '+cash(x.amount),
-        sub:(x.payer==='joint'?'共同':x.payer===book.self?'我':'另一半')+' · '+x.next+' 到期 '+cash(x.cents)}))
+        sub:names[x.payer]+' · '+x.next+' 到期 '+cash(x.cents)}))
+    });
+  },
+  editRole(){
+    this.setData({editingRole:!this.data.editingRole,roleDraft:this.data.role});
+  },
+  roleInput(e){this.setData({roleDraft:e.detail.value})},
+  setRole(e){
+    const role=e.currentTarget.dataset.role??this.data.roleDraft;
+    if(!this.book?.id||this.book.archived)return;
+    return this.run(async()=>{
+      await this.commit({type:'coop',op:'role',role});
+      this.setData({editingRole:false});
+    });
+  },
+  shareFunds(e){
+    const book=this.book,month=this.data.month;
+    if(!book?.id||book.archived||!store.status().connected||this.scope!==store.agentScope())return;
+    return this.run(async()=>{
+      const cancel=!!e.currentTarget.dataset.cancel;
+      if(!cancel)await store.waitForBills();
+      const token=store.importToken();
+      const change={type:'coop',op:'funds',month,channels:null};
+      let message='撤回你在 '+month+' 分享的渠道汇总，不影响个人账本。';
+      if(!cancel){
+        const report=require('../../lib/finance-tools').snapshot(store.notebook().tools,store.checkedLedger().rows,month);
+        if(!report.list.length)return wx.navigateTo({url:'/statements/assets?month='+month});
+        change.day=report.day;
+        change.channels=report.list.map(({name,balance,income,expense,refund,incoming,outgoing})=>
+          ({name,balance,income,expense,refund,incoming,outgoing}));
+        message='对方将看到截至 '+report.day+' 的全部渠道名称、余额、收支、退款和周转汇总，包括仅个人可见的收支金额，不含流水明细。后续变化需手动更新。'+
+          (report.unassigned?'还有 '+report.unassigned+' 笔未纳入余额。':'')+'\n'+
+          report.list.map(x=>x.name+' '+cash(x.balance)).join('，');
+      }
+      if(!await ui.confirm(cancel?'撤回资金月报？':'分享 '+month+' 资金月报？',message,cancel?'撤回':'分享'))return;
+      if(book!==this.book||month!==this.data.month||token!==store.importToken())throw Error('账本已更新，请重新核对。');
+      await this.commit(change);
     });
   },
   shareBalance(e){
     const book=this.book;
     if(!book?.id||book.archived||!store.status().connected)return;
     return this.run(async()=>{
+      await store.waitForBills();
       const data=store.notebook().tools;
       const cancel=!!e.currentTarget.dataset.cancel;
       if(!cancel&&!Object.keys(data?.accounts||{}).length)return wx.navigateTo({url:'/statements/assets'});
@@ -111,7 +164,7 @@ module.exports={
     const paid=family.report(this.book,this.data.month).expenses.filter(r=>r.kind==='expense'&&
       (fund.payer==='joint'||fund.payer===r.payer));
     this.setData({fundKey:fund.key,payOptions:[{id:'',text:'本月尚未付款'},...paid.map(r=>({id:r.id,
-      text:(r.payer===this.book.self?'我':'另一半')+' · '+r.name+' '+cash(r.cents)+(r.id===fund.payment?' ✓':'')}))]});
+      text:plan.labels(this.book)[r.payer]+' · '+r.name+' '+cash(r.cents)+(r.id===fund.payment?' ✓':'')}))]});
   },
   applyPayment(e){
     const {fundKey,month}=this.data;

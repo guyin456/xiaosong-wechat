@@ -42,7 +42,7 @@ Page({
       this.groupKind=kind;
       this.groupRevision=book.revision;
     }
-    const decorate=node=>({...node,src:art.picture(node.path,kind,this.catalog)});
+    const decorate=node=>({...node,caption:require('../../lib/catalog').captions[node.name]||node.name,src:art.picture(node.path,kind,this.catalog)});
     const match=query.trim().toLowerCase();
     const visible=this.groups.filter(g=>!g.hidden);
     const filter=matches=>visible.map(g=>({...g,children:g.children.filter(sub=>

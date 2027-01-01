@@ -2,12 +2,54 @@ const {offset}=require('./saving-goal');
 const valid=m=>typeof m==='string'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(m);
 const key=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{6,64}$/.test(x)&&!['constructor','__proto__','prototype'].includes(x);
 const month=m=>Number(m.slice(0,4))*12+Number(m.slice(5));
+function labels(book){
+  const side=book.self||'a',other=side==='a'?'b':'a',roles=book.coop?.roles||{};
+  return {joint:'共同',[side]:roles[side]||'我',[other]:roles[other]||'另一半'};
+}
+// A channel report is a deliberate publication for one month. Rebuild it
+// from a whitelist so no private key, merchant, account id or notes travel.
+function publish(funds,{month,channels,day},self){
+  const {CashPlan}=require('./engine');
+  const today=CashPlan.today();
+  if(!valid(month)||month>today.slice(0,7))throw Error('请核对分享月份。');
+  const period={...funds[month]};
+  if(channels===null)delete period[self];
+  else{
+    if(!Array.isArray(channels)||!channels.length||channels.length>100||
+       day!==require('./finance-tools').monthEnd(month,today))throw Error('请刷新本月资金后重试。');
+    const names=new Set();
+    const list=channels.map(({name,balance,income,expense,refund,incoming,outgoing})=>{
+      if(typeof name!=='string'||!name.trim()||name.length>120||names.has(name.trim())||
+          /[\x00-\x1f]/.test(name)||![balance,income,expense,refund,incoming,outgoing].every(n=>
+            Number.isSafeInteger(n)&&Math.abs(n)<=9999999999999)||
+          Math.min(income,expense,refund,incoming,outgoing)<0)throw Error('请核对资金渠道和金额。');
+      names.add(name.trim());
+      return {name:name.trim(),balance,income,expense,refund,incoming,outgoing};
+    });
+    period[self]={day,list};
+  }
+  if(Object.keys(period).length)funds[month]=period;
+  else delete funds[month];
+  if(channels!==null&&JSON.stringify(funds).length>140000)throw Error('分享记录过多，请先撤回不再使用的月份。');
+}
 function change(book,action,self) {
   const rules=[...(book.coop?.rules||[])],decisions=[...(book.coop?.decisions||[])];
   const {op,ref}=action;
   const i=rules.findIndex(r=>r.key===ref);
   const assets={...book.coop?.assets};
-  if(op==='assets'){
+  const roles={...book.coop?.roles},funds={...book.coop?.funds};
+  let sheets=book.coop?.sheets;
+  if(op==='sheet'){
+    sheets=require('./holdings').change(sheets,action);
+  }else if(op==='role'){
+    if(typeof action.role!=='string'||action.role.trim().length>8||/[\x00-\x1f]/.test(action.role))throw Error('角色最多 8 个字。');
+    const name=action.role.trim();
+    if(['我','另一半','共同','合计',roles[self==='a'?'b':'a']].includes(name))throw Error('请使用不同的家庭称呼。');
+    if(name)roles[self]=name;
+    else delete roles[self];
+  }else if(op==='funds'){
+    publish(funds,action,self);
+  }else if(op==='assets'){
     if(action.cents===null)delete assets[self];
     else{
       if(!Number.isSafeInteger(action.cents)||Math.abs(action.cents)>9999999999999)
@@ -50,7 +92,8 @@ function change(book,action,self) {
       decisions.push({ref,other,mode,month:mine.month,cents:mine.cents,name:mine.name});
     }
   }else throw new Error('请选择要调整的家庭项目。');
-  return {rules,decisions,...(Object.keys(assets).length&&{assets})};
+  return {rules,decisions,...(sheets&&Object.keys(sheets).length&&{sheets}),...(Object.keys(assets).length&&{assets}),
+    ...(Object.keys(roles).length&&{roles}),...(Object.keys(funds).length&&{funds})};
 }
 function similar(a,b){
   return a?.kind==='expense'&&b?.kind==='expense'&&a.author!==b.author&&
@@ -120,4 +163,4 @@ function budget(book,m,stats){
   }
   return {reserve,release,baseline,lines};
 }
-module.exports={change,omitted,matches,budget};
+module.exports={labels,change,omitted,matches,budget};

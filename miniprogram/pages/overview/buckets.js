@@ -58,7 +58,8 @@ module.exports = {
       if (cloud) store.rememberFamily(remote?.sync,scope);
       if (remote) store.cacheFamily(remote,scope);
       this.familyChecked = cloud || !cloudEnv || !wx.cloud;
-      this.familyBook = remote || disk.local();
+      this.familyBook = remote || (store.status().personalOnly?null:disk.local());
+      if(!this.familyBook)return;
       this.paintFamily();
       if (this.requestedJar && this.requestedBook===this.familyBook.id && this.data.tab==='family') {
         const key=this.requestedJar;
@@ -206,6 +207,7 @@ module.exports = {
           store.cacheFamily(saved,scope);
           this.familyBook=saved;
         } else {
+          if(store.status().personalOnly)throw Error('请先创建或加入家庭账本。');
           const current=disk.local();
           if (JSON.stringify(current.jars || [])!==JSON.stringify(records)) throw new Error('家庭钱罐已变更，请重新打开。');
           const saved=family.change(current,change,'a',false);

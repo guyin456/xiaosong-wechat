@@ -69,6 +69,7 @@ function restore(raw) {
   if (raw?.format !== 'squirrel-family-v1' || !Array.isArray(raw.items))
     throw new Error('请选择家庭账本备份文件。');
   let book = family.empty();
+  if(raw.coop?.sheets)book.coop={sheets:require('./holdings').restore(raw.coop.sheets,raw.self==='b')};
   if (raw.goal) book = family.change(book, { ...raw.goal, type: 'goal' }, 'a', false);
   const side = value => raw.self === 'b' && ['a', 'b'].includes(value) ? family.other(value) : value;
   for (const row of raw.items) {

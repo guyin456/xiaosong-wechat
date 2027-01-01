@@ -47,12 +47,12 @@ function validateCatalog(raw, ids) {
       icons[path] = id;
     }
   }
-  return { added:[...new Set(raw.added)], hidden:[...new Set(raw.hidden)], tags, ...(raw.icons && {icons}),
+  return { ...(raw.preset==='couple'&&{preset:'couple'}), added:[...new Set(raw.added)], hidden:[...new Set(raw.hidden)], tags, ...(raw.icons && {icons}),
     ...(raw.order!==undefined && {order:validateOrder(raw.order)}),
     ...(raw.jars !== undefined && {jars:rules.validate(raw.jars,validPath)}) };
 }
 function mergeCatalog(current = emptyCatalog(), incoming = emptyCatalog()) {
-  return { added:[...new Set([...current.added, ...incoming.added])],
+  return { ...((current.preset||incoming.preset)==='couple'&&{preset:'couple'}), added:[...new Set([...current.added, ...incoming.added])],
     hidden:[...new Set([...current.hidden, ...incoming.hidden])], tags:{...incoming.tags, ...current.tags},
     ...((incoming.order || current.order) && {order:validateOrder({...incoming.order,...current.order})}),
     ...((incoming.jars || current.jars) && {jars:rules.merge(current.jars,incoming.jars)}),
@@ -137,6 +137,7 @@ function validate(data) {
   if (data.changes != null) normalized.changes = changesFrom(data.changes);
   if (data.catalog) normalized.catalog = validateCatalog(data.catalog, ids);
   if (data.tools) normalized.tools=require('./finance-tools').validate(data.tools,validPath);
+  require('./finance-tools').validateFees(normalized);
   require('./journal-parts').split(normalized);
   return normalized;
 }

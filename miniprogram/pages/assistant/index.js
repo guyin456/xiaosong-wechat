@@ -128,11 +128,6 @@ Page({
     catch (error) { this.setData({ lockError: error.message }); }
     finally { this.connecting = false; this.restore(); }
   },
-  async useDevice() {
-    if (!await ui.confirm('打开本机账本', '未连接的微信账本会保持隐藏，可在隐私中心清除其缓存。本机记录不会自动上传。', '打开')) return;
-    store.device();
-    this.restore();
-  },
   async clearChat() {
     if (this.sending || !await ui.confirm('开始新对话', '清除本账本的对话、未完成的规划草稿和撤销记录。已确认的收支资料、资金规划和账单保留。', '清除')) return;
     try { store.clearChat(); this.restore(); }
@@ -508,7 +503,7 @@ Page({
         if (prefs.planning && caption !== '已记入草稿') {
           const detail = parsed.lines.join('\n') + '\n\n' +
             (profile ? '保存到当前个人资金规划。' : '只保存工资、固定收支和生活费，其他未完成内容仍是本机草稿。') +
-            (state.connected ? '同步至个人账本。' : '仅保存在本机。');
+            '同步至个人账本。';
           if (!await ui.confirm('确认更新个人规划', detail, '确认保存')) return;
           if (scope !== store.agentScope() || version !== store.chatVersion() || !store.aiPreferences().planning)
             throw new Error('账本或授权已变更，请重新发送。');

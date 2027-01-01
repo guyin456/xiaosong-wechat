@@ -2,7 +2,7 @@
   <view class="sheet hero">
     <view class="eyebrow">当前使用</view>
     <view class="screen-heading">{{scopeName}}</view>
-    <view class="row-note">{{locked ? '尚未验证身份，已隐藏缓存' : online ? '已连接 · 在记账页选择是否同步' : '本机个人数据独立保存，不自动合并'}}</view>
+    <view class="row-note">{{locked ? '尚未验证身份，已隐藏缓存' : online ? '已连接 · 在记账页选择是否同步' : '请连接微信账号'}}</view>
     <view class="badges"><text>{{ai.chat ? '智能对话已开' : '本机基础规划'}}</text><text>{{ai.memory ? '可引用最近 4 轮' : '不附历史对话'}}</text><text wx:if="{{ai.planning}}">专属规划</text></view>
   </view>
   <view wx:if="{{error}}" class="warn" role="alert">{{error}}</view>
@@ -16,7 +16,7 @@
     <view class="subject">个人账本</view>
     <view class="row-note">连接后，用微信身份生成账号标识。云端保存个人规划、攒钱目标和每月核对金额、固定开销、流水、手记、账户余额、转账、拆分与报销状态、分类规则、回收站和对账结果，直至注销。无需手机号、头像或通讯录。新写入的财务数据{{info.encrypted === true ? '由云函数加密保存' : '的加密状态待核对'}}。服务管理员可管理云端和密钥。</view>
     <view class="subject">家庭共享</view>
-    <view class="row-note">共同钱罐预算、主动共享的周期预留、主动分享的净资产合计与日期、家庭操作记录、关联分类、家庭攒钱目标和每月核对金额双方可见。个人攒钱计划不共享。个人钱罐需逐个开启同步，家人可见名称、预算和已共享流水的归属。开启家庭账本后，新记的账默认同步月份、基础分类、收支类型、金额和记账人，可逐笔取消或在家庭管理中关闭。已同步的手记修改和删除会同步生效。私人备注、旧账和批量导入不自动共享。停止共享后，双方各自保留只读归档，可单独删除自己的访问权限。</view>
+    <view class="row-note">共同钱罐预算、主动共享的周期预留、成员角色、主动分享的净资产合计与日期、按月分享的资金渠道名称和汇总、家庭资产盘点（含个人及共同余额、借款对象名称和金额）、家庭操作记录、关联分类、家庭攒钱目标和每月核对金额双方可见。个人攒钱计划不共享。个人钱罐需逐个开启同步，家人可见名称、预算和已共享流水的归属。开启家庭账本后，新记的账默认同步月份、基础分类、收支类型、金额和记账人，可逐笔取消或在家庭管理中关闭。已同步的手记修改和删除会同步生效。私人备注、旧账和批量导入不自动共享。停止共享后，双方各自保留只读归档，可单独删除自己的访问权限。</view>
     <view class="subject">智能助手与语音</view>
     <view class="row-note">基础规划在本机运行。授权后 DeepSeek 会收到本次文字和必要的个人测算、消费分类汇总。本机每个账本最多保留 40 条消息。账本云数据库不保存聊天原文。连续对话只引用开启后最近 4 轮。专属规划单独授权，智能对话会附上工资、固定开支分类、金额和月预算测算。确认保存的收支资料可同步到个人账本，清空聊天后仍保留。分类另行授权，会发送待分类商户和摘要。过滤常见号码，仍请避免输入姓名、地址等隐私。除另有书面约定，按 DeepSeek 开放平台政策，输入与输出经加密、去标识化后可能用于训练。录音经同意发送到微信云函数转写。</view>
     <view class="subject">附件和备份</view>
@@ -45,8 +45,9 @@
     <button wx:if="{{online && info.encrypted}}" class="menu-row" bindtap="encrypt" disabled="{{busy}}"><view>检查并加密旧记录<view class="row-note">已同步的个人规划、流水和手记</view></view><view class="chevron"></view></button>
     <button class="menu-row" bindtap="clearChat" disabled="{{busy || locked}}"><view>清空当前会话<view class="row-note">保留已经保存的资金规划</view></view><view class="chevron"></view></button>
     <button class="menu-row" bindtap="clearCloud" disabled="{{busy}}"><view>清除微信账本缓存<view class="row-note">仅清理此设备，同时退出云账本</view></view><view class="chevron"></view></button>
-    <button class="menu-row danger" bindtap="clearLocal" disabled="{{busy}}">清空独立本机个人账本</button>
-    <button class="menu-row danger" bindtap="clearFamily" disabled="{{busy}}">清空本机家庭草稿</button>
+    <button wx:if="{{legacy}}" class="menu-row" bindtap="exportLegacy" disabled="{{busy}}">导出旧版离线记录</button>
+    <button wx:if="{{legacy}}" class="menu-row danger" bindtap="clearLocal" disabled="{{busy}}">清空旧版离线记录</button>
+    <button wx:if="{{oldFamily}}" class="menu-row danger" bindtap="clearFamily" disabled="{{busy}}">清空本机家庭草稿</button>
     <button wx:if="{{info.uid}}" class="menu-row danger" bindtap="close" disabled="{{busy}}">{{info.state === 'closing' ? '继续完成注销' : '注销微信云账号'}}</button>
   </view>
   <view class="row-note tail">注销前请导出备份并停止家庭共享。注销后仅保留防止旧端误写的标记和汇总人数。已导出的文件、其他设备缓存及第三方服务已收到的内容需另行管理。</view>

@@ -16,7 +16,7 @@ async function output(path, value) {
     await writeFile(target, value);
   }
 }
-for (const name of ['plan', 'basic-plan', 'family', 'journal', 'journal-parts', 'finance-tools', 'family-plan', 'personal', 'jar-rules', 'catalog', 'saving-goal']) {
+for (const name of ['plan', 'basic-plan', 'family', 'journal', 'journal-parts', 'finance-tools', 'holdings', 'family-plan', 'personal', 'jar-rules', 'catalog', 'saving-goal']) {
   await output('cloudfunctions/wealth/' + name + '.js', await readFile(resolve(wxRoot, 'miniprogram/lib/' + name + '.js')));
 }
 const variables = Object.entries(theme).map(([name, color]) => '  --' + name + ': ' + color + ';');

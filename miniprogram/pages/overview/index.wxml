@@ -58,7 +58,7 @@
           <input data-field="amount" value="{{jarEdit.amount}}" bindinput="jarInput" type="digit" maxlength="12" placeholder="0.00"/>
         </view>
         <button wx:if="{{jarEdit.key}}" class="link" bindtap="jarTiming">新金额从{{jarEdit.later?'下月':'本月'}}起生效 · 切换</button>
-        <view class="hint">{{jarEdit.shared ? (house.remote ? '家庭成员可查看和调整这份预算。' : '保存在本机家庭账本。') : hasBudget ? '可分配 ' + jarEdit.available : '填写这个钱罐每月可花的金额'}}</view>
+        <view class="hint">{{jarEdit.shared ? (house.remote ? '家庭成员可查看和调整这份预算。' : '请先创建或加入家庭账本。') : hasBudget ? '可分配 ' + jarEdit.available : '填写这个钱罐每月可花的金额'}}</view>
       </block>
       <view wx:else class="section-title">{{jarEdit.name}}</view>
       <button wx:if="{{jarEdit.canSync}}" class="row publish" role="switch" aria-checked="{{jarEdit.publish}}" bindtap="jarPublish">
@@ -101,6 +101,13 @@
         <button wx:elif="{{jars.hasSettings || editing}}" class="link" bindtap="editBudget" disabled="{{saving}}">{{editing ? '取消' : hasBudget ? '调整预算' : '设每月预算'}}</button>
       </view>
     </block>
+    <view class="sheet" wx:if="{{tab==='saving'}}">
+      <button class="menu-row" bindtap="openFunds"><view>当前净资产<view class="row-note">管理各渠道余额与周转</view></view>
+        <view>{{channelCash || '设置渠道'}} <view class="chevron"/></view>
+      </button>
+      <view class="row-note" wx:if="{{unassigned}}">{{unassigned}} 笔收支待分配，测算暂用原规划存款。</view>
+      <button class="link" wx:if="{{plan && hasLive}}" bindtap="changeBasis">{{useOriginal?'按今日净资产测算':'已按今日净资产测算 · 切回原规划'}}</button>
+    </view>
     <block wx:if="{{tab === 'jars'}}">
       <view wx:if="{{editing}}" class="sheet budget-edit">
         <view class="section-title">每月生活费预算</view>
@@ -162,6 +169,10 @@
     <block wx:elif="{{tab === 'family'}}">
       <view class="hint" wx:if="{{reading}}">正在核对家庭账本…</view>
       <view wx:elif="{{familyError}}" class="warn">{{familyError}}<button class="link" bindtap="readFamily">重新读取</button></view>
+      <view class="sheet" wx:elif="{{!house}}">
+        <view class="section-title">和家人一起设置钱罐</view>
+        <button class="primary wide" bindtap="toFamily">创建或加入家庭账本</button>
+      </view>
       <block wx:elif="{{breakdown}}">
         <view class="section"><text class="section-title">{{breakdown.label}}</text><button class="link" bindtap="closeDetails">返回钱罐</button></view>
         <view class="sheet list-sheet">
@@ -178,7 +189,7 @@
             <view><view class="hero-caption">共同钱罐预算</view><view class="amount">{{house.monthly.length ? house.allocation : '未设置'}}</view></view>
             <view><view class="hero-caption">共同净支出</view><view class="amount">{{house.spent}}</view></view>
           </view>
-          <view class="hero-footer foreground">{{house.remote ? '两人的同步支出按分类自动归入共同钱罐' : '本机家庭账本，可在家庭账本中开启共享'}}</view>
+          <view class="hero-footer foreground">两人的同步支出按分类自动归入共同钱罐</view>
         </view>
         <view class="section">
           <text class="section-title">共同钱罐</text>
@@ -216,7 +227,7 @@
           <button class="ledger-link" data-to="setup" bindtap="go">调整规划 <view class="chevron"></view></button>
         </view>
         <view class="hero-amount">{{plan.weekly || plan.monthly}}</view>
-        <view class="hero-footer">起算日 {{plan.asOf}} · 存款 {{plan.cash}}</view>
+        <view class="hero-footer">起算日 {{plan.asOf}} · {{hasLive && !useOriginal?'净资产':'存款'}} {{plan.cash}}</view>
       </view>
       <view class="section">
         <text class="section-title">用钱计划</text>

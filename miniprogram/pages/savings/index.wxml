@@ -7,7 +7,7 @@
   <view wx:if="{{error}}" class="notice" role="alert">{{error}}</view>
   <view wx:if="{{!ready}}" class="hint center">{{error?'下拉可重新加载':'正在读取计划…'}}</view>
   <block wx:else>
-    <view wx:if="{{shared}}" class="scope-hint">{{local?'仅保存在本机':'双方可见 · 只统计已共享的收支'}}</view>
+    <view wx:if="{{shared}}" class="scope-hint">双方可见 · 只统计已共享的收支</view>
     <block wx:if="{{mode}}">
       <view class="screen-heading heading">{{mode==='review'?'核对 '+info.monthLabel+' 存款':existing?'调整目标':shared?'一起攒笔钱':'定个攒钱目标'}}</view>
       <view class="sheet editor">

@@ -2,7 +2,15 @@
   <block wx:if="{{scope}}">
     <view class="hint">{{monthLabel}} · {{count}} 笔流水</view>
     <view class="screen-heading scope-name">{{scopeTitle}}</view>
-    <view wx:if="{{scope.kind !== 'review'}}" class="scope-total">{{scope.kind === 'income' ? '收入' : gross && scope.kind === 'category' ? '付款额' : '净支出'}} <text class="amount">{{scopeAmount}}</text></view>
+    <block wx:if="{{scope.kind === 'fund'}}">
+      <view class="sheet" wx:if="{{fundReport}}">
+        <view class="row"><text>{{fundReport.since}} {{fundReport.start}}</text><text class="amount">余额 {{fundReport.balance}}</text></view>
+        <view class="row-note">收入 {{fundReport.income}} · 支出 {{fundReport.expense}} · 退款 {{fundReport.refund}}</view>
+        <button class="menu-row" bindtap="funds"><text>转入 {{fundReport.incoming}} · 转出 {{fundReport.outgoing}}</text><view class="chevron"/></button>
+        <view class="hint">截至 {{fundReport.day}}，下列收支包含手续费。点上方转入转出查看周转明细。</view>
+      </view>
+    </block>
+    <view wx:elif="{{scope.kind !== 'review'}}" class="scope-total">{{scope.kind === 'income' ? '收入' : gross && scope.kind === 'category' ? '付款额' : '净支出'}} <text class="amount">{{scopeAmount}}</text></view>
     <view wx:if="{{subgroups.length}}" class="sheet split-total">
       <view class="row" wx:for="{{subgroups}}" wx:key="key"><category-icon class="cat-icon" value="{{item.icon}}" label="{{item.key}}"/><text class="sub-name">{{item.name}}</text><text class="amount">{{item.value}}</text></view>
     </view>
@@ -73,6 +81,16 @@
     </view>
     <block wx:if="{{mode === '对账'}}"><include src="./check.wxml"/></block>
     <block wx:elif="{{mode === '统计'}}">
+      <view wx:if="{{funds}}" class="sheet list-sheet">
+        <button class="menu-row" bindtap="funds">
+          <view>资金渠道 · 净资产<view class="hint">截至 {{funds.day}}{{funds.unassigned?' · '+funds.unassigned+' 笔待分配':''}}</view></view>
+          <view class="amount">{{funds.list.length?funds.total:'设置资金余额'}} <view class="chevron"/></view>
+        </button>
+        <button class="menu-row channel-total" wx:for="{{funds.list}}" wx:key="id" bindtap="drill" data-kind="fund" data-key="{{item.id}}">
+          <view>{{item.name}}<view class="hint">收入 {{item.income}} · 净支出 {{item.net}}</view></view>
+          <view class="amount">{{item.balance}} <view class="chevron"/></view>
+        </button>
+      </view>
       <view class="sheet chart-sheet">
         <view class="row">
           <view class="section-title">{{incomeStats ? '收入' : '支出'}}构成</view>
@@ -134,7 +152,7 @@
     </block>
     <block wx:else>
       <view wx:if="{{!scope}}" class="row bill-search">
-        <input class="search" confirm-type="search" bindinput="search" value="{{keyword}}" placeholder="搜索商户、分类或日期"/>
+        <input class="search" confirm-type="search" bindinput="search" value="{{keyword}}" placeholder="搜索商户、分类、资金渠道或日期"/>
         <button wx:if="{{hasRefund}}" class="refund-filter {{refundsOnly ? 'active' : ''}}" bindtap="toggleRefunds" aria-pressed="{{refundsOnly}}">{{refundsOnly ? '全部流水' : '只看退款'}}</button>
       </view>
       <view wx:if="{{!scope}}" class="row tools">

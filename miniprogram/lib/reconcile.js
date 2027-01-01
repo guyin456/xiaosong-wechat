@@ -62,6 +62,23 @@ function reconcile(entries, journal) {
     const bill = free.get(row.link);
     if (bill && bill.reportKind === row.kind) pair(row, bill, true);
   }
+  // A generated transfer fee can only pair with a uniquely identified
+  // charge, never an unrelated, similarly priced purchase or the principal.
+  const feeIds=new Set(Object.values(journal.tools?.moves||{}).map(m=>m.feeId).filter(Boolean));
+  if(feeIds.size){
+    const method=require('./finance-tools').channelOf;
+    const fees=new Map(),charges=new Map();
+    const signature=(r,channel)=>[r.date,channel,r.cents].join('|');
+    function unique(map,k,v){map.set(k,map.has(k)?null:v)}
+    for(const row of journal.rows)if(feeIds.has(row.id)&&!cases.has(row.id)&&!row.separate)
+      unique(fees,signature(row,row.channel),row);
+    for(const bill of free.values())if(bill.reportKind==='expense'&&/手续费/.test([bill.merchant,bill.description].join(' ')))
+      unique(charges,signature(bill,method(bill)),bill);
+    for(const [k,row] of fees){
+      const bill=charges.get(k);
+      if(row&&bill)pair(row,bill,false);
+    }
+  }
   const buckets = new Map();
   for (const bill of free.values()) {
     const key = bill.reportKind + day(bill.date);
@@ -75,7 +92,7 @@ function reconcile(entries, journal) {
   }
   for (const row of journal.rows) {
     if (cases.has(row.id)) continue;
-    if (row.separate || row.channel === 'cash') {
+    if (row.separate || row.channel === 'cash'||feeIds.has(row.id)) {
       cases.set(row.id, { row, state: 'separate' });
       rows.push(manualEntry(row, false));
       continue;

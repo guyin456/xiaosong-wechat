@@ -9,6 +9,9 @@
  <view class="sheet" wx:for="{{lines}}" wx:key="id">
   <view class="row"><text class="title">{{item.row.note}}</text><text class="amount">{{item.value}}</text></view>
   <view class="hint">{{item.info}}{{item.duplicate?' · 疑似重复':''}}</view>
+  <picker wx:if="{{item.options.length>1}}" range="{{item.options}}" value="{{item.selected}}" data-i="{{index}}" disabled="{{busy||item.saved}}" bindchange="chooseFund">
+   <view class="row"><text class="hint">资金渠道</text><text>{{item.options[item.selected]}} <view class="chevron"/></text></view>
+  </picker>
   <view class="row"><button class="link" data-i="{{index}}" disabled="{{busy||item.saved||item.personal||!canShare}}" bindtap="toggle">{{item.share?'同步家庭':'仅个人'}}</button>
    <button class="secondary small" data-i="{{index}}" disabled="{{busy||item.saved}}" bindtap="confirm">{{item.saved?'已记账':'确认记账'}}</button></view>
  </view>

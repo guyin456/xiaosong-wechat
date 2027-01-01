@@ -45,12 +45,13 @@ function clean(raw) {
         ? '网联'
         : '';
   e.method = /招商银行|招行|cmb/i.test(e.method)
-    ? /信用卡/.test(e.method)
+    ? /信用卡|贷记卡/.test(e.method)
       ? '招商银行信用卡'
       : '招商银行借记卡'
-    : /银行|卡|工行|建行|农行|中行|交行/.test(e.method)
-      ? '银行卡'
-      : e.method ? '其他方式' : '';
+    : /信用卡|贷记卡/.test(e.method) ? '信用卡'
+    : /借记卡|储蓄卡/.test(e.method) ? '借记卡'
+    : /银行|卡|工行|建行|农行|中行|交行/.test(e.method) ? '银行卡'
+    : e.method ? '其他方式' : '';
   e.order = keyPattern.test(e.order) ? e.order : '';
   return e;
 }
@@ -171,7 +172,7 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
     async session(event = {}) {
       if (event.expected && event.expected !== scope) throw new AppError('微信身份已切换，请手动连接自己的账本。', 'AUTH');
       const uid = await identity.touch('session', event);
-      const session = { scope, uid, aiEnabled: !!model.key, catalogSync:true, expenseCategory:true, categoryOrder:true, journalVersion:2 };
+      const session = { scope, uid, aiEnabled: !!model.key, catalogSync:true, expenseCategory:true, categoryOrder:true, journalVersion:2, fundsVersion:1 };
       if (event.sync === 1 && storage.countBills) {
         const [page, notes, count, updates, household] = await Promise.all([
           getPlan(), api.getJournal({paged:event.journalVersion===2}), storage.countBills(prefix).catch(() => null), storage.get(updateId), storage.get('hm-'+scope),
@@ -219,6 +220,10 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
           const raw=await pages.assemble(tx,scope,current,event.upload,AppError);
           try { next=journal.validate(raw); } catch(error){ throw new AppError(error.message); }
         }
+        if(event.fundsVersion!==1&&Object.values(current?.tools?.accounts||{}).some(a=>a.holding))
+          throw new AppError('账本已关联家庭资产，请升级小程序后再保存。');
+        if(event.fundsVersion!==1&&Object.values(current?.tools?.moves||{}).some(m=>m.fee))
+          throw new AppError('账本中有周转手续费，请升级小程序后再保存。');
         if(current?.tools && !next.tools) next.tools=current.tools;
         if ((current?.revision || 0) !== next.revision)
           throw new AppError('另一台设备已更新手记，请刷新后再试。', 'CONFLICT');
@@ -252,7 +257,7 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
         if (event.useAI!==true || !model.key || body.message.length>50) return none;
         const label=require('./model').redactText(body.message,50);
         if (!label || !await reserveAI()) return none;
-        const choices=Object.entries(require('./catalog').expenses)
+        const choices=Object.entries(require('./catalog').tree('expense',body))
           .flatMap(([name,subs])=>subs.map(sub=>name+' / '+sub));
         try {
           const result=await complete(model,{

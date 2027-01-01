@@ -3,7 +3,11 @@
 const {canonical,expenses,incomes}=require('./catalog');
 const prefix=kind=>kind==='income'?'i:':'e:';
 const below=(path,root)=>path===root || path.startsWith(root+' / ');
-function preset(path,kind) {
+function preset(path,kind,catalog) {
+  if(catalog?.preset==='couple'){
+    const [main,sub]=path.split(' / '),items=require('./catalog').tree(kind,catalog)[main];
+    return Array.isArray(items)&&(!sub||items.includes(sub));
+  }
   const [parent,child]=(kind==='income'?path:canonical(path)).split(' / ');
   const items=(kind==='income'?incomes:expenses)[parent];
   return Array.isArray(items) && (!child || items.includes(child));
@@ -34,7 +38,7 @@ function removal({kind,path,groups,book,rows,shared=[]}) {
   const jars=kind==='income'?[]:(catalog?.jars||[]).filter(j=>j.paths.some(p=>below(p,path)));
   const publicUse=kind!=='income' && shared.some(j=>j.paths.some(p=>below(p,path)));
   const affected=Object.values(catalog?.tags||{}).some(p=>below(p,root));
-  const keep=preset(path,kind) || count>0 || affected || jars.length>0 || publicUse ||
+  const keep=preset(path,kind,catalog) || count>0 || affected || jars.length>0 || publicUse ||
     !catalog?.added?.some(p=>below(p,root));
   const details=[
     children ? '同时删除 '+children+' 个二级分类。' : '',
@@ -72,6 +76,6 @@ function removal({kind,path,groups,book,rows,shared=[]}) {
 function restore(catalog,code) {
   catalog.hidden=catalog.hidden.filter(p=>p!==code);
   const kind=code.startsWith('i:')?'income':'expense';
-  if (!preset(code.slice(2),kind) && !catalog.added.includes(code)) catalog.added.push(code);
+  if (!preset(code.slice(2),kind,catalog) && !catalog.added.includes(code)) catalog.added.push(code);
 }
 module.exports={removal,restore,unavailable,canSuggest};

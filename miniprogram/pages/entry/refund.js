@@ -73,6 +73,7 @@ module.exports = store => ({
       this.picked = true;
     }
     this.setData(fields);
+    this.updateWallet();
     this.previewJar();
   },
   chooseOrder() {

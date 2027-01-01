@@ -73,6 +73,7 @@ function categoryRows(report) {
 function selectRows(rows, scope, keyword = '') {
   const s = keyword.trim().toLowerCase();
   return rows.filter((r) => {
+    if (scope?.kind === 'fund' && r.fundId !== scope.key) return false;
     if (scope?.kind === 'day' && r.date !== scope.key) return false;
     if (
       (scope?.kind === 'category' || scope?.kind === 'income') &&
@@ -83,7 +84,7 @@ function selectRows(rows, scope, keyword = '') {
     if (scope?.kind === 'review' && r.reportKind !== 'review') return false;
     return (
       !s ||
-      [r.overrideNote, r.merchant, r.description, r.manualNote, r.categoryPath, r.reportCategory, r.date, sourceName(r), isQing(r) ? '小青账' : '', r.cents / 100].some((v) =>
+      [r.overrideNote, r.merchant, r.description, r.manualNote, r.fundName, r.categoryPath, r.reportCategory, r.date, sourceName(r), isQing(r) ? '小青账' : '', r.cents / 100].some((v) =>
         String(v || '')
           .toLowerCase()
           .includes(s),

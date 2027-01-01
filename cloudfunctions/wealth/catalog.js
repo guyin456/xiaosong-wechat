@@ -22,6 +22,40 @@ const incomes = {
   理财:['利息','分红','收益'],人情:['红包','礼金'],报销:['差旅','医疗','办公'],
   其他收入:['二手转卖','租金','退税','返现'],
 };
+// Only the display tree changes. Historical labels, tags and the base
+// categories used by the payment matcher stay readable across versions.
+const couple = {
+  expense:{
+    餐饮:['工作日早餐','工作日午餐','工作日晚餐','周末早餐（仅外卖）','周末午餐（仅外卖）','周末晚餐（仅外卖）',
+      '食材（日常食材、柴米油盐、代餐等）','夫妻俩出去吃好的','矿泉水','零食','咖啡','奶茶','饮料'],
+    购物:['日常用品','保健品','鞋服','包包','礼物（仅限夫妻俩）','家具','厨房用品','电器','护肤品','彩妆品','医美&美容仪器','数码','书籍','网课'],
+    交通:['公交地铁','打车','共享单车','飞机','高铁','火车','大巴'],
+    住宿:['房租','水费','电费','燃气','搬家','维修','保洁'],
+    日常:['快递','理发','话费','洗衣洗鞋','手续费'],
+    人情:['长辈&小孩红包','日常红包','礼物','请客','随礼'],
+    娱乐:['看电影','健身','休闲','游戏充值','演唱会','攀岩','拳击','彩票'],
+    医疗:['药品','问诊','治疗'],
+    会员租用:['AI订阅','AI调用（API计费）','AI其他','QQ音乐','iCloud','视频会员','网盘会员'],
+  },
+  income:{
+    主业收入:['月薪','年终','公积金'],投资:['余额宝利息','小荷包利息','银行卡利息','支付宝利息','微信利息'],
+    转账:['老公红包','老婆红包'],其他收入:['二手转卖','退税'],报销:['医保报销','其他报销'],
+  },
+};
+function tree(kind,catalog) {
+  const income=kind==='income';
+  return catalog?.preset==='couple'?couple[income?'income':'expense']:income?incomes:expenses;
+}
+const captions={
+  '周末早餐（仅外卖）':'周末早外卖','周末午餐（仅外卖）':'周末午外卖','周末晚餐（仅外卖）':'周末晚外卖',
+  '食材（日常食材、柴米油盐、代餐等）':'食材','夫妻俩出去吃好的':'夫妻大餐',
+  '礼物（仅限夫妻俩）':'夫妻礼物','长辈&小孩红包':'长幼红包','医美&美容仪器':'医美美容仪','AI调用（API计费）':'API 调用',
+};
+const displayGroup={交通出行:'交通',日用购物:'购物',住房水电:'住宿',休闲娱乐:'娱乐',医疗健康:'医疗',人情往来:'人情',
+  通讯订阅:'会员租用',教育学习:'购物',装修家居:'购物',房租:'住宿 / 房租',水电燃气:'住宿'};
+function fallback(name,catalog){
+  return catalog?.preset==='couple'&&Object.prototype.hasOwnProperty.call(displayGroup,name)?displayGroup[name]:'';
+}
 const aliases = {
   餐饮:['餐饮','饮食','餐饮美食','吃喝','食品酒水'], 交通出行:['交通出行','交通','出行','行车交通'],
   日用购物:['日用购物','购物','日用','日用品'], 住房水电:['住房水电','住房','居家住房','居住'],
@@ -33,4 +67,4 @@ function canonical(path='') {
   const root=Object.keys(aliases).find(k=>aliases[k].includes(group)) || group;
   return sub ? root+' / '+sub : root;
 }
-module.exports = {expenses,incomes,aliases,canonical};
+module.exports = {expenses,incomes,aliases,canonical,couple,tree,captions,fallback};

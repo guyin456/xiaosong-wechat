@@ -17,16 +17,20 @@ function validate(data,path){
   map('pins',v=>{assert(typeof v==='string'&&/^[\w-]{1,100}$/.test(v));return v});
   map('dismissed',v=>{assert(typeof v==='string'&&v.length<=150);return v});
   map('original',({date,cents,link})=>{assert(CashPlan.validDay(date)&&money(cents)&&cents>0&&key(link));return {date,cents,link}});
-  map('accounts',({name,opening,day,channel,credit,check,asOf})=>{
+  map('accounts',({name,opening,day,channel,credit,check,asOf,holding})=>{
     assert(label(name)&&money(opening)&&CashPlan.validDay(day)&&['','bank','wechat','alipay','cash'].includes(channel));
     if(check!=null)assert(money(check)&&CashPlan.validDay(asOf)&&asOf>=day);
-    return {name,opening,day,channel,credit:!!credit,...(check!=null&&{check,asOf})};
+    if(holding!=null)assert(typeof holding==='string'&&/^[a-f0-9]{32}:[a-zA-Z0-9_-]{6,54}$/.test(holding));
+    return {name,opening,day,channel,credit:!!credit,...(holding&&{holding}),...(check!=null&&{check,asOf})};
   },id);
+  const linked=Object.values(out.accounts||{}).map(a=>a.holding).filter(Boolean);
+  assert(linked.length===new Set(linked).size);
   map('bindings',v=>{assert(id(v)&&Object.prototype.hasOwnProperty.call(out.accounts||{},v));return v});
-  map('moves',({day,from,to,cents})=>{
+  map('moves',({day,from,to,cents,fee=0,feeId})=>{
     assert(from!==to&&[from,to].every(a=>id(a)&&Object.prototype.hasOwnProperty.call(out.accounts||{},a)&&out.accounts[a].day<=day));
     assert(CashPlan.validDay(day)&&money(cents)&&cents>0);
-    return {day,from,to,cents};
+    assert(money(fee)&&fee>=0&&(fee ? typeof feeId==='string'&&/^m[a-z0-9]{6,40}$/.test(feeId) : !feeId));
+    return {day,from,to,cents,...(fee&&{fee,feeId})};
   },id);
   map('expenses',({parts,reimbursed,total})=>{
     assert(money(total)&&total>0&&Array.isArray(parts)&&parts.length<=24&&money(reimbursed)&&reimbursed>=-1&&reimbursed<=total);
@@ -60,28 +64,132 @@ function rule(tools,text,kind){
 }
 function ref(row){return row.manualId?'manual:'+row.manualId:row.key}
 function expense(tools,row){return tools?.expenses?.[ref(row)]||tools?.expenses?.[row.key]}
-function balances(tools={},rows,today) {
-  const list=Object.entries(tools.accounts||{}).map(([id,a])=>({...a,id,balance:a.opening,atCheck:a.opening}));
-  const byId=new Map(list.map(a=>[a.id,a]));
-  function post(a,date,cents){
-    if(!a||date<a.day||date>today)return;
-    a.balance+=cents;
-    if(date<=a.asOf)a.atCheck+=cents;
+// Fees are ordinary expenses. The transfer principal is never a bill.
+function addMove(book,id,move){
+  const {day,fee,feeId,from}=move;
+  if(book.tools?.moves?.[id])throw Error('这笔周转已保存，请刷新。');
+  if(fee){
+    const key='manual:'+feeId;
+    book.rows.push({id:feeId,date:day,kind:'expense',cents:fee,note:'资金周转手续费',
+      category:'其他',channel:book.tools.accounts[from].channel||'any'});
+    const catalog=book.catalog||(book.catalog=require('./journal').emptyCatalog());
+    catalog.tags[key]='e:日常 / 手续费';
+    set(book,'bindings',key,from);
   }
-  let unassigned=0;
+  set(book,'moves',id,move);
+}
+function removeMove(book,id){
+  const move=book.tools?.moves?.[id];
+  if(!move)throw Error('这笔周转已变更，请刷新。');
+  if(move.feeId){
+    const key='manual:'+move.feeId;
+    if(Object.values(book.refunds||{}).includes(key))throw Error('请先解除手续费的关联退款。');
+    book.rows=book.rows.filter(r=>r.id!==move.feeId);
+    delete book.catalog.tags[key];
+    for(const map of ['bindings','expenses','pins','original','dismissed'])if(book.tools[map])delete book.tools[map][key];
+  }
+  set(book,'moves',id,null);
+}
+function validateFees(book){
+  const moves=Object.values(book.tools?.moves||{}).filter(m=>m.fee);
+  if(!moves.length)return;
+  const rows=new Map(book.rows.map(x=>[x.id,x]));
+  for(const m of moves){
+    const row=rows.get(m.feeId),key='manual:'+m.feeId;
+    if(!row||row.kind!=='expense'||row.cents!==m.fee||row.date!==m.day||
+        book.tools.bindings?.[key]!==m.from||book.catalog?.tags?.[key]!=='e:日常 / 手续费')
+      throw Error('手续费与周转关联，请在资金周转中整笔撤销。');
+    rows.delete(m.feeId);
+  }
+}
+function explicit(tools,row){return tools?.bindings?.[ref(row)]||tools?.bindings?.[row.key]||''}
+function channelOf(row){
+  // A wallet-paid purchase funded by a card must not reduce wallet cash.
+  if(['alipay','wechat'].includes(row.source)&&/银行|借记卡|信用卡|储蓄卡|贷记卡|招行|建行|工行|农行|中行|交行|cmb/i.test(row.method||''))return 'bank';
+  if(row.source==='other')return row.key?.startsWith('other:xq1:')?row.key.split(':')[2]:'';
+  return row.source==='manual'?row.channel:row.source==='cmb'?'bank':row.source;
+}
+function resolveAccount(tools,row,accounts,parents){
+  const fixed=explicit(tools,row);
+  if(fixed)return fixed;
+  if(row.reportKind==='refund'&&row.refundOf){
+    const original=parents?.get(row.refundOf);
+    const paid=original?resolveAccount(tools,original,accounts):tools?.bindings?.[row.refundOf];
+    if(paid)return paid;
+  }
+  const channel=channelOf(row);
+  const matches=accounts.filter(a=>a.channel&&a.channel===channel&&a.day<=row.date);
+  if(channel==='bank'&&/信用卡|借记卡|储蓄卡|贷记卡/.test(row.method||'')){
+    const specific=matches.filter(a=>!!a.credit===/信用卡|贷记卡/.test(row.method));
+    return specific.length===1?specific[0].id:'';
+  }
+  return matches.length===1?matches[0].id:'';
+}
+function purchases(rows){
+  const index=new Map();
+  for(const r of rows)if(r.reportKind==='expense'){
+    index.set(r.key,r);
+    if(r.manualId)index.set(ref(r),r);
+  }
+  return index;
+}
+function labelRows(rows,tools){
+  const accounts=Object.entries(tools?.accounts||{}).map(([id,a])=>({...a,id}));
+  const parents=accounts.length?purchases(rows):null;
   for(const row of rows){
-    if(!['expense','income','refund'].includes(row.reportKind))continue;
-    const selected=tools.bindings?.[ref(row)]||tools.bindings?.[row.key];
-    const channel=row.source==='other'&&row.key.startsWith('other:xq1:')?row.key.split(':')[2]:row.source==='manual'?row.channel:['wechat','alipay'].includes(row.source)?row.source:'bank';
-    const candidates=list.filter(x=>x.channel&&x.channel===channel);
-    const a=selected?byId.get(selected):candidates.length===1?candidates[0]:null;
-    if(!a){unassigned++;continue}
-    post(a,row.date,row.cents*(row.reportKind==='expense'?-1:1));
+    if(row.fundName)delete row.fundName;
+    if(row.fundId)delete row.fundId;
+    if(!parents||!['expense','income','refund'].includes(row.reportKind))continue;
+    const id=resolveAccount(tools,row,accounts,parents);
+    const account=tools.accounts[id];
+    if(account&&account.day<=row.date){
+      row.fundName=account.name;
+      row.fundId=id;
+    }
+  }
+}
+function monthEnd(month,today){
+  if(!CashPlan.validDay(month+'-01')||month>today.slice(0,7))throw Error('请选择本月或以前的月份。');
+  if(month===today.slice(0,7))return today;
+  return new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),0)).toISOString().slice(0,10);
+}
+// Compute from reconciled rows, before category splits. A mid-month opening
+// is the balance immediately before that day's first transaction.
+function balances(tools={},rows,today) {
+  const month=today.slice(0,7);
+  const list=Object.entries(tools.accounts||{}).filter(([,a])=>a.day<=today)
+    .map(([id,a])=>({...a,id,balance:a.opening,atCheck:a.opening,start:a.opening,
+      income:0,expense:0,refund:0,incoming:0,outgoing:0}));
+  const byId=new Map(list.map(a=>[a.id,a])),parents=purchases(rows);
+  function post(a,date,value,kind){
+    if(!a||date<a.day||date>today)return;
+    const signed=['expense','outgoing'].includes(kind)?-value:value;
+    a.balance+=signed;
+    if(date<=a.asOf)a.atCheck+=signed;
+    if(date.slice(0,7)<month)a.start+=signed;
+    else a[kind]+=value;
+  }
+  const pending=[];
+  let prior=0;
+  for(const row of rows){
+    if(row.date>today||!['expense','income','refund'].includes(row.reportKind))continue;
+    const a=byId.get(resolveAccount(tools,row,list,parents));
+    if(a&&row.date>=a.day)post(a,row.date,row.cents,row.reportKind);
+    else if(a || list.length&&list.every(x=>row.date<x.day))prior++;
+    else pending.push(row);
   }
   for(const move of Object.values(tools.moves||{})){
-    post(byId.get(move.from),move.day,-move.cents);
-    post(byId.get(move.to),move.day,move.cents);
+    post(byId.get(move.from),move.day,move.cents,'outgoing');
+    post(byId.get(move.to),move.day,move.cents,'incoming');
   }
-  return {list,unassigned,total:list.reduce((sum,a)=>sum+a.balance,0)};
+  const total=list.reduce((sum,a)=>sum+a.balance,0);
+  const debt=list.reduce((sum,a)=>sum-Math.min(a.balance,0),0);
+  return {list,pending,prior,unassigned:pending.length,total,debt,deposit:total+debt};
 }
-module.exports={validate,merge,set,ref,rule,expense,balances};
+function snapshot(tools,rows,month,today=CashPlan.today()){
+  const day=monthEnd(month,today);
+  const report=balances(tools,rows,day);
+  const missing=report.pending.filter(r=>r.date.startsWith(month));
+  return {...report,day,missing,earlier:report.pending.length-missing.length};
+}
+module.exports={validate,merge,set,ref,rule,expense,balances,snapshot,monthEnd,labelRows,explicit,channelOf,resolveAccount,addMove,removeMove,validateFees};

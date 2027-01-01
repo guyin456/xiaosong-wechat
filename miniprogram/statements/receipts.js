@@ -39,6 +39,7 @@ Page({
       const lines=this.data.text.split(/[;\n；]/).map(x=>x.trim()).filter(Boolean);
       if(!lines.length||lines.length>30)throw Error('请一次输入 1 到 30 笔。');
       this.version=notes.revision;this.token=store.importToken();this.family=family;
+      this.accounts=Object.entries(notes.tools?.accounts||{}).map(([id,a])=>({...a,id}));
       this.items=lines.map((line,i)=>{
         const parsed=books.parse('记一笔 '+line.replace(/^记一笔\s*/,''),CashPlan.today(),notes.catalog);
         if(!parsed||parsed.issue)throw Error('第 '+(i+1)+' 行请写清一笔收支，如「今天 午餐 28 元」。');
@@ -51,11 +52,21 @@ Page({
         seen.add(k);
         const jar=require('../lib/jars').assignments(defs,[{...row,key:'tmp',reportKind:kind,reportCategory:category,categoryPath:path,merchant:note}]).get('tmp');
         const label=defs.find(x=>x.key===jar)?.name;
-        return {line,id:row.id,row,path,duplicate,share:!!family?.enabled&&!parsed.privateOnly,personal:parsed.privateOnly,
+        const automatic=require('../lib/finance-tools').resolveAccount(notes.tools,{...row,source:'manual'},this.accounts);
+        const account=notes.tools?.accounts?.[automatic];
+        const options=[account?'自动 · '+account.name:'待分配',...this.accounts.map(a=>a.name)];
+        return {line,id:row.id,row,path,duplicate,options,selected:0,share:!!family?.enabled&&!parsed.privateOnly,personal:parsed.privateOnly,
           value:cash(cents),info:[date,kind==='income'?'收入':'支出',path||category,label].filter(Boolean).join(' · ')};
       });
       this.setData({lines:this.items,canShare:!!family,error:''});
     }catch(e){this.setData({error:e.message,lines:[]})}
+  },
+  chooseFund(e){
+    const item=this.items[e.currentTarget.dataset.i],index=Number(e.detail.value);
+    if(!item||item.saved||this.data.busy)return;
+    if(index&&this.accounts[index-1]?.day>item.row.date)return ui.toast('该渠道在这一天还未启用');
+    item.selected=index;
+    this.setData({lines:this.items});
   },
   toggle(e){
     const item=this.items[e.currentTarget.dataset.i];
@@ -80,6 +91,8 @@ Page({
         }
       }
       const saved=await store.updateJournal(book=>{
+        const account=this.accounts[item.selected-1];
+        if(account)require('../lib/finance-tools').set(book,'bindings','manual:'+row.id,account.id);
         book.rows.push(row);classes.tag(book,'manual:'+row.id,row.kind,path);
       },this.version,this.scope,target);
       this.family=store.familyLink();item.saved=true;this.version=saved.revision;this.token=store.importToken();

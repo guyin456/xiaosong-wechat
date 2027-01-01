@@ -8,6 +8,14 @@ let journalVersion=0,lastSync=0;
 const parts=require("./journal-parts");
 let catalogSync = false, expenseCategory = false, orderSync = false;
 let actor = '', generation = 0, chatVersion = 0;
+// The installed Mini Program only opens verified WeChat books. Old device
+// keys remain accessible to the explicit backup reader, never to a new user.
+let personalOnly=false,fundsVersion=0;
+function startPersonal(){
+  personalOnly=true;
+  if(snapshot&&active==='device')device();
+  context();
+}
 let active = 'device',
   connected = false,
   snapshot = null;
@@ -22,7 +30,7 @@ function write(key, value) {
 function context() {
   if (!snapshot) {
     const last = read('last-account', '');
-    active = /^wx-[a-f0-9]{32}$/.test(last) ? last : 'device';
+    active = /^wx-[a-f0-9]{32}$/.test(last) ? last : personalOnly?'signed-out':'device';
     snapshot = read(active + '-profile', { profile: null, revision: 0 });
   }
   return snapshot;
@@ -35,6 +43,7 @@ function ledger() {
 function notebook() {
   context();
   const book=readNotes(active)||journal.empty();
+  if(personalOnly&&active!=='device')book.catalog={...(book.catalog||journal.emptyCatalog()),preset:'couple'};
   const legacy=read(active+'-jar-choices',null);
   if(legacy)book.tools={...book.tools,pins:{...legacy,...book.tools?.pins}};
   return book;
@@ -69,10 +78,12 @@ async function saveNotes(next,old,family){
   const uid=actor,epoch=generation;
   if(!connected||(!uid&&chunks.length>1))throw new Error('请重新连接账本。');
   if(journalVersion!==2&&(next.tools||chunks.length>1))throw new Error('请先更新账本云服务，再保存这项修改。');
-  if(chunks.length===1)return request(action,{journal:next,...(family&&{family})});
+  if(!fundsVersion&&Object.values(next.tools?.moves||{}).some(m=>m.fee))
+    throw new Error('请先更新账本云服务，再记录手续费。');
+  if(chunks.length===1)return request(action,{fundsVersion:1,journal:next,...(family&&{family})});
   const token=Date.now().toString(36)+Math.random().toString(36).slice(2);
   const legacy=read(active+'-jar-choices',null);
-  const prior=legacy?[]:parts.split(old),changed=[];
+  const prior=legacy||personalOnly&&readNotes(active)?.catalog?.preset!=='couple'?[]:parts.split(old),changed=[];
   chunks.forEach((part,i)=>{if(i===0||part!==prior[i])changed.push(i)});
   const upload={token,revision:next.revision,total:chunks.length,changed};
   const guard=()=>{if(!connected||actor!==uid||generation!==epoch)throw new Error('请重新打开当前账本。')};
@@ -81,7 +92,7 @@ async function saveNotes(next,old,family){
     await Promise.all(changed.slice(j,j+3).map(i=>request('putJournalPart',{i,token,part:chunks[i],revision:next.revision})));
   }
   guard();
-  const response=await request(action,{upload,...(family&&{family})});
+  const response=await request(action,{fundsVersion:1,upload,...(family&&{family})});
   const ack=family?response.journal:response;
   if(!ack?.committed||ack.revision!==old.revision+1)throw new Error('请刷新后确认保存结果。');
   const saved={...next,revision:ack.revision};
@@ -111,6 +122,9 @@ function checkedLedger() {
   const result = reconcile(source, book);
   openedRows = null;
   require('./classification').annotate(result.rows,book.catalog,book.tools);
+  require('./finance-tools').labelRows(result.rows,book.tools);
+  const fees=new Set(Object.values(book.tools?.moves||{}).map(m=>m.feeId).filter(Boolean));
+  if(fees.size)for(const row of result.rows)if(fees.has(row.manualId))row.transferFee=true;
   require("./allocation").mark(result.rows,book.tools);
   result.household=require('./matching').review(result,familyLink(),book);
   checked = {ledger:result,saving:book.saving,count:source.length,revision:book.revision};
@@ -120,7 +134,7 @@ function checkedLedger() {
 // journal edits bump its revision. Local rewrites also change the batch IDs.
 let home = null;
 function homeStamp(scope,uid,today,revision,count,version,index,plan,link) {
-  return JSON.stringify([5,scope,uid,today,revision,count,version,index,plan,link?.id,link?.linked]);
+  return JSON.stringify([6,scope,uid,today,revision,count,version,index,plan,link?.id,link?.linked]);
 }
 function homeView(today, build) {
   context();
@@ -339,7 +353,7 @@ const migration = require('./migration').createMigration({
   append:appendMigration,
 });
 async function request(action, data = {}) {
-  if (!wx.cloud) throw new Error('当前微信未提供云开发，请更新微信或使用本机账本。');
+  if (!wx.cloud) throw new Error('当前微信未提供云开发，请更新微信并重新连接。');
   let response;
   try {
     response = await wx.cloud.callFunction({ name: 'wealth', data: { ...(actor && action !== 'session' && { actor }), ...data, action } });
@@ -541,6 +555,7 @@ async function connect(enroll = false, expected = '') {
     expenseCategory=session.expenseCategory===true;
     orderSync=session.categoryOrder===true;
     journalVersion=session.journalVersion||0;
+    fundsVersion=session.fundsVersion||0;
     lastSync=defer?0:Date.now();
     chatVersion++;
   } catch (e) {
@@ -574,9 +589,10 @@ function device() {
   generation++;
   chatVersion++;
   actor = '';
-  active = 'device';
+  active = personalOnly?'signed-out':'device';
   connected = false;
-  snapshot = read('device-profile', { profile: null, revision: 0 });
+  fundsVersion=0;
+  snapshot = read(active+'-profile', { profile: null, revision: 0 });
   wx.removeStorageSync(PREFIX + 'last-account');
   migration.notify();
 }
@@ -601,10 +617,11 @@ function clearChat() {
 }
 function status() {
   context();
-  return { cloud: active !== 'device', connected, syncing:!!background, syncMessage, profile: snapshot.profile, starter: snapshot.starter || null, revision: snapshot.revision };
+  return { cloud: active !== 'device', signedOut:active==='signed-out',personalOnly,connected, syncing:!!background, syncMessage, profile: snapshot.profile, starter: snapshot.starter || null, revision: snapshot.revision };
 }
 async function ensureOnline() {
   context();
+  if(active==='signed-out')throw Error('请先连接微信，打开个人账本。');
   if (active !== 'device' && !connected) {
     const expected = active;
     if (!reconnecting || reconnecting.scope !== expected) {
@@ -824,7 +841,7 @@ function deviceDraft() {
   }
 }
 module.exports = {
-  status, clearChat, clearLocal, clearCloud, chatVersion: () => chatVersion,
+  startPersonal,status, clearChat, clearLocal, clearCloud, chatVersion: () => chatVersion,
   speechAllowed: () => read(agentScope() + '-speech', false) === true,
   allowSpeech: value => write(agentScope() + '-speech', value === true),
   ledger,

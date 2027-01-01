@@ -25,6 +25,12 @@
       </view>
     </view>
   </view>
+  <view wx:if="{{signedOut}}" class="sheet reconnect">
+    <view class="section-title">一个微信，一个个人账本</view>
+    <view class="row-note">连接后即可选择收支分类，分别记录工资卡、微信、支付宝等渠道的余额。加入家庭后再选择分享哪些内容。</view>
+    <button class="primary wide" bindtap="login" loading="{{busy}}" disabled="{{busy}}">微信登录记账</button>
+  </view>
+  <block wx:else>
   <view class="actions shortcuts">
     <button class="primary" data-to="entry" bindtap="navigate"><text class="plus" aria-hidden="true">＋</text>记一笔</button>
     <button class="secondary action-icon" bindtap="importBills" loading="{{busy}}" disabled="{{busy || locked}}"><image wx:if="{{!busy}}" src="/assets/pine/scan.svg" aria-hidden="true"/>导入对账</button>
@@ -32,7 +38,7 @@
   <view wx:if="{{locked && lockError}}" class="sheet reconnect">
     <view class="row-note" role="alert">{{lockError}}</view>
     <button class="primary wide" bindtap="reconnect">重新连接</button>
-    <button class="link wide" bindtap="useDevice">打开独立的本机账本</button>
+    <button class="link wide" data-to="account" bindtap="navigate">管理微信账号</button>
   </view>
   <block wx:else>
   <button wx:if="{{pending}}" class="row review-row" bindtap="navigate" data-to="check">
@@ -45,7 +51,13 @@
       <button class="destination" disabled="{{locked}}" data-to="family" bindtap="navigate"><image src="/assets/pine/family.svg" aria-hidden="true"/>家庭账本</button>
       <button class="destination" disabled="{{locked}}" data-to="assistant" bindtap="navigate"><image src="/assets/pine/chat.svg" aria-hidden="true"/>问小松</button>
     </view>
-    <button class="row saving" disabled="{{locked}}" data-to="savings" bindtap="navigate" aria-label="攒钱计划 {{saving ? saving.name : ''}}">
+    <button class="row saving" disabled="{{locked}}" data-to="assets" bindtap="navigate">
+      <image src="/assets/pine/book.svg" aria-hidden="true"/>
+      <view class="plan-label"><view class="goal-name">{{isCurrent?'当前存款':'月末存款'}}</view>
+        <view class="hint" wx:if="{{unassigned}}">{{unassigned}} 笔待分配</view></view>
+      <text class="goal-gap">{{locked?'':funds||'设置资金渠道'}}</text><view class="chevron"/>
+    </button>
+    <button class="row saving" disabled="{{locked}}" data-to="savings"  bindtap="navigate" aria-label="攒钱计划 {{saving ? saving.name : ''}}">
       <image src="/assets/pine/goal.svg" aria-hidden="true"/>
       <view class="plan-label">
         <view class="goal-name">{{saving?saving.name:'攒钱计划'}}</view>
@@ -112,6 +124,7 @@
     <text class="hint">{{recentPage+1}} / {{recentPages}} 页 · 共 {{recentCount}} 笔</text>
     <button class="link" disabled="{{recentPage+1>=recentPages}}" data-step="1" bindtap="changePage">下一页</button>
   </view>
+  </block>
   </block>
   </block>
 </view>

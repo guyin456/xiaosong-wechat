@@ -83,7 +83,7 @@ function paint(name, tone, file) {
   writeFileSync(new URL(file,output),svg);
 }
 for (const name of Object.keys(drawings)) paint(name,accents.forIcon(name),name+'.svg');
-for (const [kind,tree] of [['expense',catalog.expenses],['income',catalog.incomes]]) {
+for (const [kind,tree] of [['expense',catalog.expenses],['income',catalog.incomes],...Object.entries(catalog.couple)]) {
   for (const [parent,children] of Object.entries(tree)) {
     for (const child of children) {
       const path = parent+' / '+child;

@@ -5,14 +5,14 @@
       <view class="row identity">
         <image class="book" src="/assets/pine/book.svg" aria-hidden="true"/>
         <view class="name">
-          <view class="section-title">{{cloud ? '个人账本' : '本机账本'}}</view>
-          <view class="row-note">{{connected ? '已连接' : cloud ? '请重新连接' : '仅保存在此设备'}}</view>
+          <view class="section-title">个人账本</view>
+          <view class="row-note">{{signedOut?'请登录微信账号':'请重新连接'}}</view>
         </view>
-        <button wx:if="{{!connected && cloudAvailable}}" class="primary small" bindtap="login" disabled="{{busy}}">{{cloud ? '重连' : '连接微信'}}</button>
+        <button wx:if="{{!connected && cloudAvailable}}" class="primary small" bindtap="login" disabled="{{busy}}">{{signedOut?'连接微信':'重连'}}</button>
       </view>
     </view>
     <view class="sheet list-sheet group">
-      <button class="menu-row" bindtap="assets" disabled="{{busy||locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/book.svg"/>资产账户</view><view class="hint">余额、转账与报销 <view class="chevron"/></view></button>
+      <button class="menu-row" bindtap="assets" disabled="{{busy||locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/book.svg"/>我的资金</view><view class="hint">存款、周转与报销 <view class="chevron"/></view></button>
       <button class="menu-row" bindtap="preferences" data-page="categories"  disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/grid.svg"/>收支分类</view><view class="chevron"></view></button>
       <button class="menu-row" bindtap="preferences" data-page="overview" disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/jar.svg"/>我的钱罐</view><view class="chevron"></view></button>
       <button class="menu-row" bindtap="preferences" data-page="fixed" disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/calendar.svg"/>固定开销</view><view class="chevron"></view></button>
@@ -33,7 +33,6 @@
       <button wx:if="{{cloudAvailable}}" class="menu-row" bindtap="assistantSettings" disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/chat.svg"/>小松助手</view><view class="chevron"></view></button>
       <button class="menu-row" bindtap="privacy" disabled="{{busy}}"><view class="row"><image class="cat-icon" src="/assets/pine/settings.svg"/>隐私与账号</view><view class="chevron"></view></button>
     </view>
-    <button wx:if="{{cloud}}" class="link wide" bindtap="offline" disabled="{{busy}}">切回本机账本</button>
   </block>
   <block wx:else>
     <view wx:if="{{locked}}" class="notice">请先重新连接微信账本。</view>

@@ -1,0 +1,712 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {existsSync} from 'node:fs';
+import cloud from '../cloudfunctions/wealth/service.js';
+import finance from '../miniprogram/lib/finance-tools.js';
+import journal from '../miniprogram/lib/journal.js';
+import classes from '../miniprogram/lib/classification.js';
+import rules from '../miniprogram/lib/bookkeeping.js';
+import family from '../miniprogram/lib/family.js';
+import familyPlan from '../miniprogram/lib/family-plan.js';
+import catalog from '../miniprogram/lib/catalog.js';
+import icons from '../miniprogram/lib/icons.js';
+import reconcile from '../miniprogram/lib/reconcile.js';
+
+const require=createRequire(import.meta.url);
+const tap=dataset=>({currentTarget:{dataset}});
+const change=value=>({detail:{value}});
+const day='2025-12-01',month='2025-12';
+const accounts={
+ card:{day,opening:100000,channel:'bank',name:'工资卡'},
+ wallet:{day,opening:20000,channel:'wechat',name:'微信'},
+};
+const entry=(key,date,reportKind,cents,source='wechat')=>({key,date,reportKind,cents,source});
+const feeMove={day:'2025-12-31',from:'card',to:'wallet',cents:10000,fee:50,feeId:'mservice1'};
+function fixture(t){
+  const cache=new Map(),dbDocs=new Map(),requests=[];
+  const db={production:true,get:async k=>structuredClone(dbDocs.get(k)),
+    put:async(k,v)=>dbDocs.set(k,structuredClone(v)),remove:async k=>dbDocs.delete(k),
+    transaction:async fn=>fn(db),
+    countBills:async prefix=>[...dbDocs.keys()].filter(k=>k.startsWith(prefix)).length,
+    range:async(prefix,cursor,limit)=>[...dbDocs.keys()].filter(k=>k.startsWith(prefix)&&k>prefix+cursor)
+      .sort().slice(0,limit).map(k=>({_id:k,...structuredClone(dbDocs.get(k))}))};
+  const api=(user,actor,action)=>cloud.service(db,cloud.APPID,user,{LEDGER_ENCRYPTION_KEY:'12'.repeat(32)},actor,action);
+  let definition,online=true;
+  globalThis.wx={getStorageSync:k=>structuredClone(cache.get(k)),setStorageSync:(k,v)=>cache.set(k,structuredClone(v)),
+    removeStorageSync:k=>cache.delete(k),getStorageInfoSync:()=>({keys:[...cache.keys()]}),showModal:o=>o.success({confirm:true}),
+    showToast(){},navigateBack(){},setNavigationBarTitle(){},cloud:{init(){},callFunction:async({data})=>{
+      requests.push(data);
+      if(!online)throw Error('offline');
+      try{return {result:{ok:true,data:await api('first',data.actor,data.action)[data.action](data)}}}
+      catch(e){return {result:{ok:false,error:e.message,code:e.code}}}
+    }}};
+  globalThis.Page=d=>{definition=d};
+  globalThis.App=d=>d.onLaunch();
+  function fresh(file){
+    const path=require.resolve('../miniprogram/'+file);
+    delete require.cache[path];return require(path);
+  }
+  function launch(){
+    const store=fresh('lib/store');
+    fresh('pages/family/insights');
+    fresh('app');
+    return store;
+  }
+  async function page(file,options={}){
+    fresh(file);
+    const view={...definition,getOpenerEventChannel(){return null},data:structuredClone(definition.data),setData(fields){Object.assign(this.data,fields)}};
+    await view.onLoad?.(options);
+    await view.onShow?.();
+    return view;
+  }
+  t.after(()=>{delete globalThis.App;delete globalThis.Page;delete globalThis.wx});
+  return {launch,page,cache,api,requests,offline:()=>online=false};
+}
+
+test('a fresh installation starts locked and a new WeChat identity has both complete menus without any history',async t=>{
+  const {launch,cache,page,offline,requests}=fixture(t);
+  const legacy={revision:2,rows:[{id:'mlegacy1',note:'旧机记录'}],accepted:[]};
+  cache.set('squirrel-v1-device-journal',legacy);
+  const store=launch();
+  assert.equal(store.status().signedOut,true);
+  assert.equal(store.notebook().rows.length,0);
+  await assert.rejects(store.updateJournal(()=>{}),/连接微信/);
+  const home=await page('pages/home/index');
+  assert.equal(home.data.locked,true);
+  assert.equal(requests.length,0);
+  await home.login();
+  assert.equal(home.data.locked,false);
+  assert.equal(store.status().connected,true);
+  assert.deepEqual(store.checkedLedger().rows,[]);
+  const picker=await page('pages/categories/index',{pick:'1'});
+  for(const kind of ['expense','income']){
+    picker.kind(tap({kind}));
+    assert.deepEqual(picker.data.groups.map(g=>g.name),Object.keys(catalog.couple[kind]));
+    for(const [name,subs] of Object.entries(catalog.couple[kind])){
+      picker.select(tap({name}));
+      assert.deepEqual(picker.data.subs.map(x=>x.name),subs);
+      for(const item of picker.data.subs){
+        assert.ok(journal.validPath(classes.prefix(kind)+item.path));
+        assert.ok(existsSync(new URL('../miniprogram'+icons.picture(item.path,kind),import.meta.url)),item.path);
+      }
+    }
+  }
+  assert.equal(picker.data.groups.length,5);
+  assert.equal(catalog.couple.income.投资.filter(s=>s==='微信利息').length,1);
+  assert.equal(Object.values(catalog.couple.expense).flat().length,69);
+  await store.updateJournal(book=>{book.catalog.hidden.push('e:购物');book.catalog.added.push('i:稿费')});
+  assert.equal(store.deviceDraft().journal.rows[0].note,'旧机记录');
+  assert.ok(requests.every(event=>!JSON.stringify(event).includes('旧机记录')));
+  offline();
+  const cold=launch();
+  await assert.rejects(cold.ensureOnline(),/网络/);
+  assert.equal(cold.status().connected,false);
+  assert.equal(cold.notebook().rows.length,0);
+  cold.clearCloud();
+  assert.ok(cold.status().signedOut);
+  await assert.rejects(cold.importEntries([]),/连接微信/);
+  assert.deepEqual(cache.get('squirrel-v1-device-journal'),legacy);
+});
+
+test('the preset respects transaction dates, private tags, separate gift cases and existing hidden items',()=>{
+  const menu={...journal.emptyCatalog(),preset:'couple'};
+  const suggest=(text,date='2025-12-01')=>rules.category(text,'expense',menu,date);
+  assert.equal(suggest('午饭'),'餐饮 / 工作日午餐');
+  assert.equal(suggest('午饭外卖','2025-12-07'),'餐饮 / 周末午餐（仅外卖）');
+  assert.equal(suggest('晚餐','2025-12-07'),'餐饮');
+  assert.equal(suggest('给老婆买礼物'),'购物 / 礼物（仅限夫妻俩）');
+  assert.equal(suggest('朋友礼物'),'人情 / 礼物');
+  assert.equal(suggest('Claude API调用'),'会员租用 / AI调用（API计费）');
+  assert.equal(rules.category('微信利息','income',menu),'投资 / 微信利息');
+  assert.equal(rules.category('工资到账','income',menu),'主业收入 / 月薪');
+  menu.hidden.push('e:餐饮 / 工作日午餐');
+  assert.equal(suggest('午饭'),'');
+  menu.tags['wechat:a']='e:餐饮 / 午餐';
+  const rows=[{...entry('wechat:a',day,'expense',900),kind:'expense',reportCategory:'餐饮'}];
+  classes.annotate(rows,menu);
+  assert.equal(rows[0].categoryPath,'餐饮 / 午餐');
+  const meals=classes.groups('expense',rows,menu).find(x=>x.name==='餐饮');
+  assert.ok(meals.children.find(x=>x.name==='午餐'));
+  assert.ok(meals.children.find(x=>x.name==='工作日午餐').hidden);
+});
+
+test('opening date, prior postings, future channels, leap month and ambiguous refunds are isolated',()=>{
+  const tools={accounts:{...accounts,second:{day:'2026-01-01',name:'第二张卡',channel:'bank',opening:300},
+    later:{day:'2026-02-18',name:'另一个渠道',channel:'cash',opening:500}},
+    bindings:{'manual:mtest001':'card'}};
+  const rows=[entry('wechat:old','2025-11-30','expense',99999),entry('bank:1',day,'income',10000,'bank'),
+    {...entry('wechat:d','2025-12-30','expense',2345),manualId:'mtest001'},
+    {...entry('wechat:r','2026-01-01','refund',300),refundOf:'wechat:d'},
+    entry('bank:2','2026-01-04','expense',75,'bank'),entry('wechat:t','2026-01-05','transfer',40000),
+    entry('wechat:p','2026-01-05','review',10),entry('wechat:i','2026-02-01','income',5000)];
+  const dec=finance.snapshot(tools,rows,month);
+  assert.equal(dec.total,127655);
+  assert.equal(dec.prior,1);
+  assert.equal(dec.list.length,2);
+  assert.equal(dec.unassigned,0);
+  const jan=finance.snapshot(tools,rows,'2026-01');
+  assert.equal(jan.list[0].start,107655);
+  assert.equal(jan.list[0].balance,107955);
+  assert.equal(jan.list[1].balance,20000);
+  assert.equal(jan.missing[0].key,'bank:2');
+  assert.equal(jan.total,128255);
+  tools.bindings['wechat:r']='wallet';
+  assert.equal(finance.snapshot(tools,rows,'2026-01').list[1].balance,20300);
+  assert.equal(finance.monthEnd('2024-02','2025-01-01'),'2024-02-29');
+  assert.equal(finance.monthEnd('2025-12','2025-12-10'),'2025-12-10');
+  assert.throws(()=>finance.monthEnd('2026-02','2026-01-31'));
+});
+
+test('a transfer and its only fee persist and reverse as one validated journal operation',()=>{
+  const book={...journal.empty(),tools:{accounts}};
+  finance.addMove(book,'transfer01',feeMove);
+  const saved=journal.validate(book);
+  assert.deepEqual(journal.merge(saved,saved).rows,saved.rows);
+  const {rows}=reconcile.reconcile([],saved);
+  classes.annotate(rows,saved.catalog);
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].categoryPath,'日常 / 手续费');
+  const report=finance.snapshot(saved.tools,rows,month);
+  assert.deepEqual(report.list.map(x=>x.balance),[89950,30000]);
+  assert.equal(report.total,119950);
+  assert.equal(report.list[0].expense,50);
+  assert.equal(report.list[1].income,0);
+  assert.throws(()=>journal.validate({...saved,rows:[]}),/手续费/);
+  for(const fee of [-1,0.5,100,'1']){
+    const invalid=structuredClone(saved);
+    invalid.tools.moves.transfer01.fee=fee;
+    assert.throws(()=>journal.validate(invalid));
+  }
+  finance.removeMove(saved,'transfer01');
+  assert.equal(journal.validate(saved).rows.length,0);
+  assert.equal(finance.snapshot(saved.tools,[],month).total,120000);
+  finance.addMove(saved,'noFee',{...feeMove,feeId:undefined,fee:0});
+  assert.equal(journal.validate(saved).rows.length,0);
+  assert.equal(finance.snapshot(saved.tools,[],month).total,120000);
+});
+
+test('real controllers bind WeChat-paid income and spending to a card, and restore fees after a cold start',async t=>{
+  const {launch,page,cache}=fixture(t);
+  const store=launch();
+  await store.connect(true);
+  const assets=await page('statements/assets',{month});
+  for(const [name,channel,opening] of [['工资卡',3,'1000'],['微信',1,'200']]){
+    assets.add(tap({}));
+    assets.setData({name,channel,opening,day});
+    await assets.saveAccount();
+    assert.equal(assets.data.error,'');
+  }
+  for(const [kind,note,amount] of [['income','月薪','800'],['expense','午餐','25']]){
+    const form=await page('pages/entry/index',{date:day});
+    form.select(tap({key:'kind',value:kind}));
+    form.setData({note,amount});
+    form.wallet(change(1));
+    assert.equal(form.data.walletNames[form.data.walletIndex],'工资卡');
+    form.previewJar();
+    await form.save();
+    assert.equal(form.data.error,'');
+  }
+  const reloaded=await page('statements/assets',{month});
+  reloaded.transfer();
+  reloaded.setData({amount:'100',fee:'0.50'});
+  await reloaded.saveMove();
+  assert.equal(reloaded.data.error,'');
+  assert.equal(reloaded.data.total,'¥1,974.50');
+  assert.equal(reloaded.data.accounts[0].value,'¥1,674.50');
+  assert.equal(reloaded.data.accounts[1].value,'¥300');
+  cache.clear();
+  const next=launch();
+  await next.connect(true);
+  const report=await page('statements/index',{month,stats:'1'});
+  assert.equal(report.data.funds.total,'¥1,974.50');
+  assert.equal(report.data.net,'¥25.50');
+  assert.equal(report.data.income,'¥800');
+  const card=report.data.funds.list.find(a=>a.name==='工资卡');
+  const activity=await page('statements/index',{kind:'fund',month,key:card.id});
+  assert.equal(activity.data.scopeTitle,'工资卡');
+  assert.equal(activity.data.count,3);
+  assert.equal(activity.data.fundReport.balance,'¥1,674.50');
+  assert.equal(activity.data.fundReport.outgoing,'¥100');
+  assert.equal(activity.data.fundReport.expense,'¥25.50');
+  const wallet=report.data.funds.list.find(a=>a.name==='微信');
+  const walletActivity=await page('statements/index',{kind:'fund',month,key:wallet.id});
+  assert.equal(walletActivity.data.count,0);
+  assert.equal(walletActivity.data.fundReport.incoming,'¥100');
+  const home=await page('pages/home/index');
+  home.pickMonth(change(month));
+  assert.equal(home.data.funds,'¥1,974.50');
+  const savings=await page('pages/savings/index',{month:'2026-01'});
+  assert.equal(savings.data.priorCash,'¥1,974.50');
+  savings.useBalance();
+  assert.equal(savings.data.form.opening,'1974.5');
+  const restored=await page('statements/assets',{month});
+  await restored.remove(tap({field:'moves',id:restored.data.moves[0].id}));
+  assert.equal(restored.data.error,'');
+  assert.equal(restored.data.total,'¥1,975');
+  assert.equal(next.notebook().rows.length,2);
+});
+
+test('a family role and each monthly summary belong exclusively to the verified side',()=>{
+  const apply=(b,side,data)=>family.change(b,{type:'coop',...data},side,true);
+  let book=apply(family.empty(),'a',{op:'role',role:'老公',self:'b'});
+  book=apply(book,'b',{op:'role',role:'老婆'});
+  assert.deepEqual(familyPlan.labels({...book,self:'b'}),{a:'老公',b:'老婆',joint:'共同'});
+  assert.throws(()=>apply(book,'b',{op:'role',role:'老公'}));
+  assert.throws(()=>apply(book,'b',{op:'role',role:'a'.repeat(9)}));
+  const row={name:'微信',balance:0,expense:1,income:2,refund:3,incoming:4,outgoing:5,privateNote:'不可见'};
+  const share={op:'funds',month,day:'2025-12-31',channels:[row]};
+  book=apply(book,'a',share);
+  book=apply(book,'b',{...share,channels:[{...row,balance:777}]});
+  assert.doesNotMatch(JSON.stringify(book),/不可见/);
+  assert.throws(()=>apply(book,'b',{...share,channels:[{...row,expense:-20}]}));
+  assert.throws(()=>apply(book,'a',{...share,day:'2025-11-30'}));
+  book=apply(book,'a',{op:'assets',cents:1234});
+  book=apply(book,'a',{op:'funds',month,channels:null,self:'b'});
+  assert.equal(book.coop.funds[month].a,undefined);
+  assert.equal(book.coop.funds[month].b.list[0].balance,777);
+  assert.equal(book.coop.roles.b,'老婆');
+  assert.equal(book.coop.assets.a.cents,1234);
+});
+
+test('two cloud identities see roles, shared fee and explicit snapshots, never private details or principal as income',async t=>{
+  const {launch,page,api}=fixture(t);
+  const store=launch();
+  await store.connect(true);
+  const home=await page('pages/family/index',{month});
+  assert.ok(home.data.showJoinCard);
+  await home.create();
+  await home.invite();
+  const partner=api('second');
+  await partner.session();
+  const {check}=await partner.familyJoin({code:home.data.invite});
+  await home.refresh();
+  assert.equal(home.data.pending,check);
+  await home.approve();
+  await home.setRole(tap({role:'老公'}));
+  assert.equal(home.data.error,'');
+  const other=await partner.familyGet();
+  await partner.familyChange({id:other.id,revision:other.revision,change:{type:'coop',op:'role',role:'老婆',self:'a'}});
+  await store.updateJournal(book=>{book.tools={accounts}});
+  const assets=await page('statements/assets',{month});
+  assets.transfer();
+  assets.setData({amount:'100',fee:'0.5'});
+  assert.equal(assets.data.shareFee,true);
+  await assets.saveMove();
+  assert.equal(assets.data.error,'');
+  const prior=await partner.familyGet();
+  assert.doesNotMatch(JSON.stringify(prior),/工资卡|wallet|资金周转手续费/);
+  assert.equal(prior.items.length,1);
+  assert.equal(prior.items[0].cents,50);
+  assert.equal(prior.items[0].name,'手续费');
+  await home.refresh();
+  home.toggleSummary(tap({}));
+  assert.deepEqual([home.data.selfName,home.data.partnerName],['老公','老婆']);
+  await home.shareFunds(tap({}));
+  assert.equal(home.data.error,'');
+  const snapshot=(await partner.familyGet()).coop.funds[month].a;
+  assert.equal(snapshot.list[0].balance,89950);
+  assert.equal(snapshot.list[1].incoming,10000);
+  assert.equal(snapshot.list[1].income,0);
+  await home.shareFunds(tap({cancel:1}));
+  assert.equal((await partner.familyGet()).coop.funds,undefined);
+  await assets.remove(tap({field:'moves',id:assets.data.moves[0].id}));
+  assert.equal(assets.data.error,'');
+  assert.deepEqual((await partner.familyGet()).items,[]);
+  assert.equal(store.notebook().rows.length,0);
+  assert.equal(assets.data.total,'¥1,200');
+});
+
+test('only a uniquely labelled statement charge offsets a fee, never an equal purchase',()=>{
+  const book={...journal.empty(),tools:{accounts}};
+  finance.addMove(book,'transfer01',feeMove);
+  const saved=journal.validate(book);
+  const bill={date:feeMove.day,time:'11:00:00',source:'bank',key:'bank:fee1',kind:'expense',
+    category:'其他',cents:50,merchant:'转账手续费',description:''};
+  const food={...bill,key:'bank:tea',merchant:'便利店'};
+  const {rows}=reconcile.reconcile([bill,food],saved);
+  assert.equal(rows.length,2);
+  classes.annotate(rows,saved.catalog);
+  finance.labelRows(rows,saved.tools);
+  const charge=rows.find(r=>r.manualId===feeMove.feeId);
+  assert.equal(charge.key,bill.key);
+  assert.equal(charge.categoryPath,'日常 / 手续费');
+  assert.equal(charge.fundName,'工资卡');
+  assert.equal(finance.snapshot(saved.tools,rows,month).total,119900);
+  const duplicates=reconcile.reconcile([bill,{...bill,key:'bank:fee2'}],saved);
+  assert.equal(duplicates.rows.length,3);
+  saved.rows[0].separate=true;
+  assert.equal(reconcile.reconcile([bill],saved).rows.length,2);
+});
+
+test('card-funded wallet payments retain their source, distinct fund and refund destination in the CSV',()=>{
+  const tools={accounts:{...accounts,credit:{name:'信用卡',channel:'bank',credit:true,opening:0,day}}};
+  const payment={...entry('wechat:a',day,'expense',8800),method:'银行信用卡'};
+  const rows=[payment,{...entry('wechat:b',day,'refund',1500),refundOf:payment.key},
+    {...entry('wechat:c',day,'income',10000),method:'银行卡'},
+    {...entry('wechat:d',day,'expense',50),method:'零钱'}];
+  finance.labelRows(rows,tools);
+  assert.deepEqual(rows.map(r=>r.fundName),['信用卡','信用卡',undefined,'微信']);
+  const totals=finance.snapshot(tools,rows,month);
+  assert.equal(totals.debt,7300);
+  assert.equal(totals.deposit,119950);
+  assert.equal(totals.unassigned,1);
+  const csv=require('../miniprogram/statements/csv').csv(rows);
+  assert.match(csv,/资金渠道/);
+  assert.match(csv,/"微信".*"信用卡"/);
+});
+
+test('batch entry accepts individual fund choices and ambiguous payments can be assigned retroactively',async t=>{
+  const {launch,page}=fixture(t);
+  const store=launch();
+  await store.connect(true);
+  await store.updateJournal(book=>{
+    book.tools={accounts:{...accounts,other:{name:'储蓄卡',channel:'bank',day,opening:0}}};
+    book.rows.push({id:'munassigned',date:day,channel:'bank',kind:'expense',category:'其他',cents:100,note:'旧付款'});
+  });
+  const receipts=await page('statements/receipts');
+  receipts.setData({text:'午餐 28 元\n咖啡 13 元'});
+  await receipts.preview();
+  assert.equal(receipts.data.error,'');
+  for(const i of [0,1]){
+    receipts.chooseFund({...tap({i}),...change(i+1)});
+    await receipts.confirm(tap({i}));
+    assert.equal(receipts.data.error,'');
+    assert.ok(receipts.data.lines[i].saved);
+  }
+  const {rows}=store.checkedLedger();
+  assert.equal(rows.find(r=>r.cents===2800).fundName,'工资卡');
+  assert.equal(rows.find(r=>r.cents===1300).fundName,'微信');
+  const assets=await page('statements/assets',{month:'2026-01'});
+  assert.equal(assets.data.earlier,1);
+  assets.changeMonth(tap({}));
+  assert.equal(assets.data.month,month);
+  assert.equal(assets.data.missingCount,1);
+  await assets.assign({...tap({index:0}),...change(2)});
+  assert.equal(assets.data.error,'');
+  assert.equal(assets.data.unassigned,0);
+  assert.equal(store.checkedLedger().rows.find(r=>r.cents===100).fundName,'储蓄卡');
+});
+
+test('entering today’s holdings excludes posted activity from opening and leaves the stored plan intact',async t=>{
+  const {launch,page}=fixture(t);
+  const store=launch();
+  await store.connect(true);
+  await store.updateJournal(book=>{
+    book.rows.push({id:'mearnings',date:day,channel:'bank',kind:'income',category:'其他',cents:80000,note:'工资'});
+  });
+  const assets=await page('statements/assets',{month});
+  assets.add(tap({}));
+  assets.toggleBasis();
+  assets.setData({name:'工资卡',channel:3,day,opening:'500'});
+  await assets.saveAccount();
+  assert.equal(assets.data.error,'');
+  assert.equal(assets.data.total,'¥500');
+  assert.equal(assets.accounts[0].opening,-30000);
+  assets.add(tap({id:assets.accounts[0].id}));
+  assert.ok(assets.data.opposite);
+  await assets.saveAccount();
+  assert.equal(assets.data.total,'¥500');
+  const engine=require('../miniprogram/lib/engine');
+  const profile=engine.CashAdvice.profileFromFacts({basis:'net',pay:12000,cash:1800,start:day,spend:5000});
+  await store.saveProfile(profile);
+  const view=await page('pages/overview/index',{scope:'saving'});
+  assert.equal(view.data.error,'');
+  assert.equal(view.data.channelCash,'¥500');
+  assert.equal(view.data.plan.cash,'¥500');
+  view.changeBasis();
+  assert.equal(view.data.plan.cash,'¥1,800');
+  assert.equal(store.status().profile.settings.cash,1800);
+});
+
+test('upgrading a pre-template cloud ledger and signing out retains private labels, assignments and selected month',async t=>{
+  const {api,launch,page,cache}=fixture(t);
+  const {uid}=await api('first').session({enroll:true});
+  const old=api('first',uid,'saveJournal');
+  const legacy={...journal.empty(),catalog:{added:['e:纪念日'],hidden:['e:餐饮 / 咖啡'],
+    order:{'e:':['纪念日','交通出行']},tags:{'manual:mhistory':'e:纪念日'}},
+    rows:[{id:'mhistory',kind:'expense',channel:'wechat',date:day,category:'其他',note:'花店',cents:5500}],
+    tools:{accounts,bindings:{'manual:mhistory':'card'}}};
+  await old.saveJournal({journal:legacy});
+  const store=launch();
+  await store.connect(true);
+  const home=await page('pages/home/index');
+  home.pickMonth(change(month));
+  let opened;
+  wx.navigateTo=({url})=>{opened=url};
+  home.navigate(tap({to:'assets'}));
+  assert.equal(opened,'/statements/assets?month='+month);
+  assert.equal(home.data.funds,'¥1,145');
+  assert.equal(store.checkedLedger().rows[0].categoryPath,'纪念日');
+  const view=await page('statements/assets',{month});
+  view.transfer();
+  view.setData({amount:'100',fee:'0.5'});
+  await view.saveMove();
+  assert.equal(view.data.error,'');
+  const book=await old.getJournal();
+  assert.equal(book.catalog.preset,'couple');
+  assert.deepEqual(book.catalog.order,legacy.catalog.order);
+  assert.deepEqual(book.catalog.hidden,legacy.catalog.hidden);
+  assert.equal(book.tools.bindings['manual:mhistory'],'card');
+  await assert.rejects(old.saveJournal({journal:{...legacy,revision:book.revision}}),/升级/);
+  store.clearCloud();
+  home.render();
+  assert.equal(home.data.funds,'');
+  assert.equal(store.checkedLedger().rows.length,0);
+  assert.ok([...cache.keys()].every(k=>!k.startsWith('squirrel-v1-wx-')));
+  await store.connect(true);
+  assert.equal(store.checkedLedger().rows.find(r=>r.manualId==='mhistory').fundName,'工资卡');
+  assert.equal(finance.snapshot(store.notebook().tools,store.checkedLedger().rows,month).total,114450);
+  const stranger=api('second');
+  await stranger.session({enroll:true});
+  assert.deepEqual(await stranger.getJournal(),journal.empty());
+});
+
+test('old family records require an explicit import before they can appear on a new account',async t=>{
+  const {launch,cache,page,requests}=fixture(t);
+  const legacy=family.change(family.empty(),{type:'add',id:'oldfamily1',kind:'expense',name:'旧版支出',
+    month,owner:'joint',payer:'a',cents:1300},'a',false);
+  cache.set('squirrel-family-device-v1',legacy);
+  const store=launch();
+  await store.connect(true);
+  const home=await page('pages/family/index',{month});
+  assert.ok(home.data.hasLegacy);
+  assert.equal(home.book.items.length,0);
+  await assert.rejects(home.commit({type:'coop',op:'role',role:'老婆'}),/创建或加入/);
+  assert.ok(requests.every(event=>!JSON.stringify(event).includes('旧版支出')));
+  await home.restoreFamily(tap({legacy:'1'}));
+  assert.equal(home.data.error,'');
+  assert.ok(home.data.remote);
+  assert.equal(home.book.items[0].name,'旧版支出');
+  assert.deepEqual(cache.get('squirrel-family-device-v1'),legacy);
+});
+
+test('cloud-imported card payments preserve enough method information without account numbers',async t=>{
+  const {launch,cache}=fixture(t);
+  const store=launch();
+  await store.connect(true);
+  await store.updateJournal(book=>{
+    book.tools={accounts:{...accounts,credit:{name:'信用卡',channel:'bank',credit:true,day,opening:0}}};
+  });
+  const debit={key:'wechat:debit01',date:day,source:'wechat',time:'10:15:00',kind:'expense',
+    cents:1234,category:'餐饮',merchant:'食堂',description:'早餐',method:'建设银行储蓄卡(1234)'};
+  const credit={...debit,key:'wechat:credit1',cents:2400,method:'建行信用卡(4455)'};
+  assert.equal((await store.importEntries([debit,credit])).added,2);
+  function verify(view){
+    const rows=view.checkedLedger().rows;
+    assert.equal(rows.find(x=>x.key===debit.key).fundName,'工资卡');
+    assert.equal(rows.find(x=>x.key===credit.key).fundName,'信用卡');
+    assert.ok(rows.every(x=>!/[0-9]/.test(x.method)));
+    const balance=finance.snapshot(view.notebook().tools,rows,month);
+    assert.equal(balance.total,116366);
+    assert.equal(balance.debt,2400);
+    assert.equal(balance.unassigned,0);
+  }
+  verify(store);
+  cache.clear();
+  const next=launch();
+  await next.connect(true);
+  verify(next);
+});
+
+const holdings=require('../miniprogram/lib/holdings');
+const imports=require('../miniprogram/pages/worth/import');
+const disk=require('../miniprogram/lib/family-storage');
+const table=[
+  ['分类','资产项','总和','详细项','','上月数额','增长','增长比','占比'],
+  ['从头开始计算（记录日期1.12.2025）'],
+  ['全部总数','','1,293.00'],['共同存款总数','','990'],
+  ['共同存款','','500','余额宝总数','450','0','0'],
+  ['','','','余额宝收益','7','0'],['','','','小荷包总数','50','0'],['','','','小荷包收益','2','0'],
+  ['公积金','','100','一号','75','50'],['','','','二号','25','25'],
+  ['外债','','400','示例借款人','400','390'],
+  ['应还款','','10','示例银行','10','10'],
+  ['老婆个人存款','总计','202'],['','流动性','202','微信','202','0'],
+  ['老公个人存款','总计','101'],['','流动性','101','微信','100','0','99999'],['','','','支付宝','1','0'],
+].map(x=>x.join('\t')).join('\r\n');
+function initial(husband='a'){
+  const parsed=imports.parse(table,husband);
+  return holdings.change({}, {...parsed,month,opening:true})[month];
+}
+test('family sheet imports a tabular opening, isolates yield and principal, and ignores stale formulas',()=>{
+  const sheet=initial();
+  assert.equal(sheet.day,day);
+  assert.equal(sheet.rows.length,9);
+  const report=holdings.report(sheet);
+  assert.equal(report.common.cents,99000);
+  assert.equal(report.total.cents,129300);
+  assert.equal(report.liquid.cents,80300);
+  assert.equal(report.parts.debt.cents,-1000);
+  assert.equal(report.parts.lent.cents,40000);
+  assert.equal(report.parts.joint.rows[0].earned,700);
+  assert.equal(report.parts.a.cents,10100);
+  assert.equal(holdings.report(initial('b')).parts.a.cents,20200);
+  assert.equal(report.total.delta,null);
+  assert.equal(report.total.known,3500);
+  assert.equal(report.parts.housing.rate,'33.33%');
+  assert.equal(report.parts.housing.rows[0].rate,'50.00%');
+  assert.equal(report.parts.joint.rows[0].rate,'—');
+  assert.equal(report.parts.a.share,'7.81%');
+  assert.throws(()=>imports.parse(table.replace('1,293.00','1302'),'a'),/合计/);
+  assert.throws(()=>imports.parse(table.replace('450','450.135'),'a'),/金额/);
+  assert.throws(()=>imports.parse(table.replace('小荷包收益','未知收益'),'a'),/收益/);
+  assert.throws(()=>imports.parse(table,''),/属于谁/);
+  assert.throws(()=>imports.parse(table.replace('1.12.2025','31.2.2025'),'a'),/日期/);
+  assert.throws(()=>holdings.change({[month]:sheet},{...sheet,month,opening:true}));
+  assert.throws(()=>holdings.change({}, {month,day,rows:[sheet.rows[0],sheet.rows[0]]}));
+  assert.throws(()=>holdings.change({}, {month,day,rows:[{...sheet.rows[0],cents:-5}]}));
+});
+test('December to January uses the last saved balances, carries no yield and protects the opening history',()=>{
+  const dec=initial(),jan=holdings.carry(dec);
+  assert.equal(jan[0].earned,0);
+  assert.equal(jan[0].prior,undefined);
+  jan[0].cents+=6000;
+  jan.find(x=>x.group==='lent').cents-=5000;
+  jan.find(x=>x.group==='debt').cents=0;
+  const snapshot={day:'2026-01-01',rows:jan};
+  const r=holdings.report(snapshot,dec);
+  assert.equal(r.total.delta,2000);
+  assert.equal(r.total.prior,129300);
+  assert.equal(r.total.rate,'1.55%');
+  assert.equal(r.parts.lent.delta,-5000);
+  assert.equal(r.parts.debt.delta,1000);
+  assert.equal(holdings.report(snapshot).total.prior,null);
+  const sheets=holdings.change({[month]:dec},{...snapshot,month:'2026-01'});
+  const updated=holdings.change(sheets,{month,day,rows:jan});
+  assert.equal(holdings.report(updated[month].opening).total.cents,129300);
+  assert.equal(holdings.report(updated[month]).total.cents,131300);
+  assert.equal(holdings.report(updated['2026-01'],updated[month]).total.delta,0);
+  assert.equal(holdings.latest(sheets,'2025-11'),'');
+  assert.equal(holdings.latest(sheets,'2026-02'),'2026-01');
+  const restored=disk.restore({format:'squirrel-family-v1',self:'b',items:[],coop:{sheets}});
+  const swapped=restored.coop.sheets[month];
+  assert.equal(holdings.report(swapped).parts.a.cents,20200);
+  assert.equal(holdings.report(swapped.opening).parts.b.cents,10100);
+  assert.equal(holdings.report(swapped).total.cents,129300);
+});
+test('family screen imports only after confirmation, links own funds and updates without duplicating spending',async t=>{
+  const {launch,page,api,requests,cache}=fixture(t);
+  const store=launch();await store.connect(true);
+  const familyPage=await page('pages/family/index',{month});
+  await familyPage.create();await familyPage.invite();
+  const other=api('second');await other.session();
+  const {check}=await other.familyJoin({code:familyPage.data.invite});
+  await familyPage.refresh();
+  assert.equal(familyPage.data.pending,check);
+  await familyPage.approve();
+  await familyPage.setRole(tap({role:'老公'}));
+  const worth=await page('pages/worth/index',{month});
+  assert.equal(worth.data.husband,'a');
+  assert.ok(worth.data.roleFixed);
+  const n=requests.length;
+  worth.importStart();
+  worth.paste(change(table));
+  await worth.preview();
+  assert.equal(worth.data.error,'');
+  assert.equal(worth.data.summary.total,'¥1,293');
+  assert.equal(requests.length,n);
+  wx.showModal=o=>o.success({confirm:false});
+  await worth.save();
+  assert.equal(requests.length,n);
+  wx.showModal=o=>o.success({confirm:true});
+  await worth.save();
+  assert.equal(worth.data.error,'');
+  assert.equal(worth.data.saved,true);
+  assert.equal(store.notebook().tools,undefined);
+  const partner=await other.familyGet();
+  assert.equal(holdings.report(partner.coop.sheets[month]).total.cents,129300);
+  assert.equal(partner.items.length,0);
+  assert.equal(family.report(partner,month).paid,0);
+  assert.equal(store.checkedLedger().rows.length,0);
+  await worth.connect();
+  assert.deepEqual(worth.data.linkRows.map(x=>x.label),['微信','支付宝']);
+  await worth.saveLinks();
+  assert.equal(worth.data.error,'');
+  assert.equal(finance.snapshot(store.notebook().tools,[],month).total,10100);
+  assert.equal(store.notebook().rows.length,0);
+  const assets=await page('statements/assets',{month});
+  assets.transfer();assets.setData({day,amount:'10',fee:'0.20',shareFee:false});
+  await assets.saveMove();
+  assert.equal(assets.data.error,'');
+  await store.updateJournal(b=>{b.rows.push({id:'mdinner1',channel:'wechat',date:day,category:'餐饮',note:'个人备注',kind:'expense',cents:700})});
+  assert.equal(holdings.report((await other.familyGet()).coop.sheets[month]).total.cents,129300);
+  worth.start();await worth.pull();
+  assert.equal(worth.data.error,'');
+  assert.equal(worth.data.summary.total,'¥1,285.80');
+  await worth.save();
+  const fresh=await other.familyGet();
+  assert.doesNotMatch(JSON.stringify(fresh),/个人备注|manual:|holding"/);
+  assert.equal(fresh.items.length,0);
+  assert.equal(holdings.report(fresh.coop.sheets[month]).parts.a.cents,9380);
+  assert.equal(holdings.report(fresh.coop.sheets[month]).parts.b.cents,20200);
+  worth.original();
+  assert.equal(worth.data.summary.total,'¥1,293');
+  cache.clear();
+  const next=launch();await next.connect(true);
+  const jan=await page('pages/worth/index',{month:'2026-01'});
+  assert.equal(jan.data.stale,true);
+  jan.start();await jan.pull();await jan.save();
+  assert.equal(jan.data.error,'');
+  assert.equal(jan.data.summary.delta,'¥0');
+  await jan.remove();
+  assert.equal(jan.data.stale,true);
+  assert.equal(next.checkedLedger().rows.length,2);
+  assert.ok((await other.familyGet()).coop.sheets[month]);
+});
+test('editor, shared keeper assignment, stale revision and family backup use the verified household',async t=>{
+  const {launch,page,api}=fixture(t);
+  const store=launch();await store.connect(true);
+  const host=await page('pages/family/index',{month});await host.create();
+  const worth=await page('pages/worth/index',{month});
+  worth.start();worth.row(tap({}));
+  for(const [field,v] of Object.entries({name:'共管账户',amount:'400',keeper:'1',earned:'5'}))
+    worth.field({...tap({field}),...change(v)});
+  await worth.acceptRow(tap({}));await worth.save();
+  assert.equal(worth.data.error,'');
+  assert.equal(worth.data.summary.total,'¥400');
+  const old=await page('pages/worth/index',{month});
+  old.start();
+  worth.start();worth.row(tap({id:worth.draft.rows[0].id}));
+  worth.field({...tap({field:'amount'}),...change('405')});
+  await worth.acceptRow(tap({}));await worth.save();
+  await old.save();
+  assert.equal(old.data.conflict,true);
+  const summary=await api('first').familyGet();
+  assert.equal(holdings.report(summary.coop.sheets[month]).total.cents,40500);
+  const initial=disk.restore({format:'squirrel-family-v1',items:[],self:'a',coop:summary.coop});
+  const separate=api('third');await separate.session();
+  const result=await separate.familyCreate({initial});
+  assert.equal(result.coop.sheets[month].rows[0].cents,40500);
+  assert.equal(result.coop.sheets[month].opening.rows[0].cents,40000);
+});
+test('a managed shared asset gets its principal and interest once, and another member cannot pull its balance',()=>{
+  const bridge=require('../miniprogram/pages/worth/channels');
+  const sheet=initial(),joint=sheet.rows[0];
+  joint.keeper='a';
+  const book={self:'a',id:'f'.repeat(32),coop:{sheets:{[month]:sheet}}};
+  const mine=bridge.options(book,sheet,{accounts});
+  assert.equal(mine.length,3);
+  assert.equal(mine[0].label,'余额宝');
+  const partner={...book,self:'b'};
+  assert.deepEqual(bridge.options(partner,sheet,{accounts}).map(x=>x.label),['微信']);
+  const privateBook={...journal.empty(),tools:{accounts:structuredClone(accounts)}};
+  mine[0].index=1;
+  bridge.apply(privateBook,mine);
+  const saved=journal.validate(privateBook);
+  const dest=Object.keys(saved.tools.accounts).find(id=>saved.tools.accounts[id].name==='余额宝');
+  const interest={...entry('alipay:y1',day,'income',350,'alipay'),categoryPath:'投资 / 余额宝利息'};
+  finance.set(saved,'bindings',interest.key,dest);
+  finance.addMove(saved,'transfer001',{day,from:'wallet',to:dest,cents:1500});
+  finance.labelRows([interest],saved.tools);
+  const updated=bridge.sync(book,sheet,saved.tools,[interest]);
+  assert.equal(updated.rows[0].earned,350);
+  assert.equal(updated.rows[0].cents,45000+1500+350);
+  assert.equal(updated.rows.find(x=>x.group==='a'&&x.name==='微信').cents,18500);
+  assert.throws(()=>bridge.sync(partner,sheet,saved.tools,[interest]),/没有可更新/);
+  const again=bridge.options(book,sheet,saved.tools);
+  bridge.apply(saved,again);
+  assert.equal(Object.keys(saved.tools.accounts).length,4);
+  const duplicate=structuredClone(saved.tools);
+  duplicate.accounts.card.holding=duplicate.accounts[dest].holding;
+  assert.throws(()=>journal.validate({...saved,tools:duplicate}));
+});

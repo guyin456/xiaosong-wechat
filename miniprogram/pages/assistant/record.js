@@ -2,13 +2,14 @@ const ui=require('../../lib/ui');
 const books=require('../../lib/bookkeeping');
 const {cash}=require('../../lib/ledger-view');
 const classes=require('../../lib/classification');
-const {expenses}=require('../../lib/catalog');
+const {tree}=require('../../lib/catalog');
 const {channels}=require('../../lib/journal');
 const jars=require('../../lib/jars');
 const familyRules=require('../../lib/jar-rules');
 
 function validSuggestion(path,catalog) {
   if (typeof path!=='string') return false;
+  const expenses=tree('expense',catalog);
   const [group,sub,extra]=path.split(' / ');
   return !extra && path===group+' / '+sub && Array.isArray(expenses[group]) && expenses[group].includes(sub) &&
     require('../../lib/category-library').canSuggest(catalog,'expense',path);
@@ -63,7 +64,7 @@ module.exports=(store,session)=>({
     if (!path && kind==='expense' && prefs.chat && wx.cloud && store.canSuggestCategory()) {
       this.setData({stage:'正在识别消费分类…'});
       let reply;
-      try { reply=await store.request('agentTurn',{useAI:true,body:{task:'expenseCategory',message:note}}); }
+      try { reply=await store.request('agentTurn',{useAI:true,body:{task:'expenseCategory',message:note,...(book.catalog?.preset&&{preset:book.catalog.preset})}}); }
       catch { /* Keep the draft local and let the user confirm unknowns. */ }
       guard();
       if (validSuggestion(reply?.path,book.catalog)) { path=reply.path; model=true; }
@@ -72,7 +73,10 @@ module.exports=(store,session)=>({
     const jar=jarFor(store,row,path);
     const title=kind==='income'?'收入':'支出';
     const route=share ? '同步到家庭账本' : '仅个人';
-    const description=[date,channels[channel],path || (kind==='income'?'其他收入':row.category),jar && '钱罐 · '+jar.name,route].filter(Boolean);
+    const accounts=Object.entries(book.tools?.accounts||{}).map(([id,a])=>({...a,id}));
+    const account=require('../../lib/finance-tools').resolveAccount(book.tools,{...row,source:'manual'},accounts);
+    const fund=accounts.length?(book.tools.accounts[account]?.name||'资金渠道待分配'):'';
+    const description=[date,channels[channel],fund,path || (kind==='income'?'其他收入':row.category),jar && '钱罐 · '+jar.name,route].filter(Boolean);
     if (!input.explicit || (!path && !jar)) {
       if (!await ui.confirm('记下这笔'+title+'？',note+'  '+cash(cents)+'\n'+description.join(' · '),'记一笔')) return;
       guard();

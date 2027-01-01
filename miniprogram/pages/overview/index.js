@@ -54,9 +54,14 @@ Page({
         this.setData({editing:false,jarEdit:null,house:null,breakdown:null});
       }
       this.scope = store.agentScope();
-      const catalog = store.notebook().catalog;
+      const {catalog,tools} = store.notebook();
       const settings = jars.settingsFor(state,catalog?.jars,this.month||finance.asMonth(finance.today()));
-      const plan = overview(state.profile, this.forecastMonth);
+      const projection=this.data.tab==='saving'&&Object.keys(tools?.accounts||{}).length?
+        require('../../lib/finance-tools').balances(tools,store.checkedLedger().rows,finance.today()):null;
+      const live=!!(projection?.list.length&&!projection.unassigned&&projection.total>=0&&!state.syncing&&!state.syncMessage);
+      const profile=live&&state.profile&&!this.data.useOriginal?
+        {...state.profile,last:null,settings:{...state.profile.settings,cash:projection.total/100,cashEdited:true,start:finance.today()}}:state.profile;
+      const plan = overview(profile, this.forecastMonth);
       const items = plan ? expenseRows(state.profile.settings) : [];
       const all = store.checkedLedger().rows;
       const today = finance.asMonth(finance.today());
@@ -74,6 +79,7 @@ Page({
       const available = jars.freeBudget(settings);
       const allJars = [...amounts.monthly, ...amounts.cycles];
       this.setData({
+        hasLive:live,channelCash:projection?money(projection.total/100):'',unassigned:projection?.unassigned||0,
         plan, ready:true, activeFamily:!!store.familyLink(), hasBudget:!!(state.profile || state.starter?.facts.spend),
         groups:[...groups].sort((a,b)=>b[1]-a[1]).slice(0,5).map(([key,n])=>({
           key,amount:money(n/100),icon:require('../../lib/icons').picture(key,'expense',catalog),
@@ -163,6 +169,11 @@ Page({
         this.leaving = false;
       },
     });
+  },
+  openFunds(){wx.navigateTo({url:'/statements/assets'})},
+  changeBasis(){
+    this.setData({useOriginal:!this.data.useOriginal});
+    this.render();
   },
   toggleDetail() {
     this.setData({ detail: !this.data.detail });

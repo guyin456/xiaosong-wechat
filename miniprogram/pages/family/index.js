@@ -6,6 +6,7 @@ const { cash:currency } = require('../../lib/ledger-view');
 const ui = require('../../lib/ui');
 const disk = require('../../lib/family-storage');
 const { local } = disk;
+const unlinked=()=>store.status().personalOnly?{...family.empty(),self:'a'}:local();
 const savings=require('../../lib/savings');
 const art=require('../../lib/icons');
 const prompts = {
@@ -64,7 +65,7 @@ Page({
   async read() {
     const owner = store.agentScope();
     if (owner !== this.scope) {
-      this.setData({ready:false,invite:'',code:'',challenge:'',joining:false,manage:false});
+      this.setData({editingRole:false,roleDraft:'',ready:false,invite:'',code:'',challenge:'',joining:false,manage:false});
       this.clearDraft();
       this.book = this.imported = null;
     }
@@ -80,7 +81,7 @@ Page({
       }
       catch (e) {
         if (['MEMBERSHIP','CLOSED','CLOSING'].includes(e.code)) store.rememberFamily(null,owner);
-        if (!['CLOSED','CLOSING'].includes(e.code)) throw e;
+        if (store.status().personalOnly||!['CLOSED','CLOSING'].includes(e.code)) throw e;
       }
     }
     if (this.book?.id !== remote?.id) {
@@ -88,13 +89,7 @@ Page({
       this.setData({ invite: '', code: '', challenge: '', joining: false });
     }
     if (remote?.paired) this.setData({ invite: '', challenge: '', joining: false,manage:!!this.book?.paired && !!this.data.manage });
-    this.paint(remote || local());
-    if (this.imported) this.prepareImport();
-  },
-  useDevice() {
-    if (this.data.busy || this.data.ready || this.book?.id) return;
-    this.setData({ error: '' });
-    this.paint(local());
+    this.paint(remote || unlinked());
     if (this.imported) this.prepareImport();
   },
   prepareImport() {
@@ -128,7 +123,7 @@ Page({
       store.cacheFamily(book,this.scope);
     }
     const self = book.self, partner = family.other(self);
-    const labels = { joint: '共同', [self]: '我', [partner]: '另一半' };
+    const labels = require('../../lib/family-plan').labels(book);
     const stats = family.report(book, this.data.month);
     const goal = book.goal;
     const today=CashPlan.today().slice(0,7);
@@ -157,6 +152,7 @@ Page({
       memberCount:summary.members.length,historic,curve:curve?.caption||null,
       income:currency(received),net:currency(received-stats.paid),hasHeld:!!stats.held,
       personalCloud:store.status().connected, autoSync:!!book.sync?.enabled,
+      hasLegacy:!!wx.getStorageSync('squirrel-family-device-v1'),
       showJoinCard:this.data.enabled && !book.id && !book.items.length && !book.goal && !book.jars?.length,
       ready: true, remote: !!book.id, paired: !!book.paired, pending: book.pending || '',
       archive: !!book.archived, self, partner, members: [self, partner].map((side) => ({
@@ -195,7 +191,7 @@ Page({
     const result = await disk.receive(store.request, action,
       { id: this.book.id, revision: this.book.revision, ...data }, this.book);
     if (action === 'familyLeave') store.rememberFamily(null,this.scope);
-    this.paint(result || local());
+    this.paint(result || unlinked());
     return result;
   },
   preference() {
@@ -272,6 +268,7 @@ Page({
   },
   async commit(change) {
     if (this.book.archived) return;
+    if(!this.book.id&&store.status().personalOnly)throw Error('请先创建或加入家庭账本。');
     if (this.book.id) await this.remote('familyChange', { change });
     else {
       const updated = family.change(this.book, change, 'a', false);
@@ -367,10 +364,9 @@ Page({
   },
   create() {
     return this.run(async () => {
-      const { goal, items, jars } = local();
+      const { goal, items, jars } = unlinked();
       const initial = { goal, items,...(this.book.coop&&{coop:this.book.coop}), ...(jars && {jars}) };
-      if (!(await ui.confirm('创建双人账本', '将本机家庭目标和 ' + initial.items.length +
-        ' 条家庭记录及家庭钱罐同步到云端，使用微信身份记录操作时间。新记的账默认同步，可逐笔取消。备注、历史和批量导入不共享。', '创建'))) return;
+      if (!(await ui.confirm('创建双人账本', '用当前微信创建家庭账本。新记的账默认同步，可逐笔取消。备注、历史和批量导入不共享。', '创建'))) return;
       await this.remote('familyCreate', { initial });
       this.setData({ joining: false, challenge: '', manage:true });
     });
@@ -417,26 +413,34 @@ Page({
       ui.toast('已移除我的归档');
     });
   },
+  openWorth(){
+    if(!this.book?.id||this.data.busy||this.scope!==store.agentScope())return;
+    wx.navigateTo({url:'/pages/worth/index?month='+this.data.month+(this.book.archived?'&archive=1':'')});
+  },
   backup() {
     return this.run(async () => {
-      if (!await ui.confirm('导出家庭明细', '备份为明文，包含双方合并去重后的流水和共同预留，净资产快照与操作日志不导出。请仅发送给可信的接收人。', '导出')) return;
+      if (!await ui.confirm('导出家庭明细', '备份为明文，包含双方合并去重后的流水、共同预留及家庭资产盘点（含名称和金额）。个人主动分享的渠道月报、净资产快照与操作日志不导出。请仅发送给可信的接收人。', '导出')) return;
       const {goal,items,self,jars,coop}=this.book;
       const excluded=require('../../lib/family-plan').omitted(this.book);
       await ui.shareBackup('小松家庭账本',{format:'squirrel-family-v1',self,goal,
-        items:items.filter(row=>!excluded.has(row.id)),...(coop?.rules?.length&&{coop:{rules:coop.rules}}),...(jars&&{jars})});
+        items:items.filter(row=>!excluded.has(row.id)),...((coop?.rules?.length||coop?.sheets)&&{coop:{rules:coop.rules||[],...(coop.sheets&&{sheets:coop.sheets})}}),...(jars&&{jars})});
     });
   },
-  restoreFamily() {
+  restoreFamily(e) {
     return this.run(async () => {
-      const current = local();
-      if (current.items.length || current.goal || current.jars?.length) throw new Error('请在空白的本机家庭账本中恢复，避免覆盖现有记录。');
-      const files = await ui.files(['json']);
-      if (!files.length) return;
-      if (files[0].size > 12 * 1024 * 1024) throw new Error('备份超过 12 MB。');
-      const result = disk.restore(JSON.parse(await ui.read(files[0].path, 'utf8')));
-      if (!await ui.confirm('恢复到本机', '恢复 ' + result.items.length + ' 条家庭记录，保留成员归属，不恢复共享关系。', '恢复')) return;
-      disk.save(result);
-      this.paint(local());
+      if(this.book.id||this.book.archived)return;
+      let initial;
+      if(e.currentTarget.dataset.legacy)initial=local();
+      else{
+        const files=await ui.files(['json']);
+        if(!files.length)return;
+        if(files[0].size>12*1024*1024)throw Error('备份超过 12 MB。');
+        initial=disk.restore(JSON.parse(await ui.read(files[0].path,'utf8')));
+      }
+      if(!await ui.confirm('创建家庭账本并导入？','将 '+initial.items.length+' 条旧记录及目标、钱罐和 '+Object.keys(initial.coop?.sheets||{}).length+' 期家庭资产同步到当前微信的家庭账本，邀请成员后双方可见。旧版数据保留。','创建并导入'))return;
+      if(this.scope!==store.agentScope()||this.book.id)throw Error('请重新打开家庭账本。');
+      await this.remote('familyCreate',{initial});
+      this.setData({manage:true,joining:false,challenge:''});
     });
   },
   archive() {

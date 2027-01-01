@@ -25,7 +25,7 @@ function line(row) {
     refundLabel:row.smartRefund ? '已智能关联原订单' : row.refundSuggestions ? '有候选原单，点此选择' :
       row.refundOf ? '已关联原订单' : row.refundIssue ? '请核对退款' :
       row.returnedCents ? (row.returnedCents === row.cents ? '已全退' : '已退 ' + cash(row.returnedCents)) : '',
-    source:sourceName(row) + (row.manualId && row.source !== 'manual' ? ' · 已配对' : ''),
+    source:sourceName(row) + (row.fundName && !sourceName(row)?.endsWith(row.fundName)?' · '+row.fundName:'') + (row.manualId && row.source !== 'manual' ? ' · 已配对' : ''),
     kind:labels[kind], category, credit,
     amount:(credit ? '+' : kind === 'expense' ? '−' : '') + cash(row.cents),
   };

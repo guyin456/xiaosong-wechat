@@ -10,7 +10,6 @@
   <view wx:if="{{error}}" class="warn">{{error}}
     <view class="row" wx:if="{{!ready}}">
       <button class="link" bindtap="refresh" disabled="{{busy}}">重新连接</button>
-      <button wx:if="{{!remote}}" class="link" bindtap="useDevice" disabled="{{busy}}">查看独立的本机账本</button>
     </view>
   </view>
   <view wx:if="{{!ready && busy}}" class="hint">正在打开家庭账本…</view>
@@ -27,7 +26,18 @@
       </view>
       <view wx:else class="section-title">{{paired ? '两个人的账本' : remote ? '邀请另一半' : '一起记，一起存'}}</view>
       <view class="row-note">{{showJoinCard ? '一起设预算、看进度。个人备注和聊天仅自己可见。' : remote ? '各自记账，自动汇总。个人备注和聊天仅自己可见。' : '各自记账，汇总两人收支，一起制定存钱计划。'}}</view>
-      <button wx:if="{{remote && personalCloud}}" class="menu-row" bindtap="preference" disabled="{{busy}}" role="switch" aria-checked="{{autoSync}}">
+      <block wx:if="{{remote && personalCloud}}">
+        <button class="menu-row" bindtap="editRole" disabled="{{busy}}">我的家庭角色<text class="hint">{{role || '设置称呼'}} <view class="chevron"/></text></button>
+        <view wx:if="{{editingRole}}">
+          <view class="row-note">只更改自己在家庭账本中的称呼，双方可见，记账和修改权限不变。</view>
+          <view class="row"><button class="link" bindtap="setRole" data-role="老公" disabled="{{busy}}">老公</button>
+          <button class="link" bindtap="setRole" data-role="老婆" disabled="{{busy}}">老婆</button>
+          <button class="link" bindtap="setRole" data-role="" disabled="{{busy}}">恢复默认</button></view>
+          <input class="entry" value="{{roleDraft}}" bindinput="roleInput" maxlength="8" placeholder="自定义称呼，最多 8 个字"/>
+          <button class="secondary wide" bindtap="setRole" disabled="{{busy}}">保存称呼</button>
+        </view>
+      </block>
+      <button wx:if="{{remote && personalCloud}}" class="menu-row"  bindtap="preference" disabled="{{busy}}" role="switch" aria-checked="{{autoSync}}">
         <view>新账单默认同步<view class="row-note">只同步我新记的账，可逐笔取消。历史和导入记录不自动共享。</view></view>
         <text class="sync-state {{autoSync ? 'enabled' : ''}}">{{autoSync ? '已开' : '已关'}}</text>
       </button>
@@ -57,7 +67,7 @@
         <button class="primary wide" bindtap="join" disabled="{{busy}}">申请加入</button>
       </view>
       <block wx:if="{{manage&&remote&&personalCloud&&!archive}}">
-        <view class="row"><text class="title">家庭净资产</text><text class="amount">{{assetsSum||'等待双方分享'}}</text></view>
+        <view class="row"><text class="title">两人分享的个人净资产</text><text class="amount">{{assetsSum||'等待双方分享'}}</text></view>
         <view class="row" wx:for="{{sharedAssets}}" wx:key="side"><text>{{item.name}} · {{item.day}}</text><text>{{item.value}}</text></view>
         <view class="row"><button class="link" bindtap="shareBalance">{{ownAssets?'更新我的合计':'分享我的净资产'}}</button>
         <button class="link" wx:if="{{ownAssets}}" data-cancel="1" bindtap="shareBalance">撤回</button></view>
@@ -67,8 +77,9 @@
         <view wx:if="{{showEvents}}"><view class="row" wx:for="{{events}}" wx:key="index"><text>{{item.who}} · {{item.what}}</text><text class="hint">{{item.note}}</text></view></view>
       </block>
       <view wx:if="{{manage}}" class="row">
-        <button class="link" bindtap="backup" disabled="{{busy}}">导出家庭备份</button>
-        <button wx:if="{{!remote}}" class="link" bindtap="restoreFamily" disabled="{{busy}}">恢复至本机</button>
+        <button wx:if="{{remote}}" class="link" bindtap="backup" disabled="{{busy}}">导出家庭备份</button>
+        <button wx:if="{{!remote}}" class="link" bindtap="restoreFamily" disabled="{{busy}}">从备份创建</button>
+        <button wx:if="{{!remote && hasLegacy}}" class="link" bindtap="restoreFamily" data-legacy="1" disabled="{{busy}}">导入旧版记录</button>
       </view>
       <view wx:if="{{enabled && (manage || challenge || pending)}}" class="row">
         <button class="link" bindtap="refresh" disabled="{{busy}}">刷新</button>
@@ -77,6 +88,15 @@
       </view>
     </view>
     <block wx:if="{{!kind && !showJoinCard}}">
+      <view class="sheet" wx:if="{{remote || archive}}">
+        <button class="menu-row" bindtap="openWorth" disabled="{{busy}}">
+          <view><view class="section-title">家庭资产</view>
+            <view class="row-note">{{worthAsOf?(worthStale?'上次盘点 ':'截至 ')+worthAsOf:'共同存款、公积金、借款与个人存款'}}</view>
+          </view>
+          <view class="amount">{{worthTotal || (archive?'查看':'设置期初')}} <view class="chevron"/></view>
+        </button>
+        <view class="row-note" wx:if="{{worthTotal}}">其中共同净资产 {{worthCommon}}{{worthStale?' · 本月待核对':''}}</view>
+      </view>
       <view class="sheet goal-board" bindtap="openSavings">
         <view class="row goal-heading">
           <image src="/assets/pine/goal.svg" aria-hidden="true"/>
@@ -100,7 +120,7 @@
       </view>
     </block>
     <view class="sheet editor" id="entry" wx:if="{{kind}}">
-      <view class="row"><view class="section-title">{{title}}</view><text class="hint">{{remote ? '双方可见' : '保存在本机'}}</text></view>
+      <view class="row"><view class="section-title">{{title}}</view><text class="hint">双方可见</text></view>
       <input class="entry family-amount" data-field="draft" type="digit" value="{{draft}}" maxlength="13" placeholder="金额（元）" bindinput="type" confirm-type="done" focus="{{!fromBill && !editing && kind !== 'fixed'}}" aria-label="金额"/>
       <view wx:if="{{kind === 'expense' && !fromBill && !editing}}" class="actions presets">
         <button wx:for="{{shortcuts}}" wx:key="*this" data-name="{{item}}" class="{{itemName === item ? 'active' : ''}}" bindtap="chooseName">{{item}}</button>
@@ -118,8 +138,8 @@
       </picker>
       <view wx:if="{{!editing && (kind === 'fixed' || (!paired && (kind === 'income' || kind === 'deposit')))}}" class="switcher">
         <button wx:if="{{kind === 'fixed'}}" class="{{owner === 'joint' ? 'selected' : ''}}" data-key="owner" data-side="joint" bindtap="select">共同</button>
-        <button class="{{owner === self ? 'selected' : ''}}" data-key="owner" data-side="{{self}}" bindtap="select">我</button>
-        <button wx:if="{{!paired}}" class="{{owner === partner ? 'selected' : ''}}" data-key="owner" data-side="{{partner}}" bindtap="select">另一半</button>
+        <button class="{{owner === self ? 'selected' : ''}}" data-key="owner" data-side="{{self}}" bindtap="select">{{selfName}}</button>
+        <button wx:if="{{!paired}}" class="{{owner === partner ? 'selected' : ''}}" data-key="owner" data-side="{{partner}}" bindtap="select">{{partnerName}}</button>
       </view>
       <view wx:if="{{kind === 'expense' || kind === 'payment'}}" class="switcher">
         <button wx:for="{{members}}" wx:key="side" class="{{payer === item.side ? 'selected' : ''}}" data-key="payer" data-side="{{item.side}}" bindtap="select">{{item.name}}支付</button>
@@ -127,11 +147,26 @@
       <view class="actions"><button class="secondary" bindtap="clearDraft" disabled="{{busy}}">取消</button><button class="primary" bindtap="save" loading="{{busy}}" disabled="{{busy}}">{{remote && fromBill ? '确认共享' : '保存'}}</button></view>
     </view>
     <block wx:if="{{!kind && !showJoinCard}}">
-    <view class="section"><text class="section-title">家庭收支</text><button class="link" bindtap="toggleSummary">{{showSummary?'收起':'分类与年报'}}</button></view>
+    <view class="section"><text class="section-title">家庭收支</text><button class="link" bindtap="toggleSummary">{{showSummary?'收起':'月报与年报'}}</button></view>
     <view wx:if="{{showSummary}}" class="sheet">
       <view class="row"><text class="title">{{summaryAnnual?'全年':'当月'}}收支</text><button class="link" bindtap="toggleSummary" data-year="1">{{summaryAnnual?'看月报':'看全年'}}</button></view>
-      <view class="parts columns"><text>按付款人</text><text>我</text><text>另一半</text><text>合计</text></view>
+      <view class="parts columns"><text>按付款人</text><text>{{selfName}}</text><text>{{partnerName}}</text><text>合计</text></view>
       <view class="parts person" wx:for="{{insightsRows}}" wx:key="name"><text>{{item.name}}</text><text wx:for="{{item.nums}}" wx:for-item="num" wx:key="index">{{num}}</text></view>
+    </view>
+    <view class="sheet shared-funds" wx:if="{{showSummary && !summaryAnnual && (remote || archive)}}">
+      <view class="row"><text class="title">{{month}} · 资金渠道</text>
+        <button wx:if="{{!archive && canPublish}}" class="link" bindtap="shareFunds" disabled="{{busy}}">{{ownFunds?'更新我的汇总':'分享我的汇总'}}</button>
+      </view>
+      <view class="row-note">按成员主动分享时的余额展示，包含个人收支，不会重复计入家庭收支。变更后需重新分享。</view>
+      <view class="fund-side" wx:for="{{channelReports}}" wx:key="side">
+        <view class="row"><text>{{item.owner}} · {{item.day}}</text><text class="amount">{{item.total}}</text></view>
+        <view wx:for="{{item.rows}}" wx:for-item="fund" wx:key="name" class="fund-row">
+          <view class="row"><text>{{fund.name}}</text><text>{{fund.balance}}</text></view>
+          <view class="hint">收入 {{fund.income}} · 支出 {{fund.expense}} · 退款 {{fund.refund}}</view>
+          <view class="hint">转入 {{fund.incoming}} · 转出 {{fund.outgoing}}</view>
+        </view>
+      </view>
+      <button wx:if="{{ownFunds && !archive}}" class="link wide" bindtap="shareFunds" data-cancel="1" disabled="{{busy}}">撤回本月分享</button>
     </view>
     <view class="sheet" wx:if="{{!archive && (dupes.length || resolved.length)}}">
       <view class="title">{{dupes.length?'两人可能记了同一笔':'已核对的共同支出'}}</view>
@@ -188,7 +223,7 @@
       <text class="hint">第 {{first}} 笔起 · 共 {{tab === 'expenses' ? rowCount : recordCount}} 笔</text>
       <button class="link" bindtap="flip" data-step="50" disabled="{{tab === 'expenses' ? !hasExpenses : !hasRecords}}">下一页</button>
     </view>
-    <view class="hint foot" wx:if="{{!archive && !remote}}">只保存在本机</view>
+
     </block>
   </block>
 </view>

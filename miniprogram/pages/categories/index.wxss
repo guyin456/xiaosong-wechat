@@ -43,7 +43,7 @@
 
 /* Keep both grids in place while the toolbar switches to cancel / done. */
 .catalog.browse{display:flex;flex-direction:column;height:100vh;overflow:hidden;padding:0}
-.catalog-scroll{height:0;min-height:0;flex:1}
+.catalog-scroll{height:calc(100vh - 112rpx);min-height:0;flex:1}
 .catalog-content{padding:6rpx 28rpx calc(40rpx + env(safe-area-inset-bottom))}
 .bar{height:112rpx;flex:none;margin:0 38rpx;gap:18rpx}
 .bar button{min-height:76rpx}

@@ -14,13 +14,14 @@ Page({
   async refresh() {
     const status = store.status();
     this.setData({ online: status.connected,  speech: store.speechAllowed(), ai: store.aiPreferences(),
-      locked: status.cloud && !status.connected, scopeName: status.cloud ? '个人账本' : '本机账本', info: null, log: [], stats: [] });
-    if (!cloudEnv) return;
+      locked: status.cloud && !status.connected, legacy:!!['profile','ledger','journal'].some(k=>wx.getStorageSync('squirrel-v1-device-'+k)),
+      oldFamily:!!wx.getStorageSync('squirrel-family-device-v1'),scopeName:'个人账本', info: null, log: [], stats: [] });
+    if (!cloudEnv || status.signedOut) return;
     try {
       const info = await store.request('privacyInfo');
       if (info.state === 'closed' && status.cloud) {
         store.clearCloud();
-        this.setData({ locked: false, online: false, scopeName: '本机账本', ai: store.aiPreferences(), speech: store.speechAllowed() });
+        this.setData({ locked: true, online: false, scopeName: '个人账本', ai: store.aiPreferences(), speech: store.speechAllowed() });
       }
       this.setData({ info, shortId: info.uid.slice(0, 8).toUpperCase(),
         created: date(info.created), last: date(info.last),
@@ -58,9 +59,17 @@ Page({
   },
   clearCloud() {
     return this.run(async () => {
-      if (!await ui.confirm('清除微信账本缓存', '将退出微信账本，删除本设备上的微信账本缓存、对话、草稿和授权。云端记录、本机独立账本与家庭账本保留。', '退出并清理')) return;
+      if (!await ui.confirm('清除微信账本缓存', '将退出微信账本，删除本设备上的微信账本缓存、对话、草稿和授权。云端个人记录和家庭账本保留。', '退出并清理')) return;
       store.clearCloud();
       ui.toast('已清除缓存');
+    });
+  },
+  exportLegacy(){
+    return this.run(async()=>{
+      if(!await ui.confirm('导出旧版数据？','文件包含这台设备上旧版的个人数据，请确认是你本人的记录。文件未加密，之后可以在账单导入中选择这份备份。','导出'))return;
+      const {profile,starter,entries,journal}=store.deviceDraft();
+      await ui.shareBackup('小松旧版备份',{version:1,settings:profile?.settings||null,tax:profile?.tax||null,
+        ...(starter&&{starter}),records:profile?.last?[profile.last]:[],bills:{files:[],entries},journal});
     });
   },
   clearFamily() {
@@ -73,10 +82,10 @@ Page({
   },
   clearLocal() {
     return this.run(async () => {
-      if (!await ui.confirm('清空独立本机账本', '本机个人规划、流水、手记、对话与授权将被删除。请先导出备份。云端和家庭账本不变。', '继续')) return;
+      if (!await ui.confirm('清空旧版离线记录', '本机个人规划、流水、手记、对话与授权将被删除。请先导出备份。云端和家庭账本不变。', '继续')) return;
       if (!await ui.confirm('再次确认', '本机未备份的数据无法恢复。', '永久清空')) return;
       store.clearLocal();
-      ui.toast('已清空本机个人账本');
+      ui.toast('已清空旧版记录');
     });
   },
   encrypt() {
@@ -98,7 +107,7 @@ Page({
       const { info } = this.data;
       if (!info?.uid) return;
       if (info.family || info.archives) throw new Error('请先到家庭账本停止共享，并逐份删除自己的归档。');
-      if (!await ui.confirm('注销微信账本', '将删除当前微信账号的个人规划、流水、手记、对账结果、临时附件和账号操作记录。请先备份。独立本机账本和他人持有的家庭归档不受影响。', '继续')) return;
+      if (!await ui.confirm('注销微信账本', '将删除当前微信账号的个人规划、流水、手记、对账结果、临时附件和账号操作记录。请先备份。旧版离线数据和他人持有的家庭归档不受影响。', '继续')) return;
       const actor = info.uid;
       const { code } = await store.request('beginClose', { actor });
       if (!await ui.confirm('确认永久注销', '开始后不可撤销。保留防止旧设备误写的注销标记和不含账号的每日人数统计。', '确认注销')) return;

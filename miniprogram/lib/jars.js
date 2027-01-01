@@ -252,9 +252,10 @@ function household(book,month,stats) {
   stats=stats||family.report(book,month);
   const rules=(book.jars||[]).map(r=>({...r,cents:require('./jar-rules').amountAt(r,month)}));
   const buckets=rules.map(r=>({...r,spent:0,entries:[]}));
+  const labels=require('./family-plan').labels(book);
   const members=[book.self || 'a',family.other(book.self || 'a')].flatMap((side,i)=>
     (book.views?.[side]?.jars||[]).map(j=>({...j,key:'member-'+side+'-'+j.key,
-      owner:i?'另一半':'我',spent:0,entries:[]})));
+      owner:labels[side],spent:0,entries:[]})));
   const rest={key:'other',name:'未分罐',spent:0,entries:[]};
   const fixed={key:'scheduled',name:'固定开销',spent:0,entries:[]};
   const byKey=new Map([...buckets,...members].map(b=>[b.key,b]));
@@ -271,7 +272,7 @@ function household(book,month,stats) {
     const bucket=scheduled ? fixed : common || rest;
     const side=row.payment?.payer;
     const line={id:row.id,name:row.name,
-      note:!side ? '待付预留' : (side===book.self ? '我' : '另一半') + (row.kind==='refund'?'收到退款':'支付') +
+      note:!side ? '待付预留' : labels[side] + (row.kind==='refund'?'收到退款':'支付') +
         (scheduled || row.name===category ? '' : ' · '+category),
       amount:asMoney(row.amount)};
     if (row.payment) bucket.spent+=row.amount;

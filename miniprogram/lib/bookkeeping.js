@@ -18,13 +18,52 @@ const expenseHints=[
 const subs=table=>Object.entries(table).flatMap(([group,items])=>items.map(name=>[name,group+' / '+name]))
   .sort((a,b)=>b[0].length-a[0].length);
 const expenseSubs=subs(expenses), incomeSubs=subs(incomes);
-function category(note,kind='expense',catalog) {
+const couple=require('./catalog').couple;
+const defaultSubs={income:subs(couple.income),expense:subs(couple.expense)};
+function coupleCategory(note,kind,date){
+  const income=kind==='income';
+  const exact=defaultSubs[kind]?.find(([name])=>note.toLowerCase().includes(name.toLowerCase()));
+  const root=income?'income':'expense';
+  if(income){
+    if(exact)return exact[1];
+    if(/年终/.test(note))return '主业收入 / 年终';
+    if(/工资|薪水/.test(note))return '主业收入 / 月薪';
+    if(/报销/.test(note))return '报销 / '+(/医保/.test(note)?'医保报销':'其他报销');
+    return '';
+  }
+  const hints=[
+    [/夫妻|约会|老婆|老公/,/礼物|鲜花|买花|玫瑰/.test(note)?'购物 / 礼物（仅限夫妻俩）':/吃好的|大餐|聚餐|约会吃饭/.test(note)?'餐饮 / 夫妻俩出去吃好的':''],
+    [/长辈.*红包|小孩.*红包|压岁钱/,'人情 / 长辈&小孩红包'],[/红包/,'人情 / 日常红包'],
+    [/母亲节|父亲节|鲜花|礼物|礼品|送礼/,'人情 / 礼物'],[/份子钱/,'人情 / 随礼'],
+    [/买菜|食材|柴米油盐|代餐/,'餐饮 / 食材（日常食材、柴米油盐、代餐等）'],
+    [/瑞幸|星巴克|咖啡/,'餐饮 / 咖啡'],[/茶百道|霸王茶姬|奶茶/,'餐饮 / 奶茶'],
+    [/网约车|滴滴|出租车/,'交通 / 打车'],[/公交|地铁/,'交通 / 公交地铁'],[/单车/,'交通 / 共享单车'],
+    [/机票/,'交通 / 飞机'],[/动车/,'交通 / 高铁'],[/买药/,'医疗 / 药品'],[/租金/,'住宿 / 房租'],
+    [/api计费|api调用|ai调用|(?:claude|gpt|deepseek)\s*api|调用费|token费用/i,'会员租用 / AI调用（API计费）'],
+    [/chatgpt|claude|ai订阅/i,'会员租用 / AI订阅'],[/家具|家电|电器|数码配件/,exact?.[1]||'购物 / 电器'],
+  ];
+  for(const [pattern,path] of hints)if(path&&pattern.test(note))return path;
+  if(exact)return exact[1];
+  const meal=/早饭|早餐|早点/.test(note)?'早餐':/午饭|午餐|中餐|中饭/.test(note)?'午餐':/晚餐|晚饭/.test(note)?'晚餐':'';
+  if(meal){
+    const weekend=[0,6].includes(new Date(date+'T00:00:00Z').getUTCDay());
+    if(!weekend)return '餐饮 / 工作日'+meal;
+    return /外卖|饿了么|美团外送/.test(note)?'餐饮 / 周末'+meal+'（仅外卖）':'餐饮';
+  }
+  const base=CashBills.categorize(note);
+  return require('./catalog').fallback(base,{preset:'couple'})||(couple[root][base]?base:'');
+}
+function category(note,kind='expense',catalog,date=CashPlan.today()) {
   if (!note) return '';
   const income=kind==='income', prefix=income?'i:':'e:';
   const visible=path=>canSuggest(catalog,kind,path);
   const custom=(catalog?.added || []).filter(path=>path.startsWith(prefix)).map(p=>p.slice(2))
     .filter(path=>visible(path) && path.split(' / ').pop().length>=2 && note.includes(path.split(' / ').pop()));
   if (custom.length===1) return custom[0];
+  if(catalog?.preset==='couple'){
+    const path=coupleCategory(note,kind,date);
+    return path&&visible(path)?path:'';
+  }
   if (!income) {
     for (const [re,path] of expenseHints) if (re.test(note) && visible(path)) return path;
   }
@@ -142,7 +181,7 @@ function parse(text,today=CashPlan.today(),catalog) {
     .replace(/[¥￥]?\s*\d+(?:\.\d+)?\s*(?:元钱?|块钱?|人民币)?/,'')
     .replace(/^(?:我|支出|消费|收入|花了|支付了?|付了|[,:\s])+/,'')
     .replace(/(?:花了|花费|支付了?|付了|用了|消费|支出|[,!。\s])+$/,'').trim();
-  const path=category(note,kind,catalog);
+  const path=category(income&&/利息/.test(body)?body:note,kind,catalog,date);
   if (explicit && /^(?:到账|支出|收入|付了|花了|花费|花|消费|钱)$/.test(note)) return {issue:'请写明这笔钱的用途。'};
   if (!explicit && (income || !note || !path || !/(?:花了|买了|支付了|付了|消费了|吃了|支出|实付)|^(?:早餐|早饭|午餐|午饭|晚餐|晚饭|咖啡|奶茶|打车|地铁|停车|买菜|外卖|加油)\s*[¥￥]?\d/.test(body))) return null;
   if (!note || note.length>50) return {issue:'请补充一笔简短的用途和金额，例如「记一笔 母亲节鲜花 268 元」。'};

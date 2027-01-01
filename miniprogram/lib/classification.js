@@ -2,7 +2,7 @@ const { CashBills } = require('./engine');
 const { emptyCatalog, validPath } = require('./journal');
 const { isQing, qingDetails } = require('./history');
 
-const {expenses,incomes,aliases} = require('./catalog');
+const {aliases,tree:catalogTree,fallback:displayGroup} = require('./catalog');
 const prefix = kind => kind === 'income' ? 'i:' : 'e:';
 const parent = path => path.split(' / ')[0];
 function preferred(entries) {
@@ -18,13 +18,13 @@ function preferred(entries) {
 function standardPath(name) {
   return ['房租','水电燃气'].includes(name) ? '住房水电 / ' + name : name;
 }
-function fixedPath(name) {
-  for (const [label,subs] of Object.entries(expenses)) {
+function fixedPath(name,catalog) {
+  for (const [label,subs] of Object.entries(catalogTree('expense',catalog))) {
     const sub = subs.find(s => name === s || (s.length >= 2 && name.endsWith(s)));
     if (sub) return label + ' / ' + sub;
   }
   const resolved = CashBills.categorize(name);
-  return resolved === '待分类' ? '' : standardPath(resolved);
+  return resolved === '待分类' ? '' : displayGroup(resolved,catalog) || standardPath(resolved);
 }
 // The base category remains suitable for matching, jars, sharing and the model.
 // Never send a private label as the category in any of these data flows.
@@ -35,6 +35,9 @@ function base(path, note = '',catalog) {
   }
   const [main,sub] = path.split(' / ');
   if (['房租','水电燃气'].includes(sub)) return sub;
+  if(main==='住宿')return ['水费','电费','燃气'].includes(sub)?'水电燃气':'住房水电';
+  if(main==='会员租用'||main==='日常'&&sub==='话费')return '通讯订阅';
+  if(main==='日常')return sub==='手续费'?'其他':'日用购物';
   if (main==='旅行度假') return '休闲娱乐';
   if (main==='美容个护') return '日用购物';
   if (main==='宠物' || main==='育儿' || main==='金融保险') return '其他';
@@ -56,7 +59,7 @@ function original(row) {
   return name !== '待分类' && validPath(prefix(row.kind) + name) ? name : '';
 }
 function annotate(rows, catalog = emptyCatalog(),tools) {
-  const names = preferred(rows);
+  const names = catalog.preset==='couple'?new Map():preferred(rows);
   const originals = new Map(), refunds = [];
   for (const row of rows) {
     const key = row.manualId ? 'manual:' + row.manualId : row.key;
@@ -67,15 +70,15 @@ function annotate(rows, catalog = emptyCatalog(),tools) {
     const custom=tag?.startsWith(prefix(kind))?tag.slice(2):learned&&require('./category-library').canSuggest(catalog,kind,learned)?learned:'';
     const imported = !row.chosenCategory && !row.manualId && prefix(kind) === prefix(row.kind) ? original(row) : '';
     if (custom && kind !== 'income') row.reportCategory = base(custom);
-    const standard = standardPath(row.reportCategory);
+    const standard = displayGroup(row.reportCategory,catalog) || standardPath(row.reportCategory);
     const primary = parent(standard);
     const fallback = (names.get(primary) || primary) + standard.slice(primary.length);
     // Fill an unlabelled expense without overwriting imported or corrected paths.
-    const inferred=kind==='expense' && !custom && !imported && !row.chosenCategory &&
+    const inferred=(kind==='expense'||kind==='income'&&catalog.preset==='couple') && !custom && !imported && !row.chosenCategory &&
       require('./bookkeeping').category(row.overrideNote || row.manualNote || row.note ||
-        [row.merchant,row.description].filter(Boolean).join(' '),kind,catalog);
-    const compatible=inferred && (row.reportCategory==='待分类' || row.reportCategory==='其他' || base(inferred)===row.reportCategory);
-    if (compatible) {
+        [row.merchant,row.description].filter(Boolean).join(' '),kind,catalog,row.date);
+    const compatible=inferred && (kind==='income' || row.reportCategory==='待分类' || row.reportCategory==='其他' || base(inferred)===row.reportCategory);
+    if (compatible && kind!=='income') {
       if (inferred!==fallback) row.inferredCategory=true;
       row.reportCategory=base(inferred);
     }
@@ -123,8 +126,8 @@ function catalogView(kind, entries, catalog = emptyCatalog()) {
   }
   for (const row of entries) if (isQing(row) && prefix(row.kind) === code) insert(original(row));
   for (const path of [...catalog.added,...Object.values(catalog.tags)]) if (path.startsWith(code)) insert(path.slice(2));
-  const names = kind === 'income' ? new Map() : preferred(entries);
-  for (const [label, subs] of Object.entries(kind === 'income' ? incomes : expenses)) {
+  const names = kind === 'income'||catalog.preset==='couple' ? new Map() : preferred(entries);
+  for (const [label, subs] of Object.entries(catalogTree(kind,catalog))) {
     const main = names.get(label) || label;
     insert(main);
     for (const sub of subs) insert(main + ' / ' + sub);

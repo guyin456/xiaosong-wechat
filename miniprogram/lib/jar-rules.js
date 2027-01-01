@@ -1,9 +1,12 @@
-const { expenses,canonical } = require('./catalog');
+const { expenses,canonical,couple } = require('./catalog');
 const { CashBills } = require('./engine');
 const sharedCategories = CashBills.categories.filter(c=>c!=='待分类');
 
 const standard = new Set([...sharedCategories,...Object.entries(expenses).flatMap(([p,subs])=>
   [p,...subs.map(s=>p+' / '+s)])]);
+for(const [root,subs] of Object.entries(couple.expense)){
+  for(const path of [root,...subs.map(s=>root+' / '+s)])standard.add(canonical(path));
+}
 const isStandard=path=>standard.has(canonical(path));
 function select(rules,path='',base='') {
   const exact=rules.find(r=>r.paths.includes(path));

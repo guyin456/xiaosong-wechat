@@ -8,7 +8,7 @@
       aria-label="{{item.name}}{{arranging?'，第'+(index+1)+'位，点按移动':''}}">
       <view class="tile-face">
         <category-icon class="tile-art" value="{{item.src}}" label="{{item.path}}"/>
-        <text class="tile-name">{{item.name}}</text>
+        <text class="tile-name">{{item.caption || item.name}}</text>
       </view>
     </button>
   </view>

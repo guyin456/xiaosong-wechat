@@ -3,7 +3,6 @@
     <view class="row-note">{{lockError || '正在核对微信身份并同步账本…'}}</view>
     <block wx:if="{{lockError}}">
       <button class="primary wide" bindtap="reconnect">重新连接</button>
-      <button class="link wide" bindtap="useDevice">打开独立的本机账本</button>
       <button class="link wide" bindtap="navigate" data-to="account">管理账号与隐私</button>
     </block>
   </view>

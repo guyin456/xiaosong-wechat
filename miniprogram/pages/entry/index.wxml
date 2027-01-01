@@ -1,5 +1,10 @@
 <view class="page entry-page">
-  <view wx:if="{{failed}}" class="sheet row"><text>有一笔未保存</text><button class="link" bindtap="useFailed">继续填写</button><button class="link" data-drop="1" bindtap="useFailed">丢弃</button></view>
+  <view wx:if="{{feeMonth}}" class="sheet">
+    <view class="section-title">资金周转手续费</view><view class="row-note">{{error}}</view>
+    <button class="primary wide" bindtap="transfer">查看这月的周转</button>
+  </view>
+  <block wx:else>
+  <view wx:if="{{failed}}"  class="sheet row"><text>有一笔未保存</text><button class="link" bindtap="useFailed">继续填写</button><button class="link" data-drop="1" bindtap="useFailed">丢弃</button></view>
   <block wx:if="{{choosingOrder}}">
     <view class="row order-heading"><text>选择原订单</text><button class="link" bindtap="closeOrders">取消</button></view>
     <input class="order-search" placeholder="搜索商户、分类、金额或日期" value="{{query}}" bindinput="searchOrders" confirm-type="search" aria-label="搜索原订单"/>
@@ -16,6 +21,7 @@
   <block wx:else>
   <view class="switcher">
     <button wx:for="{{kinds}}" wx:key="key" class="{{kind === item.key ? 'selected' : ''}}" data-key="kind" data-value="{{item.key}}" bindtap="select">{{item.label}}</button>
+    <button wx:if="{{!editing && !waiting && !original}}" bindtap="transfer" disabled="{{busy}}">资金周转</button>
   </view>
   <view class="sheet slip">
     <view class="row">
@@ -69,6 +75,12 @@
     <picker wx:else range="{{channels}}" range-key="label" value="{{channelIndex}}" bindchange="channel">
       <view class="row option"><image class="small-icon" src="/assets/pine/pay.svg" aria-hidden="true"/><text>{{kind === 'expense' ? '支付方式' : '收款方式'}}</text><view>{{channelName}} <view class="chevron"></view></view></view>
     </picker>
+    <picker wx:if="{{walletNames.length && (kind==='expense'||kind==='income'||kind==='refund')}}" range="{{walletNames}}" value="{{walletIndex}}" bindchange="wallet">
+      <view class="row option"><image class="small-icon" src="/assets/pine/book.svg"/><text>资金渠道</text><view class="merchant">{{walletNames[walletIndex]}} <view class="chevron"/></view></view>
+    </picker>
+    <button wx:elif="{{!waiting && (kind==='expense'||kind==='income'||kind==='refund')}}" class="row option" data-setup="1" bindtap="transfer" disabled="{{busy}}">
+      <image class="small-icon" src="/assets/pine/book.svg"/><text>资金渠道</text><view>设置余额 <view class="chevron"/></view>
+    </button>
     <view wx:if="{{original}}" class="row option"><image class="small-icon" src="/assets/pine/grid.svg" aria-hidden="true"/><text>跟随原分类</text><text class="merchant">{{category}}</text></view>
     <button wx:else class="row option category" bindtap="category" disabled="{{busy || waiting}}">
       <image class="small-icon" src="/assets/pine/grid.svg" aria-hidden="true"/><text>分类</text><view class="row"><category-icon wx:if="{{category && icon || autoIcon}}" class="cat-icon" value="{{category ? icon : autoIcon}}" label="{{category || autoCategory}}"/><text>{{category || autoCategory || '自动分类'}}</text> <view class="chevron"></view></view>
@@ -97,5 +109,6 @@
   </view>
   <button class="wide link" wx:if="{{adjusted}}" bindtap="resetBill" disabled="{{busy}}">恢复导入值</button>
   <button class="wide link remove" wx:if="{{editing}}" bindtap="remove" disabled="{{busy}}">{{imported ? '删除流水' : '删除手记'}}</button>
+  </block>
   </block>
 </view>

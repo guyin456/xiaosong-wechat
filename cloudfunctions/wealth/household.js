@@ -72,7 +72,8 @@ async function syncNote(tx, scope, target, previous, next, AppError) {
       if (target.alternate && await parts.hasSource(target.alternate))
         throw new AppError('对应流水已入家庭账本，请取消同步后保存。');
       const month = row.date.slice(0,7);
-      const name = row.kind === 'income' ? '实际收入' : row.category === '待分类' ? '日常开销' : row.category;
+      const fee=Object.values(next.tools?.moves||{}).some(m=>m.feeId===row.id);
+      const name = fee?'手续费':row.kind === 'income' ? '实际收入' : row.category === '待分类' ? '日常开销' : row.category;
       const kind = row.kind === 'income' ? 'receipt' : row.kind;
       // A single matching rent/utilities rule can be settled without a second expense.
       parts.init();
@@ -167,8 +168,8 @@ function familyActions(storage, scope, budget, AppError) {
       if(changing){
         const a=event.change;
         const title={jars:'调整共同钱罐',goal:'修改目标',reviewGoal:'核对攒钱进度',add:'新增流水',edit:'修改流水',remove:'移除记录',
-          coop:a.op==='assets'?'更新资产汇总':a.op==='duplicate'?'核对重复流水':'调整共同预留'}[a.type];
-        if(typeof title==='string')log(book,view.self,title,a.month||a.from,a.op==='assets'?null:a.cents);
+          coop:a.op==='sheet'?(a.rows?'更新家庭资产':'撤销资产盘点'):a.op==='role'?'设置家庭角色':a.op==='funds'?(a.channels?'分享资金月报':'撤回资金月报'):a.op==='assets'?'更新资产汇总':a.op==='duplicate'?'核对重复流水':'调整共同预留'}[a.type];
+        if(typeof title==='string')log(book,view.self,title,a.month||a.from,['assets','role','funds','sheet'].includes(a.op)?null:a.cents);
       }
       const result = content || await parts.read(paged, paged && event.delta ? extra?.changed || 0 : 0);
       if (afterRead) await afterRead();
@@ -207,6 +208,10 @@ function familyActions(storage, scope, budget, AppError) {
       const seed = event.initial || {};
       const records = seed.items || [];
       check(Array.isArray(records), '请检查家庭账本记录。');
+      if(seed.coop?.sheets){
+        try{initial.coop={sheets:require('./holdings').restore(seed.coop.sheets)}}
+        catch{throw new AppError('请核对备份中的家庭资产日期和金额。')}
+      }
       if (seed.jars) initial = validated(initial,{type:'jars',jars:seed.jars},'a',false);
       if (seed.goal) initial = validated(initial, { ...seed.goal, type: 'goal' }, 'a', false);
       for (const row of records) {
@@ -236,7 +241,7 @@ function familyActions(storage, scope, budget, AppError) {
       return operate(event, async (book, tx, view, parts) => {
         try {
           if(event.change?.type==='coop'){
-            const {items}=await parts.read(false);
+            const {items}=['assets','role','funds','sheet'].includes(event.change.op)?{items:[]}:await parts.read(false);
             book.coop=validated({...book,items},event.change,view.self,view.paired).coop;
             return {};
           }

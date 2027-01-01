@@ -21,7 +21,7 @@ function amount(text,zero) {
 Page({
   data:{sliderActive:theme.primary,sliderTrack:theme.edge,shared:false,ready:false,busy:false,mode:'',error:'',info:null,trial:false,extra:0,details:false},
   onLoad(options={}) {
-    this.local=options.local==='1';
+    this.local=!store.status().personalOnly&&options.local==='1';
     this.owner=store.agentScope();
     this.familyId=this.local?'':store.familyLink()?.id;
     const today=current();
@@ -151,9 +151,9 @@ Page({
     const prefill=existing?goal.opening:prior;
     this.changed=false;
     this.openingEdited=false;
+    this.offerOpening(start);
     this.setData({mode:'goal',existing,error:'',trial:false,extra:0,
-      priorCash:!existing && facts?.cash>0?cash(Math.round(facts.cash*100)):'',
-      priorDate:facts?.start||'',hasDeposit:!existing&&!!prior,
+      hasDeposit:!existing&&!!prior,
       form:{name:goal?.name||'',target:goal?yuan(goal.cents):facts?.savingsTarget?String(facts.savingsTarget):'',
         opening:prefill?yuan(prefill):'',start,end:goal?.end||savings.offset(start,11)}});
     wx.pageScrollTo?.({scrollTop:0,duration:100});
@@ -161,10 +161,20 @@ Page({
   priorDeposits(start) {
     return this.book.items.reduce((n,r)=>n+(r.kind==='deposit'&&r.month<start?r.cents:0),0);
   },
+  offerOpening(start){
+    if(this.data.shared||this.goal?.start||!goalRules.validMonth(start)||start>current())return this.setData({priorCash:''});
+    const tools=store.notebook().tools;
+    const hasChannels=!!Object.keys(tools?.accounts||{}).length;
+    const report=hasChannels?require('../../lib/finance-tools').snapshot(tools,store.checkedLedger().rows,start):null;
+    const facts=factsFrom(store.status().profile);
+    // No in-month additions or payments may inflate the goal's opening.
+    const atStart=report?.list.filter(a=>a.day<=start+'-01')||[];
+    this.offered=hasChannels?(report.earlier?0:atStart.reduce((n,a)=>n+a.start,0)):Math.round(facts.cash*100);
+    this.setData({priorDate:hasChannels?start+' 月初':facts.start,priorCash:this.offered>0?cash(this.offered):''});
+  },
   useBalance() {
-    if (this.data.shared || !this.data.priorCash) return;
-    const profile=store.status().profile;
-    if (profile) this.update('opening',yuan(Math.round(factsFrom(profile).cash*100)));
+    if(this.data.shared||!this.data.priorCash)return;
+    this.update('opening',yuan(this.offered));
   },
   review() {
     if (!this.chart?.selected || this.data.busy) return;
@@ -179,6 +189,7 @@ Page({
     this.changed=true;
     const form={...this.data.form,[key]:value};
     if (key==='opening') this.openingEdited=true;
+    if(key==='start')this.offerOpening(value);
     if (key==='start' && this.data.shared && !this.data.existing && !this.openingEdited) {
       const prior=this.priorDeposits(value);
       form.opening=prior?yuan(prior):'';

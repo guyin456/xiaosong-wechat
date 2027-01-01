@@ -5,6 +5,7 @@ const { CashPlan } = require('../../lib/engine');
 const { channels, kinds } = require('../../lib/journal');
 const { familyKey } = require('../../lib/reconcile');
 const options = (map) => Object.keys(map).map((key) => ({ key, label: map[key] }));
+const finance=require('../../lib/finance-tools');
 const art=require('../../lib/icons');
 const calculator=require('../../lib/amount');
 const keys=['7','8','9','÷','4','5','6','×','1','2','3','−','.','0','⌫','+'];
@@ -53,6 +54,12 @@ Page({
     const ledger = store.notebook();
     this.catalog=ledger.catalog;
     this.rules=ledger.tools;
+    this.wallets=Object.entries(this.rules?.accounts||{}).map(([id,a])=>({...a,id}));
+    const move=Object.values(this.rules?.moves||{}).find(m=>m.feeId&&m.feeId===options.id);
+    if(move){
+      this.setData({disabled:true,error:'手续费由资金周转自动记录，请在「我的资金」中整笔撤销。',feeMonth:move.day.slice(0,7)});
+      return;
+    }
     const jars=require('../../lib/jars');
     this.defs=jars.definitions(jars.settingsFor(store.status(),ledger.catalog?.jars));
     this.revision = ledger.revision;
@@ -60,6 +67,7 @@ Page({
       const key = decodeURIComponent(options.bill);
       const bill = store.checkedLedger().rows.find(row => row.key === key && row.source !== 'manual');
       if (!bill) return this.setData({disabled:true,error:'流水已变动，请返回刷新。'});
+      if(bill.transferFee)return this.setData({disabled:true,error:'已匹配周转手续费，请在「我的资金」中查看。',feeMonth:bill.date.slice(0,7)});
       this.bill = bill;
       const patch = ledger.changes?.[key];
       const kind = patch?.kind || bill.chosenKind || bill.kind;
@@ -69,6 +77,7 @@ Page({
         category:bill.categoryPath || '',icon:bill.icon, source:require('../../lib/reconcile').sourceName(bill),
         merchant:bill.merchant || bill.description, matched:!!bill.manualId, adjusted:!!patch});
       this.initOrder(options);
+      this.initWallet(bill);
       wx.setNavigationBarTitle({title:'修改流水'});
       return;
     }
@@ -103,7 +112,7 @@ Page({
     if (!this.old && options.fixed === '1') {
       this.getOpenerEventChannel?.()?.on?.('charge', ({name,amount,jar,path}) => {
         this.jar=jar;
-        const proposal = path || categories.fixedPath(name);
+        const proposal = path || categories.fixedPath(name,ledger.catalog);
         const category = require('../../lib/category-library').canSuggest(ledger.catalog,'expense',proposal)?proposal:'';
         this.setData({ note:name, amount, total:'', expression:'', category, icon:art.picture(category,'expense',ledger.catalog) });
         this.previewJar();
@@ -116,7 +125,54 @@ Page({
     if(this.failed)fields.failed=true;
     this.setData(fields);
     this.initOrder(options);
+    this.initWallet(this.current||{key:'manual:'+this.id});
     this.previewJar();
+  },
+  initWallet(row){
+    this.walletId=finance.explicit(this.rules,row);
+    this.updateWallet();
+  },
+  updateWallet(){
+    if(!this.wallets?.length)return this.setData({walletNames:[],walletIndex:0});
+    const {channel,date}=this.data;
+    const source=this.bill||{source:'manual',channel,date};
+    const linked=this.order&&finance.resolveAccount(this.rules,this.order,this.wallets);
+    const automatic=linked||finance.resolveAccount({...this.rules,bindings:null},{...source,date},this.wallets);
+    const matched=this.wallets.find(a=>a.id===automatic);
+    const pick=this.wallets.findIndex(x=>x.id===this.walletId)+1;
+    const names=[matched?'自动 · '+matched.name:'待分配',...this.wallets.map(a=>a.name)];
+    this.setData({walletNames:names,walletIndex:pick});
+  },
+  wallet(e){
+    const index=Number(e.detail.value);
+    this.walletId=this.wallets[index-1]?.id||'';
+    this.walletEdited=true;
+    this.setData({formChanged:true,error:''});
+    this.updateWallet();
+  },
+  bindWallet(draft,row){
+    const key=finance.ref(row);
+    if(!this.walletEdited&&!this.walletId)return;
+    if(this.walletId){
+      const a=draft.tools?.accounts?.[this.walletId];
+      if(!a||a.day>this.data.date)throw Error('该资金渠道还未启用，请调整起算日或更换渠道。');
+    }
+    if(!this.walletEdited)return;
+    if(key!==row.key)finance.set(draft,'bindings',row.key,null);
+    finance.set(draft,'bindings',key,this.walletId||null);
+  },
+  transfer(e){
+    const month=this.data.feeMonth||this.data.date?.slice(0,7);
+    const move=!e?.currentTarget?.dataset?.setup&&!this.data.feeMonth;
+    wx.navigateTo({url:'/statements/assets?month='+month+(move?'&move=1&day='+this.data.date:''),
+      events:{fundsChanged:({before,revision})=>{
+        if(this.scope!==store.agentScope()||this.revision!==before||this.data.feeMonth)return;
+        this.revision=revision;
+        this.rules=store.notebook().tools;
+        this.wallets=Object.entries(this.rules?.accounts||{}).map(([id,a])=>({...a,id}));
+        this.updateWallet();
+      }}});
+
   },
   useFailed(e){
     if(this.scope!==store.agentScope()||!this.failed||this.data.busy)return;
@@ -124,9 +180,11 @@ Page({
     else{
       const {id,kind,amount,date,note,channel,category,sharing,family}=this.failed;
       this.id=id;this.override=true;
+      this.walletId=this.failed.walletId||'';
+      this.walletEdited=true;
       this.setData({amount,date,note,kind,channel,category,sharing:!!sharing&&!!family&&family===this.family?.id,
         channelName:channels[channel],channelIndex:this.data.channels.findIndex(x=>x.key===channel),formChanged:true});
-      this.previewJar();
+      this.updateWallet();this.previewJar();
     }
     this.setData({failed:false});
   },
@@ -137,7 +195,7 @@ Page({
     const learned=require('../../lib/finance-tools').rule(this.rules,note,kind);
     const automatic=!this.old && !this.order && !this.picked && !this.data.category && kind!=='refund' ?
       (learned&&require('../../lib/category-library').canSuggest(this.catalog,kind,learned)?learned:
-      require('../../lib/bookkeeping').category(note,kind,this.catalog)) : '';
+      require('../../lib/bookkeeping').category(note,kind,this.catalog,date)) : '';
     const category=this.data.category || automatic;
     if (automatic!==this.data.autoCategory)
       this.setData({autoCategory:automatic,autoIcon:automatic ? art.picture(automatic,kind,this.catalog) : ''});
@@ -196,6 +254,7 @@ Page({
     const key=event.currentTarget.dataset.key;
     if (key==='amount') return this.showAmount(event.detail.value);
     this.setData({ [key]:event.detail.value, error:'' });
+    if(key==='date')this.updateWallet();
     this.previewJar();
   },
   select(event) {
@@ -212,6 +271,7 @@ Page({
     const channelIndex = Number(event.detail.value);
     const { key, label } = this.data.channels[channelIndex];
     this.setData({ channelIndex, channel:key, channelName:label,formChanged:true });
+    this.updateWallet();
   },
   category() {
     if (this.data.busy || this.data.waiting || this.scope!==store.agentScope()) return;
@@ -285,6 +345,7 @@ Page({
           categories.tag(book,key,kind,'');
         } else {
           changes[key] = {date,cents,kind,note};
+          if(['expense','income','refund'].includes(kind))this.bindWallet(book,this.bill);
           if (!this.order && (this.picked || categories.prefix(kind) !== categories.prefix(this.originalKind)))
             categories.tag(book,key,kind,category);
           if (manualId && (this.bill.cents !== cents || this.bill.date !== date || kind !== this.originalKind)) {
@@ -343,6 +404,7 @@ Page({
         if (old) draft.rows = draft.rows.map((entry) => entry.id === row.id ? row : entry);
         else draft.rows.push(row);
         if(this.jar&&kind==='expense') require('../../lib/finance-tools').set(draft,'pins','manual:'+row.id,this.jar);
+        this.bindWallet(draft,{key:'manual:'+row.id});
         this.saveOrder(draft,kind);
         if (!this.order && (!old || this.picked || categories.prefix(old.kind) !== categories.prefix(kind)))
           categories.tag(draft, 'manual:' + row.id, kind, path);
@@ -352,7 +414,7 @@ Page({
       if(!old&&kind!=='refund'&&this.scope===store.agentScope()){
         try{
           if(!store.notebook().rows.some(x=>x.id===row.id)&&(!store.failedDraft()||store.failedDraft().id===row.id)){
-            store.failedDraft({id:row.id,kind,amount,date,note,channel,category:path,sharing,family:this.family?.id||''});
+            store.failedDraft({id:row.id,kind,amount,date,note,channel,category:path,walletId:this.walletId||'',sharing,family:this.family?.id||''});
             hint=' 草稿已保存在本机，重新打开记账页可继续。';
           }
         }catch{}

@@ -1,5 +1,11 @@
 // Recognize the most specific category name before falling back to its initial.
 const groups = [
+  ['wallet',/^转账$|手续费/],['coin',/公积金|主业收入|年终|退税/],['heart',/夫妻俩出去/],
+  ['gift',/夫妻俩）/],['basket',/食材/],['drop',/矿泉水|^燃气$/],['bag',/^日常$/],
+  ['shirt',/鞋服/],['pot',/厨房用品/],['sofa',/电器/],['hat',/网课/],['lipstick',/彩妆/],
+  ['phone',/AI订阅|AI调用|AI其他/],['wifi',/iCloud|网盘/],['movie',/视频会员/],
+  ['ball',/攀岩|拳击/],['ticket',/演唱会|彩票/],['car',/大巴/],['care',/问诊|治疗|保健品/],
+  ['parcel',/搬家/],['lotion',/保洁/],
   ['taxi',/打车|出租车|网约车/],
   ['bike',/骑行|单车|自行车/],
   ['charge',/充电|电费/],
@@ -42,7 +48,7 @@ const groups = [
   ['tag',/待分类/],['more',/其他/]
 ];
 const { forIcon } = require('./accents');
-const { canonical, expenses, incomes } = require('./catalog');
+const { canonical, expenses, incomes,couple } = require('./catalog');
 const ids = groups.map(([id]) => id);
 const url = id => '/assets/categories/' + (ids.includes(id) ? id : 'tag') + '.svg';
 // Keep related symbols together in the six-column picker.
@@ -68,6 +74,7 @@ function automatic(path,kind) {
   const group=kind==='income'?parent:canonical(parent);
   const match=groups.find(([,re])=>re.test(sub || parent));
   if (match) return match[0];
+  if (couple[kind]?.[parent]?.includes?.(sub)) return groups.find(([,re])=>re.test(parent))?.[0] || 'wallet';
   if (!Array.isArray(tree[group]) || sub && !tree[group].includes(sub)) return path ? 'text' : 'tag';
   return groups.find(([,re])=>re.test(group))?.[0] || (kind==='income'?'wallet':'tag');
 }
@@ -91,7 +98,7 @@ function picture(path = '',kind,catalog) {
   const parent = canonical(group);
   const tree = kind === 'income' ? incomes : expenses;
   const code = kind === 'income' ? 'i:' : 'e:';
-  if (!Array.isArray(tree[parent]) || !tree[parent].includes(sub) ||
+  if ((!Array.isArray(tree[parent]) || !tree[parent].includes(sub)) && !couple[kind]?.[group]?.includes?.(sub) ||
       catalog?.icons?.[code + path] || catalog?.icons?.[code + group]) return url(id);
   const family = tone(parent,kind);
   return family === forIcon(id) ? url(id) : '/assets/categories/' + family + '/' + id + '.svg';

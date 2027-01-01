@@ -23,6 +23,7 @@ Page({
   ...check.actions,
   ...require('./organize'),
   ...require('./dates').actions,
+  funds(){wx.navigateTo({url:'/statements/assets?month='+this.data.month})},
   toggleGross(){this.setData({gross:!this.data.gross});this.render()},
   data: {
     busy: false,
@@ -46,7 +47,7 @@ Page({
     if (options.stats === '1') this.setData({mode:'统计',annual:options.annual === '1'});
     if (/^\d{4}-(0[1-9]|1[0-2])$/.test(options.month)) this.setData({ month: options.month });
     if (
-      ['day', 'category', 'income', 'review', 'jar'].includes(options.kind) &&
+      ['day', 'category', 'income', 'review', 'jar', 'fund'].includes(options.kind) &&
       options.key &&
       /^\d{4}-(0[1-9]|1[0-2])$/.test(options.month)
     ) {
@@ -57,7 +58,7 @@ Page({
         mode: '流水',
         annual:options.annual === '1' && ['category','income'].includes(options.kind),
         scope: { kind: options.kind, key },
-        scopeTitle: options.kind === 'review' ? '待核对' : options.kind === 'jar' ? '钱罐流水' : key,
+        scopeTitle: options.kind === 'review' ? '待核对' : options.kind === 'jar' ? '钱罐流水' : options.kind === 'fund' ? '资金流水' : key,
       });
       wx.setNavigationBarTitle({ title: '账单明细' });
     }
@@ -135,11 +136,25 @@ Page({
       color:byCategory.get(item.key)?.color || theme.edge,
       share:byCategory.get(item.key)?.share || (item.refund?'退款超出支出':item.width?'净支出':'净额为零'),
       icon:require('../lib/icons').picture(item.key,this.data.incomeStats ? 'income':'expense',book.catalog)})) : [];
+    const today=require('../lib/engine').CashPlan.today();
+    const balances=(stats||scope?.kind==='fund')&&!annual&&!dateRange&&month<=today.slice(0,7)?
+      require('../lib/finance-tools').snapshot(book.tools,this.result.rows,month,today):null;
+    if(scope?.kind==='fund'){
+      const a=balances?.list.find(x=>x.id===scope.key);
+      this.monthRows=a?rows.filter(r=>r.date<=balances.day):[];
+      this.setData({scopeTitle:a?.name||'该月未启用此渠道',fundReport:a?{
+        start:asMoney(a.start),since:a.day>month+'-01'?a.day.slice(5)+' 起':'期初',balance:asMoney(a.balance),
+        income:asMoney(a.income),expense:asMoney(a.expense),refund:asMoney(a.refund),
+        incoming:asMoney(a.incoming),outgoing:asMoney(a.outgoing),day:balances.day}:null});
+    }
     const chartVersion = this.chartVersion = (this.chartVersion || 0)+1;
     this.slices = slices;
     this.setData({
       months,
       month,
+      funds:stats&&balances?{total:asMoney(balances.total),day:balances.day,unassigned:balances.unassigned,
+        list:balances.list.map(a=>({id:a.id,name:a.name,balance:asMoney(a.balance),income:asMoney(a.income),
+          net:asMoney(a.expense-a.refund)}))}:null,
       period, summary: stats ? periodSummary(this.result.rows,period) : null,
       monthLabel: dateRange ? rangeLabel(dateRange) : annual ? period + ' 年' : month ? month.slice(0, 4) + ' 年 ' + Number(month.slice(5)) + ' 月' : '',
       monthIndex: months.indexOf(month),
@@ -438,7 +453,7 @@ Page({
     if(this.data.batch)return this.selectOne(key);
     const row=this.result.rows.find(entry=>entry.key===key.split('~')[0]);
     if (!row) return;
-    if (row.source === 'manual') return this.openEntry({currentTarget:{dataset:{id:row.manualId}}});
+    if (row.source === 'manual'||row.transferFee) return this.openEntry({currentTarget:{dataset:{id:row.manualId}}});
     wx.navigateTo({url:'/pages/entry/index?bill=' + encodeURIComponent(row.key),
       events:{saved:month => { if (!this.data.scope && !this.data.dateRange) this.setData({month}); }}});
   },
@@ -446,6 +461,7 @@ Page({
     if (this.data.busy) return;
     const key=e.currentTarget.dataset.key.split('~')[0];
     const row=this.result.rows.find(entry=>entry.key===key);
+    if(row?.transferFee)return wx.navigateTo({url:'/statements/assets?month='+row.date.slice(0,7)});
     const allocate=()=>wx.navigateTo({url:'/statements/assets?key='+encodeURIComponent(key)});
     if (row?.source === 'manual') {
       const options = ['修改手记', '查看对账','账户、拆分与报销'];

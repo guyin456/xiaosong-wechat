@@ -10,6 +10,7 @@
     "pages/savings/index",
     "pages/account/index",
     "pages/privacy/index",
+    "pages/worth/index",
     "pages/family/index"
   ],
   "subpackages": [

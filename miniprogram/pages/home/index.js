@@ -19,7 +19,7 @@ Page({
     });
     first = false;
     this.render();
-    if (this.data.locked) return this.reconnect();
+    if (this.data.locked&&!this.data.signedOut) return this.reconnect();
   },
   onHide() { this.visible=false; this.offJob?.(); this.offSync?.(); },
   onUnload() { this.visible=false; this.offJob?.(); this.offSync?.(); },
@@ -95,8 +95,8 @@ Page({
       this.setData({
         today, month:today.slice(0,7), isCurrent:true,
         monthName:today.slice(0,4) + ' 年 ' + Number(today.slice(5,7)) + ' 月',
-        locked:true, preview:null, lockError:state.syncMessage || this.data.lockError, syncing:false, syncMessage:'',
-        period:null, saving:null, recent:[], recentCount:0, recentPages:0, recentPage:0, recentNet:'',
+        locked:true, signedOut:state.signedOut,preview:null, lockError:state.signedOut?'':state.syncMessage || this.data.lockError, syncing:false, syncMessage:'',
+        period:null, saving:null, funds:'',unassigned:0,recent:[], recentCount:0, recentPages:0, recentPage:0, recentNet:'',
         rangeText:'', net:'', netValue:'', balance:'', income:'', hasBills:false, hasMonth:false,
         pending:0, pendingMonth:'', job:null,
       });
@@ -111,11 +111,14 @@ Page({
       const saved=goal?require('../../lib/savings').savedThrough(goal,through):0;
       const saving=goal?{name:goal.name,percent:Math.min(100,Math.floor(saved*100/goal.cents)),
         left:cash(Math.max(0,goal.cents-saved))}:null;
-      return {...view,saving};
+      const tools=store.notebook().tools;
+      const funds=Object.keys(tools?.accounts||{}).length?require('../../lib/finance-tools').snapshot(
+        tools,store.checkedLedger().rows,view.month,today):null;
+      return {...view,saving,funds:funds?.list.length?cash(funds.deposit):'',unassigned:funds?.unassigned||0};
     };
     const view=!this.chosen && !this.filter && !this.recentIndex ? store.homeView(today,build) : build();
     this.recentIndex=view.recentPage;
-    this.setData({locked:false,preview:null,lockError:'',cloud:state.cloud,syncing:state.syncing,syncMessage:state.syncMessage,...view});
+    this.setData({locked:false,signedOut:false,preview:null,lockError:'',cloud:state.cloud,syncing:state.syncing,syncMessage:state.syncMessage,...view});
   },
   async reconnect(refresh = false) {
     if (this.connecting) return;
@@ -136,10 +139,13 @@ Page({
       else this.render();
     } finally { wx.stopPullDownRefresh(); }
   },
-  async useDevice() {
-    if (!await ui.confirm('打开本机账本', '微信账本仍会保留，本机记录不会自动上传。', '打开')) return;
-    store.device();
-    this.render();
+  async login(){
+    if(this.connecting||this.data.busy)return;
+    if(!await ui.confirm('连接个人账本','使用当前微信身份创建或打开个人账本，云端保存收支、资金渠道、分类和规划。每个微信只有一个个人账本。','连接'))return;
+    this.setData({busy:true});
+    try{await store.connect(true)}
+    catch(e){ui.toast(e.message)}
+    finally{this.setData({busy:false});this.render()}
   },
   async importBills() {
     if (this.data.locked || this.data.busy) return;
@@ -163,11 +169,11 @@ Page({
   navigate(e) {
     const { to, day, id, bill } = e.currentTarget.dataset;
     const month = this.data.month;
-    const path = { entry:'/pages/entry/index' + (this.chosen && !this.data.isCurrent ? '?date=' + month + '-01' : ''), account:'/pages/account/index', family:'/pages/family/index?month=' + month,
+    const path = { assets:'/statements/assets?month='+month,entry:'/pages/entry/index' + (this.chosen && !this.data.isCurrent ? '?date=' + month + '-01' : ''), account:'/pages/account/index', family:'/pages/family/index?month=' + month,
       savings:'/pages/savings/index?month='+month, assistant:'/pages/assistant/index?month=' + month, jars:'/pages/overview/index?month=' + month, imported:'/statements/index?month=' + (this.data.job?.month || month), bills:'/statements/index?month=' + month + require('../../lib/bill-dates').rangeQuery(this.data.period),
       summary:'/statements/index?stats=1&month=' + month,
       check:'/statements/index?check=1&month=' + this.data.pendingMonth }[to];
-    if (this.data.locked && to !== 'account' && to !== 'entry') return;
+    if (this.data.locked && to !== 'account' && (to !== 'entry'||this.data.signedOut)) return;
     if (to === 'day' && id) return wx.navigateTo({ url:'/pages/entry/index?id=' + encodeURIComponent(id) });
     if (to === 'day' && bill) return wx.navigateTo({url:'/pages/entry/index?bill=' + encodeURIComponent(bill)});
     if (to === 'day' && CashPlan.validDay(day))

@@ -238,3 +238,5 @@
 .date-sheet { max-height:88vh; overflow-y:auto; }
 .range-presets { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12rpx; margin:18rpx 0; }
 .page .range-presets button { font-size:25rpx; padding:17rpx 0; color:var(--deep); background:var(--mist); border-radius:18rpx; }
+
+.channel-total{padding:16rpx 0;gap:16rpx;overflow-wrap:anywhere}.channel-total .amount{flex:none}
