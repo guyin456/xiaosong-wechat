@@ -48,9 +48,9 @@
       <button class="link" bindtap="add" disabled="{{busy}}">＋ 添加</button>
     </view>
     <view class="sheet list-sheet" wx:if="{{dailyAccounts.length}}">
-      <button class="menu-row account-row" wx:for="{{dailyAccounts}}" wx:key="id" bindtap="add" data-id="{{item.id}}" disabled="{{busy}}">
+      <button class="menu-row account-row {{item.exclude?'excluded-row':''}}" wx:for="{{dailyAccounts}}" wx:key="id" bindtap="add" data-id="{{item.id}}" disabled="{{busy}}">
         <view class="account-label">
-          <view class="account-name">{{item.name}}</view>
+          <view class="account-name">{{item.name}}<text wx:if="{{item.exclude}}" class="exclude-pill">不计入净资产</text></view>
           <view class="hint">{{item.meta}}</view>
           <view wx:if="{{item.check}}" class="hint">{{item.check}}</view>
         </view>
@@ -64,9 +64,9 @@
       <button class="link" bindtap="add" data-tier="savings" disabled="{{busy}}">＋ 添加</button>
     </view>
     <view class="sheet list-sheet" wx:if="{{savingsAccounts.length}}">
-      <button class="menu-row account-row" wx:for="{{savingsAccounts}}" wx:key="id" bindtap="add" data-id="{{item.id}}" disabled="{{busy}}">
+      <button class="menu-row account-row {{item.exclude?'excluded-row':''}}" wx:for="{{savingsAccounts}}" wx:key="id" bindtap="add" data-id="{{item.id}}" disabled="{{busy}}">
         <view class="account-label">
-          <view class="account-name">{{item.name}}</view>
+          <view class="account-name">{{item.name}}<text wx:if="{{item.exclude}}" class="exclude-pill">不计入净资产</text></view>
           <view class="hint">{{item.meta}}</view>
           <view wx:if="{{item.check}}" class="hint">{{item.check}}</view>
         </view>
@@ -80,9 +80,9 @@
       <button class="link" bindtap="add" data-tier="provident" disabled="{{busy}}">＋ 添加</button>
     </view>
     <view class="sheet list-sheet" wx:if="{{providentAccounts.length}}">
-      <button class="menu-row account-row" wx:for="{{providentAccounts}}" wx:key="id" bindtap="add" data-id="{{item.id}}" disabled="{{busy}}">
+      <button class="menu-row account-row {{item.exclude?'excluded-row':''}}" wx:for="{{providentAccounts}}" wx:key="id" bindtap="add" data-id="{{item.id}}" disabled="{{busy}}">
         <view class="account-label">
-          <view class="account-name">{{item.name}}</view>
+          <view class="account-name">{{item.name}}<text wx:if="{{item.exclude}}" class="exclude-pill">不计入净资产</text></view>
           <view class="hint">{{item.meta}}</view>
           <view wx:if="{{item.check}}" class="hint">{{item.check}}</view>
         </view>
@@ -96,9 +96,9 @@
       <button class="link" bindtap="addDebt" disabled="{{busy}}">＋ 记外债</button>
     </view>
     <view class="sheet list-sheet" wx:if="{{activeDebts.length || settledDebts.length}}">
-      <button class="menu-row account-row" wx:for="{{activeDebts}}" wx:key="id" bindtap="openDebt" data-id="{{item.id}}" disabled="{{busy}}">
+      <button class="menu-row account-row {{item.exclude?'excluded-row':''}}" wx:for="{{activeDebts}}" wx:key="id" bindtap="openDebt" data-id="{{item.id}}" disabled="{{busy}}">
         <view class="account-label">
-          <view class="account-name">{{item.name}}</view>
+          <view class="account-name">{{item.name}}<text wx:if="{{item.exclude}}" class="exclude-pill">不计入净资产</text></view>
           <view class="hint">{{item.meta}}</view>
         </view>
         <view class="amount {{item.kind==='owed'?'owed':''}}">{{item.value}} <view class="chevron"/></view>
@@ -153,7 +153,7 @@
    <view class="hero">
     <view class="hero-caption">{{debtDetail.kind==='lent'?'借出待收回':'借入待偿还'}} · {{debtDetail.name}}</view>
     <view class="hero-amount">{{debtDetail.settled?'已结清':debtDetail.value}}</view>
-    <view class="hero-footer">{{debtDetail.note || (debtDetail.day + ' 登记')}}{{debtDetail.opening?' · 初始 '+debtDetail.opening:''}}</view>
+    <view class="hero-footer">{{debtDetail.note || (debtDetail.day + ' 登记')}}{{debtDetail.opening?' · 初始 '+debtDetail.opening:''}}{{debtDetail.exclude?' · 不计入净资产':''}}</view>
    </view>
    <view class="actions debt-actions">
     <button wx:if="{{!debtDetail.settled}}" class="primary" bindtap="openDebtEvent" data-kind="repay" disabled="{{busy}}">记一笔还款</button>
@@ -186,7 +186,11 @@
     <view class="row">对方姓名<input placeholder="如张三、李四" maxlength="32" data-field="debtName" value="{{debtName}}" bindinput="field"/></view>
     <view class="row">{{debtId?'初始金额':'金额（元）'}}<input type="digit" placeholder="0.00" data-field="debtAmount" value="{{debtAmount}}" bindinput="field"/></view>
     <view class="row">备注<input placeholder="选填，如买房周转" maxlength="60" data-field="debtNote" value="{{debtNote}}" bindinput="field"/></view>
-    <view class="hint">单独记录外债，不计入消费支出，自动计入净资产；后续可在外债详情里记还款。</view>
+    <view class="row switch-row">
+      <view>计入净资产<view class="hint">{{debtExclude?'已排除，不计入净资产总额与家庭总资产':'开启后自动计入净资产总额与家庭总资产'}}</view></view>
+      <switch checked="{{!debtExclude}}" color="{{switchColor}}" bindchange="toggleDebtExclude" disabled="{{busy}}"/>
+    </view>
+    <view class="hint">单独记录外债，不计入消费支出；后续可在外债详情里记还款。</view>
    </view>
    <view class="actions">
     <button class="secondary" bindtap="close" disabled="{{busy}}">取消</button>
@@ -226,6 +230,10 @@
       <input type="digit" data-field="opening" value="{{opening}}" placeholder="0.00" bindinput="balanceInput"/>
     </view>
     <view class="hint balance-hint">{{balanceHint || (type?'填此刻实际欠款；后续新增或修改账单都会自动联动计算。':'填此刻真实余额；后续新增或修改账单都会在此基础上自动计算。')}}</view>
+    <view class="row switch-row">
+      <view>计入净资产<view class="hint">{{exclude?'已排除，仅单独跟踪余额，不计入净资产和家庭总资产':'开启后自动计入净资产总额、占比图及家庭总资产'}}</view></view>
+      <switch checked="{{!exclude}}" color="{{switchColor}}" bindchange="toggleExclude" disabled="{{busy}}"/>
+    </view>
     <button wx:if="{{holding}}" class="menu-row" bindtap="detach"><view>关联家庭资产<view class="hint">修改后点保存，已共享盘点保留。</view></view><text class="hint">{{detach?'待解除 · 撤销':'解除关联'}}</text></button>
    </view>
    <button wx:if="{{id}}" class="link wide remove-btn" bindtap="remove" data-field="accounts" data-id="{{id}}">移除账户</button>

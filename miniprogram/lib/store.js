@@ -190,11 +190,11 @@ async function syncFamilyFunds(force = false) {
   const today = CashPlan.today();
   const finance = require('./finance-tools');
   const report = finance.balances(book.tools, checkedLedger().rows, today);
-  const list = report.list.map(a => ({
+  const list = report.list.filter(a => !a.exclude).map(a => ({
     name: a.name, balance: a.balance, tier: finance.accountTier(a),
     ...(a.credit && { credit: true }), ...(a.joint && { joint: true }), ...(a.group && { group: a.group }),
   }));
-  const debts = (report.debts || []).filter(d => d.balance > 0).map(({ name, kind, balance, joint }) =>
+  const debts = (report.debts || []).filter(d => d.balance > 0 && !d.exclude).map(({ name, kind, balance, joint }) =>
     ({ name, kind, balance, ...(joint && { joint: true }) }));
   const stamp = JSON.stringify([active, currentFamily.id, today, list, debts]);
   if (!force && stamp === lastFundsStamp) return false;

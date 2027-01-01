@@ -17,12 +17,12 @@ function validate(data,path){
   map('pins',v=>{assert(typeof v==='string'&&/^[\w-]{1,100}$/.test(v));return v});
   map('dismissed',v=>{assert(typeof v==='string'&&v.length<=150);return v});
   map('original',({date,cents,link})=>{assert(CashPlan.validDay(date)&&money(cents)&&cents>0&&key(link));return {date,cents,link}});
-  map('accounts',({name,opening,day,channel,credit,joint,group,check,asOf,holding})=>{
+  map('accounts',({name,opening,day,channel,credit,joint,group,exclude,check,asOf,holding})=>{
     assert(label(name)&&money(opening)&&CashPlan.validDay(day)&&['','bank','wechat','alipay','cash'].includes(channel));
     assert(group==null||group==='provident');
     if(check!=null)assert(money(check)&&CashPlan.validDay(asOf)&&asOf>=day);
     if(holding!=null)assert(typeof holding==='string'&&/^[a-f0-9]{32}:[a-zA-Z0-9_-]{6,54}$/.test(holding));
-    return {name,opening,day,channel,credit:!!credit,...(joint&&{joint:true}),...(group&&{group}),...(holding&&{holding}),...(check!=null&&{check,asOf})};
+    return {name,opening,day,channel,credit:!!credit,...(joint&&{joint:true}),...(group&&{group}),...(exclude&&{exclude:true}),...(holding&&{holding}),...(check!=null&&{check,asOf})};
   },id);
   const linked=Object.values(out.accounts||{}).map(a=>a.holding).filter(Boolean);
   assert(linked.length===new Set(linked).size);
@@ -32,7 +32,7 @@ function validate(data,path){
     assert(CashPlan.validDay(day)&&money(delta)&&delta!==0);
     return {day,account,delta};
   },id);
-  map('debts',({name,kind,opening=0,day,joint,note='',events=[]})=>{
+  map('debts',({name,kind,opening=0,day,joint,exclude,note='',events=[]})=>{
     assert(label(name)&&name.trim().length<=32&&['lent','owed'].includes(kind));
     assert(money(opening)&&opening>=0&&CashPlan.validDay(day));
     assert(typeof note==='string'&&note.length<=60&&Array.isArray(events)&&events.length<=60);
@@ -47,7 +47,7 @@ function validate(data,path){
     });
     const balance=cleanEvents.reduce((n,ev)=>n+(ev.kind==='more'?ev.cents:-ev.cents),opening);
     assert(balance>=0);
-    return {name:name.trim(),kind,opening,day,...(joint&&{joint:true}),...(note.trim()&&{note:note.trim()}),...(cleanEvents.length&&{events:cleanEvents})};
+    return {name:name.trim(),kind,opening,day,...(joint&&{joint:true}),...(exclude&&{exclude:true}),...(note.trim()&&{note:note.trim()}),...(cleanEvents.length&&{events:cleanEvents})};
   },id);
   map('moves',({day,from,to,cents,fee=0,feeId})=>{
     assert(from!==to&&[from,to].every(a=>id(a)&&Object.prototype.hasOwnProperty.call(out.accounts||{},a)&&out.accounts[a].day<=day));
@@ -254,15 +254,19 @@ function balances(tools={},rows,today) {
       }
     }
     remaining=Math.max(0,remaining);
-    if(d.kind==='lent')lent+=remaining;
-    else owed+=remaining;
+    if(!d.exclude){
+      if(d.kind==='lent')lent+=remaining;
+      else owed+=remaining;
+    }
     debts.push({...d,id:did,balance:remaining});
   }
-  const accountTotal=list.reduce((sum,a)=>sum+a.balance,0);
-  const accountDebt=list.reduce((sum,a)=>sum-Math.min(a.balance,0),0);
+  const included=list.filter(a=>!a.exclude);
+  const accountTotal=included.reduce((sum,a)=>sum+a.balance,0);
+  const accountDebt=included.reduce((sum,a)=>sum-Math.min(a.balance,0),0);
   const total=accountTotal+lent-owed;
   const debt=accountDebt+owed;
-  return {list,debts,lent,owed,pending,prior,unassigned:pending.length,total,debt,deposit:accountTotal+accountDebt};
+  const excludedCount=list.filter(a=>a.exclude).length+debts.filter(d=>d.balance>0&&d.exclude).length;
+  return {list,debts,lent,owed,pending,prior,unassigned:pending.length,total,debt,deposit:accountTotal+accountDebt,excludedCount};
 }
 function isDailyAccount(a){
   return !!(a&&(a.credit||a.channel));

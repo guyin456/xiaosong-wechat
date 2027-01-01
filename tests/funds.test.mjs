@@ -992,6 +992,32 @@ test('3-tier assets isolate daily accounts, savings/housing, and independent deb
   assert.equal(host.data.categoryDetail.items[0].title,'主业收入 / 月薪');
   // Live funds remain latest even under custom historical range
   assert.equal(host.data.liveFunds.total,'¥77,500');
+  // 7) Excluding an account and a debt from net worth removes them from personal & family totals while keeping balance tracking
+  const assetsPage=await page('statements/assets',{month:curMonth});
+  const provAcc=assetsPage.data.providentAccounts[0];
+  assetsPage.add(tap({id:provAcc.id}));
+  assert.equal(assetsPage.data.exclude,false);
+  assetsPage.toggleExclude({detail:{value:false}});
+  assert.equal(assetsPage.data.exclude,true);
+  await assetsPage.saveAccount();
+  assert.equal(assetsPage.data.error,'');
+  assert.equal(assetsPage.data.providentAccounts[0].exclude,true);
+  assert.equal(assetsPage.data.providentTotal,'¥0');
+  // Also exclude the lent debt (¥2,000)
+  const lentDebt=assetsPage.data.activeDebts.find(d=>d.kind==='lent');
+  assetsPage.openDebt(tap({id:lentDebt.id}));
+  assetsPage.editDebt();
+  assetsPage.toggleDebtExclude({detail:{value:false}});
+  await assetsPage.saveDebt();
+  assert.equal(assetsPage.data.error,'');
+  assert.equal(assetsPage.data.activeDebts.find(d=>d.id===lentDebt.id).exclude,true);
+  assert.equal(assetsPage.data.lentTotal,'');
+  // Personal total drops by 30,000 (provident) + 2,000 (lent debt): 57,000 -> 25,000
+  assert.equal(assetsPage.data.total,'¥25,000');
+  assert.match(assetsPage.data.heroSummary,/另有 2 项不计入/);
+  // Family total also drops by 32,000: 77,500 -> 45,500
+  await host.refresh();
+  assert.equal(host.data.liveFunds.total,'¥45,500');
 });
 
 test('my income page calculates progressive China IIT from base, allowance, rates and bonus months', async t => {

@@ -36,3 +36,6 @@
 .wallets .key-share{font-size:25rpx;color:var(--primary);font-weight:600;flex:none}
 .wallets .key-val{font-size:22rpx;margin-top:2rpx}
 .wallets .balance-hint{padding:8rpx 0 14rpx}
+.wallets .switch-row{padding:12rpx 0;border-top:1rpx solid var(--line);margin-top:8rpx}
+.wallets .excluded-row{opacity:.68}
+.wallets .exclude-pill{display:inline-block;margin-left:10rpx;font-size:20rpx;font-weight:500;padding:2rpx 12rpx;border-radius:999rpx;background:var(--mist);color:var(--muted);vertical-align:middle}
