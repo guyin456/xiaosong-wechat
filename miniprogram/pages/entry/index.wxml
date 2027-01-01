@@ -2,11 +2,11 @@
   <view wx:if="{{failed}}" class="sheet row"><text>有一笔未保存</text><button class="link" bindtap="useFailed">继续填写</button><button class="link" data-drop="1" bindtap="useFailed">丢弃</button></view>
   <block wx:if="{{choosingOrder}}">
     <view class="row order-heading"><text>选择原订单</text><button class="link" bindtap="closeOrders">取消</button></view>
-    <input class="order-search" placeholder="搜索商户、分类、金额或日期" value="{{query}}" bindinput="searchOrders" confirm-type="search" aria-label="搜索原订单"/>
+    <input class="order-search" placeholder="搜关键词、金额或日期，如「1月 优衣库 199」" value="{{query}}" bindinput="searchOrders" confirm-type="search" aria-label="搜索原订单"/>
     <view class="sheet list-sheet">
       <button wx:for="{{orders}}" wx:key="key" class="menu-row" data-key="{{item.key}}" bindtap="pickOrder">
         <category-icon class="cat-icon" value="{{item.icon}}" label="{{item.category}}"/>
-        <view class="order-body"><view class="order-name">{{item.label}}</view><view class="row-note">{{item.date}} · {{item.source}}</view></view>
+        <view class="order-body"><view class="order-name">{{item.label}}</view><view class="row-note">{{item.date}} · {{item.source}}</view><view wx:if="{{item.matchTag}}" class="match-tag">{{item.matchTag}}</view></view>
         <view class="order-money">{{item.amount}}<view class="row-note">可退 {{item.balance}}</view></view>
       </button>
       <view wx:if="{{!orders.length}}" class="hint no-orders">没有找到可退款的支出，请核对搜索词和退款日期。</view>

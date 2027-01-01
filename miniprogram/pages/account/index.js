@@ -22,6 +22,7 @@ Page({
   onUnload() { this.offJob?.(); },
   assistantSettings() { wx.navigateTo({ url:'/pages/account/index?assistant=1' }); },
   assets(){wx.navigateTo({url:'/statements/assets'})},
+  income(){wx.navigateTo({url:'/pages/account/income'})},
   trash() { this.setData({showTrash:!this.data.showTrash}); },
   undoImport(){
     const stamp=store.importToken();
@@ -163,9 +164,11 @@ Page({
       key,date:row.date,label:(row.note||row.category)+' · 手记，恢复后仅个人',amount:require('../../lib/ledger-view').cash(row.cents)});
     const stamp=store.lastSync();
     const used=Math.round(JSON.stringify(book).length/58000);
+    const incEst=book.tools?.income?require('../../lib/income-tax').estimate(book.tools.income):null;
     this.setData({
       sync:stamp?new Date(stamp).toTimeString().slice(0,5):'',
       used,failed:!!store.failedDraft(),removed,undoable:store.reversible().length,
+      incomeSummary:incEst?'月均税后 '+incEst.avgMonthlyNet:'',
       ai: store.aiPreferences(), locked:s.cloud && !s.connected,
       planningView: budgetView.describe(s), canSaveDraft,
       partial: !!s.starter && !s.profile,

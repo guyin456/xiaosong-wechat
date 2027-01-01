@@ -67,6 +67,19 @@ function validate(data,path){
     assert('manual:'+row.id===k&&(!tag||path(tag))&&(!refund||key(refund))&&(!pin||/^[\w-]{1,100}$/.test(pin)));
     return {row:validated,tag:tag||'',refund:refund||'',pin:pin||''};
   });
+  if(data.income!=null){
+    assert(data.income&&typeof data.income==='object'&&!Array.isArray(data.income));
+    const {
+      base=0,housing=0,social=0,provident=0,companyProvident=0,
+      additional=0,bonus=0,bonusMonth=1,mode='separate',extra=0,
+      year=Number(CashPlan.today().slice(0,4)),
+    }=data.income;
+    assert([base,housing,social,provident,companyProvident,additional,bonus,extra].every(v=>money(v)&&v>=0));
+    assert(Number.isInteger(bonusMonth)&&bonusMonth>=1&&bonusMonth<=12);
+    assert(Number.isInteger(year)&&year>=2023&&year<=2099);
+    assert(['separate','combined'].includes(mode));
+    out.income={base,housing,social,provident,companyProvident,additional,bonus,bonusMonth,mode,extra,year};
+  }
   return out;
 }
 function merge(current={},incoming={}){

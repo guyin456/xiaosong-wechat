@@ -45,6 +45,7 @@
 .order-search {background:var(--track);border-radius:24rpx;height:86rpx;margin:16rpx 0 22rpx;padding:0 28rpx;font-size:28rpx}
 .no-orders {padding:48rpx 0;text-align:center}
 .smart-reason {display:inline-block;font-size:24rpx;color:var(--primary);background:var(--soft);border-radius:14rpx;padding:7rpx 16rpx}
+.match-tag {display:inline-block;margin-top:6rpx;font-size:21rpx;color:var(--primary);background:var(--soft);border-radius:10rpx;padding:3rpx 12rpx;font-weight:560}
 .order-pick {margin-top:7rpx;font-size:24rpx;font-weight:500;color:var(--primary)}
 
 .keypad { margin-top:auto; padding-top:8rpx; }

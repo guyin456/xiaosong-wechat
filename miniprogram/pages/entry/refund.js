@@ -3,10 +3,11 @@ const { calculate } = require('../../lib/amount');
 const { cash,line } = require('../../lib/ledger-view');
 const { channelOf } = require('../../lib/reconcile');
 const { channels } = require('../../lib/journal');
+const { rankOrders } = require('../../lib/order-search');
 
-function describe(row,editing) {
+function describe(row,editing,matchTag='') {
   const {key,label,icon,source,category} = line(row);
-  return {key,label,icon,source,category,date:row.date,amount:cash(row.cents),balance:cash(links.available(row,editing))};
+  return {key,label,icon,source,category,date:row.date,amount:cash(row.cents),balance:cash(links.available(row,editing)),matchTag};
 }
 const manual = key=>key?.startsWith('manual:');
 
@@ -88,16 +89,23 @@ module.exports = store => ({
   },
   searchOrders(event) {
     const query = event?.detail.value || '';
-    const term = query.trim().toLowerCase();
-    this.filtered = !term ? this.candidates : this.candidates.filter(row=>
-      [row.date,row.overrideNote,row.note,row.manualNote,row.description,row.merchant,row.categoryPath,
-        (row.cents/100).toFixed(2)].some(v=>v && v.toLowerCase().includes(term)));
+    const parsed = calculate(this.data.amount);
+    const ctx = {
+      amountCents: !parsed.error && parsed.cents > 0 ? parsed.cents : 0,
+      note: this.data.note || '',
+      date: this.data.date || '',
+      walletId: this.walletId || '',
+      channel: this.data.channel || '',
+    };
+    const ranked = rankOrders(this.candidates, query, ctx, this.current);
+    this.filtered = ranked.map(x => x.row);
+    this.filteredTags = new Map(ranked.map(x => [x.row.key, x.matchTag]));
     this.setData({query,orders:[]});
     this.moreOrders();
   },
   moreOrders() {
     const shown = this.data.orders;
-    const orders = shown.concat(this.filtered.slice(shown.length,shown.length+30).map(r=>describe(r,this.current)));
+    const orders = shown.concat(this.filtered.slice(shown.length,shown.length+30).map(r=>describe(r,this.current,this.filteredTags?.get(r.key)||'')));
     this.setData({orders,hasMoreOrders:orders.length<this.filtered.length});
   },
   closeOrders() { this.setData({choosingOrder:false}); },

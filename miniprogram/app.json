@@ -9,6 +9,7 @@
     "pages/overview/index",
     "pages/savings/index",
     "pages/account/index",
+    "pages/account/income",
     "pages/privacy/index",
     "pages/worth/index",
     "pages/family/index",

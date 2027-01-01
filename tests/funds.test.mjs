@@ -973,3 +973,61 @@ test('3-tier assets isolate daily accounts, savings/housing, and independent deb
   // Live funds remain latest even under custom historical range
   assert.equal(host.data.liveFunds.total,'¥77,500');
 });
+
+test('my income page estimates monthly China IIT progressively, compares bonus modes, and persists to cloud', async t => {
+  const {launch,page}=fixture(t);
+  const store=launch();
+  await store.connect(true);
+  const inc=await page('pages/account/income',{});
+  assert.equal(inc.data.ready,true);
+  inc.input({currentTarget:{dataset:{field:'base'}},detail:{value:'30000'}});
+  inc.input({currentTarget:{dataset:{field:'social'}},detail:{value:'2500'}});
+  inc.input({currentTarget:{dataset:{field:'provident'}},detail:{value:'3000'}});
+  assert.equal(inc.data.companyProvident,'3000');
+  inc.togglePreset(tap({key:'rent'}));
+  inc.togglePreset(tap({key:'parents'}));
+  assert.equal(inc.data.additional,'4500');
+  inc.input({currentTarget:{dataset:{field:'bonus'}},detail:{value:'60000'}});
+  assert.equal(inc.data.hasBonus,true);
+  assert.ok(inc.data.preview);
+  assert.equal(inc.data.preview.months.length,12);
+  // Cumulative withholding: later month tax is higher than Jan wage tax
+  assert.ok(inc.data.preview.months[11].taxCents > inc.data.preview.months[1].taxCents);
+  assert.equal(inc.data.preview.annualProvident,'¥72,000');
+  assert.ok(inc.data.preview.bonusCompare);
+  assert.match(inc.data.preview.bonusCompare.note,/单独计税|并入综合所得/);
+  await inc.save();
+  assert.equal(inc.data.error,'');
+  assert.equal(inc.data.saved,true);
+  // Account page displays live income summary
+  const acc=await page('pages/account/index',{});
+  assert.match(acc.data.incomeSummary,/^月均税后 ¥/);
+  // Reload income page restores saved settings
+  const inc2=await page('pages/account/income',{});
+  assert.equal(inc2.data.base,'30000');
+  assert.equal(inc2.data.additional,'4500');
+  await inc2.clear();
+  assert.equal(inc2.data.saved,false);
+  assert.equal(store.notebook().tools?.income,undefined);
+});
+
+test('smart refund order search ranks by amount/channel/text context and supports multi-token fuzzy & natural dates', async t => {
+  const {rankOrders}=require('../miniprogram/lib/order-search');
+  const rows=[
+    {key:'manual:m1',date:'2027-01-15',reportKind:'expense',cents:19900,note:'优衣库羽绒外套',categoryPath:'购物 / 鞋服',source:'manual',channel:'alipay',fundName:'支付宝'},
+    {key:'manual:m2',date:'2027-01-20',reportKind:'expense',cents:2800,note:'瑞幸生椰拿铁',categoryPath:'餐饮 / 咖啡',source:'manual',channel:'wechat',fundName:'微信'},
+    {key:'manual:m3',date:'2027-02-01',reportKind:'expense',cents:19900,note:'盒马生鲜日用品',categoryPath:'购物 / 日常用品',source:'manual',channel:'wechat',fundName:'微信'},
+  ];
+  // Without query text, refund context (¥199, alipay, note 外套) lifts 优衣库羽绒外套 to #1 over newer ¥199 order
+  const auto=rankOrders(rows,'',{amountCents:19900,channel:'alipay',note:'外套',date:'2027-02-05'});
+  assert.equal(auto[0].row.key,'manual:m1');
+  assert.match(auto[0].matchTag,/智能推荐/);
+  // Multi-token natural date + fuzzy subsequence + amount
+  const fuzzy=rankOrders(rows,'1月 优衣外套 199元',{date:'2027-02-05'});
+  assert.equal(fuzzy.length,1);
+  assert.equal(fuzzy[0].row.key,'manual:m1');
+  // Dot date + category keyword
+  const byDate=rankOrders(rows,'1.20 咖啡',{date:'2027-02-05'});
+  assert.equal(byDate.length,1);
+  assert.equal(byDate[0].row.key,'manual:m2');
+});
