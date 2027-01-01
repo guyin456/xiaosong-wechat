@@ -1,28 +1,38 @@
 <view class="page ledger" bindtap="closeSwipe">
-  <view class="row heading">
-    <view class="row period">
-      <picker disabled="{{locked}}" mode="date" fields="month" value="{{month + '-01'}}" end="{{today}}" bindchange="pickMonth">
-        <view class="month-button">{{monthName}}<view class="chevron"></view></view>
-      </picker>
-      <button wx:if="{{!isCurrent}}" class="link today" bindtap="thisMonth">本月</button>
+  <view class="home-top-band">
+    <view class="row heading">
+      <view class="row period">
+        <picker disabled="{{locked}}" mode="date" fields="month" value="{{month + '-01'}}" end="{{today}}" bindchange="pickMonth">
+          <view class="month-button">{{monthName}}<view class="chevron"></view></view>
+        </picker>
+        <button wx:if="{{!isCurrent}}" class="link today" bindtap="thisMonth">本月</button>
+      </view>
+      <button class="action-icon settings" data-to="account" bindtap="navigate"><image src="/assets/pine/settings.svg" aria-hidden="true"/>我的</button>
     </view>
-    <button class="action-icon settings" data-to="account" bindtap="navigate"><image src="/assets/pine/settings.svg" aria-hidden="true"/>我的</button>
   </view>
+  <view class="home-content">
   <view class="warn" wx:if="{{syncMessage}}">{{syncMessage}}</view>
   <view class="row migration-tip" wx:if="{{job}}">
     <button class="link" data-to="{{job.state === 'done' ? 'imported' : 'account'}}" bindtap="navigate">{{job.title}} · {{job.done}} / {{job.total}} 笔 <view class="chevron"></view></button>
     <button wx:if="{{job.state === 'done'}}" class="link" bindtap="dismiss">收起</button>
   </view>
-  <view class="hero landscape" bindtap="navigate" data-to="summary" role="button" aria-disabled="{{locked}}" aria-label="{{locked ? (preview ? '支出 ' + preview.netValue : '本月收支待同步') : '支出 ' + net + '，查看月度和年度汇总'}}">
-    <image class="scene" src="/assets/pine/valley.svg" aria-hidden="true"/>
-    <image class="song" src="/assets/pine/song.svg" mode="aspectFit" aria-hidden="true"/>
-    <view class="foreground {{locked && !preview ? 'waiting' : ''}}">
-      <view class="caption">{{isCurrent?'本月':'当月'}}支出 <view wx:if="{{!locked}}" class="chevron"/></view>
+  <view class="sheet home-summary-card">
+    <view class="row summary-head">
+      <view class="caption" bindtap="navigate" data-to="summary" role="button" aria-disabled="{{locked}}" aria-label="{{locked ? (preview ? '支出 ' + preview.netValue : '本月收支待同步') : '支出 ' + net + '，查看月度和年度汇总'}}">{{isCurrent?'本月':'当月'}}支出 <view wx:if="{{!locked}}" class="chevron"/></view>
+      <button wx:if="{{!signedOut}}" class="asset-pill" disabled="{{locked}}" data-to="assets" bindtap="navigate">
+        <text>{{isCurrent?'净资产':'月末净资产'}}{{locked ? '' : funds ? ' ' + funds : ' · 设置'}}</text><text wx:if="{{unassigned}}" class="asset-dot">·{{unassigned}}</text><view class="chevron"/>
+      </button>
+    </view>
+    <view class="{{locked && !preview ? 'waiting' : ''}}" bindtap="navigate" data-to="summary" role="button">
       <view class="net {{netValue.length>12?'tiny':netValue.length>9?'compact':''}}"><text class="currency">¥</text>{{locked ? (preview.netValue || '––') : netValue}}</view>
       <view class="totals {{income.length>11 || balance.length>11?'stack':income.length+balance.length>15?'condensed':''}}">
         <view><view class="caption">收入</view><view class="figure">{{locked ? (preview.income || '––') : income}}</view></view>
         <view><view class="caption">结余</view><view class="figure">{{locked ? (preview.balance || '––') : balance}}</view></view>
       </view>
+    </view>
+    <view wx:if="{{!signedOut}}" class="actions shortcuts">
+      <button class="primary" data-to="entry" bindtap="navigate"><text class="plus" aria-hidden="true">＋</text>记一笔</button>
+      <button class="secondary action-icon" bindtap="importBills" loading="{{busy}}" disabled="{{busy || locked}}"><image wx:if="{{!busy}}" src="/assets/pine/scan.svg" aria-hidden="true"/>导入对账</button>
     </view>
   </view>
   <view wx:if="{{signedOut}}" class="sheet reconnect">
@@ -31,10 +41,6 @@
     <button class="primary wide" bindtap="login" loading="{{busy}}" disabled="{{busy}}">微信登录记账</button>
   </view>
   <block wx:else>
-  <view class="actions shortcuts">
-    <button class="primary" data-to="entry" bindtap="navigate"><text class="plus" aria-hidden="true">＋</text>记一笔</button>
-    <button class="secondary action-icon" bindtap="importBills" loading="{{busy}}" disabled="{{busy || locked}}"><image wx:if="{{!busy}}" src="/assets/pine/scan.svg" aria-hidden="true"/>导入对账</button>
-  </view>
   <view wx:if="{{locked && lockError}}" class="sheet reconnect">
     <view class="row-note" role="alert">{{lockError}}</view>
     <button class="primary wide" bindtap="reconnect">重新连接</button>
@@ -46,17 +52,11 @@
   </button>
   <view class="sheet hub">
     <view class="row destinations">
-      <button class="destination" disabled="{{locked}}" data-to="summary" bindtap="navigate"><image src="/assets/pine/stats.svg" aria-hidden="true"/>收支统计</button>
-      <button class="destination" disabled="{{locked}}" data-to="jars" bindtap="navigate"><image src="/assets/pine/jar.svg" aria-hidden="true"/>我的钱罐</button>
-      <button class="destination" disabled="{{locked}}" data-to="family" bindtap="navigate"><image src="/assets/pine/family.svg" aria-hidden="true"/>家庭账本</button>
-      <button class="destination" disabled="{{locked}}" data-to="assistant" bindtap="navigate"><image src="/assets/pine/chat.svg" aria-hidden="true"/>问小松</button>
+      <button class="destination" disabled="{{locked}}" data-to="summary" bindtap="navigate"><view class="dest-ico"><image src="/assets/pine/stats.svg" aria-hidden="true"/></view>收支统计</button>
+      <button class="destination" disabled="{{locked}}" data-to="jars" bindtap="navigate"><view class="dest-ico"><image src="/assets/pine/jar.svg" aria-hidden="true"/></view>我的钱罐</button>
+      <button class="destination" disabled="{{locked}}" data-to="family" bindtap="navigate"><view class="dest-ico"><image src="/assets/pine/family.svg" aria-hidden="true"/></view>家庭账本</button>
+      <button class="destination" disabled="{{locked}}" data-to="assistant" bindtap="navigate"><view class="dest-ico"><image src="/assets/pine/chat.svg" aria-hidden="true"/></view>问小松</button>
     </view>
-    <button class="row saving" disabled="{{locked}}" data-to="assets" bindtap="navigate">
-      <image src="/assets/pine/book.svg" aria-hidden="true"/>
-      <view class="plan-label"><view class="goal-name">{{isCurrent?'当前净资产':'月末净资产'}}</view>
-        <view class="hint" wx:if="{{unassigned}}">{{unassigned}} 笔待分配</view></view>
-      <text class="goal-gap">{{locked?'':funds||'管理资金与外债'}}</text><view class="chevron"/>
-    </button>
   </view>
   <view wx:if="{{locked}}" class="recent-placeholder" aria-label="正在同步账本">
     <view class="section-title">最近记录</view>
@@ -135,4 +135,5 @@
   </block>
   </block>
   </block>
+  </view>
 </view>

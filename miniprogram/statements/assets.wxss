@@ -1,53 +1,61 @@
-.wallets .sheet{margin-bottom:24rpx}
-.wallets .sheet .row{min-height:90rpx;gap:14rpx;overflow-wrap:anywhere}
-.wallets input{min-height:80rpx;padding:8rpx 20rpx;background:var(--mist);border-radius:18rpx}
+.wallet-top-band{background:var(--wash);margin:-24rpx -32rpx 0;padding:12rpx 32rpx 82rpx;border-radius:0 0 36rpx 36rpx}
+.wallet-content{margin-top:-66rpx}
+.wallets .sheet{margin-bottom:20rpx}
+.wallets .sheet .row{min-height:84rpx;gap:14rpx;overflow-wrap:anywhere}
+.wallets input{min-height:80rpx;padding:8rpx 20rpx;background:var(--mist);border-radius:16rpx}
 .wallets .row input{flex:1;min-width:120rpx;max-width:340rpx;text-align:right}
-.wallets .copy{margin:16rpx 4rpx 22rpx}
-.wallets .actions{margin-top:28rpx}
+.wallets .copy{margin:14rpx 4rpx 20rpx}
+.wallets .actions{margin-top:26rpx}
 .wallets .amount{white-space:nowrap}
 .wallets .warn{position:sticky;top:0;z-index:3}
-.wallets .fund-head{margin:0 0 22rpx}
-.wallets .fund-hero{padding:24rpx 32rpx 30rpx}
-.wallets .fund-hero .hero-amount{margin:6rpx 0 22rpx}
-.wallets .fund-hero .hero-footer{gap:20rpx;font-size:25rpx}
-.wallets .fund-hero .hero-footer .amount{font-size:28rpx;white-space:normal}
-.wallets .excluded-summary{font-size:23rpx;color:var(--caption);margin-top:10rpx}
-.wallets button.composition{font-size:24rpx;min-height:60rpx}
-.wallets .composition .chevron{transform:rotate(135deg)}
-.wallets .composition .chevron.up{transform:rotate(-45deg)}
+.wallets .fund-head{margin:0}
+.wallets .fund-head .month-button{font-size:35rpx;color:var(--deep);min-height:70rpx}
+.page button.add-pill{padding:10rpx 22rpx;border-radius:999rpx;background:var(--surface);color:var(--primary);font-size:24rpx;font-weight:580;min-height:56rpx;box-shadow:var(--lift)}
+.wallets .fund-hero{padding:26rpx 28rpx 24rpx}
+.wallets .hero-head-line{min-height:50rpx}
+.wallets .fund-hero .hero-amount{font-size:56rpx;color:var(--deep);letter-spacing:-1.8rpx;margin:6rpx 0 18rpx}
+.wallets .fund-hero-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18rpx;padding-top:16rpx;border-top:1rpx solid var(--line)}
+.wallets .fund-hero-meta>view{display:flex;flex-direction:column;gap:4rpx}
+.wallets .meta-amount{font-size:29rpx;font-weight:620;color:var(--deep);overflow-wrap:anywhere}
+.wallets .excluded-summary{font-size:22rpx;color:var(--muted);margin-top:14rpx}
+.page button.composition-pill{display:flex;align-items:center;gap:6rpx;padding:8rpx 18rpx;border-radius:999rpx;background:var(--soft);color:var(--primary);font-size:22rpx;font-weight:580;min-height:48rpx}
+.wallets .composition-pill .chevron{width:10rpx;height:10rpx;transform:rotate(135deg);margin-top:-3rpx}
+.wallets .composition-pill .chevron.up{transform:rotate(-45deg);margin-top:3rpx}
 .wallets .fund-list{padding:0}
-.wallets .fund-group{gap:8rpx;margin:20rpx 0 4rpx}
-.wallets .fund-group .section-title{flex:none;font-size:31rpx}
-.wallets .group-total{flex:1;text-align:right;overflow-wrap:anywhere;color:var(--muted);font-size:25rpx;font-weight:500}
-.wallets button.group-add{min-height:72rpx;width:72rpx;justify-content:center;font-size:36rpx}
-.wallets .fund-list .account-row,.wallets .fund-list button.settled-toggle{min-height:120rpx;gap:18rpx;padding:20rpx 28rpx;border-bottom:1rpx solid var(--line)}
-.wallets .fund-icon{display:flex;align-items:center;justify-content:center;width:68rpx;height:68rpx;flex:none;border-radius:50%;font-size:30rpx;font-weight:600}
-.wallets .account-row .hint{font-size:23rpx}
+.wallets .fund-group{gap:8rpx;margin:20rpx 2rpx 6rpx}
+.wallets .fund-group .section-title{flex:none;font-size:29rpx}
+.wallets .group-total{flex:1;text-align:right;overflow-wrap:anywhere;color:var(--muted);font-size:24rpx;font-weight:520}
+.wallets button.group-add{min-height:64rpx;width:64rpx;justify-content:center;font-size:34rpx}
+.wallets .fund-list .account-row,.wallets .fund-list button.settled-toggle{position:relative;min-height:112rpx;gap:18rpx;padding:20rpx 26rpx;background:var(--surface)}
+.wallets .fund-list .account-row::after{content:'';position:absolute;left:112rpx;right:26rpx;bottom:0;height:1rpx;background:var(--line)}
+.wallets .fund-list button.settled-toggle{border-top:1rpx solid var(--line)}
+.wallets .fund-icon{display:flex;align-items:center;justify-content:center;width:66rpx;height:66rpx;flex:none;border-radius:50%;font-size:28rpx;font-weight:600}
+.wallets .account-row .hint{font-size:22rpx}
 .wallets .fund-value{max-width:48%;text-align:right}
-.wallets .fund-value .amount{white-space:normal;font-size:31rpx}
-.wallets .excluded{display:inline-block;padding:2rpx 12rpx;font-size:21rpx;border-radius:10rpx;background:var(--mist);color:var(--muted);margin-top:4rpx}
+.wallets .fund-value .amount{white-space:normal;font-size:30rpx;color:var(--deep)}
+.wallets .excluded{display:inline-block;padding:2rpx 12rpx;font-size:20rpx;border-radius:10rpx;background:var(--mist);color:var(--muted);margin-top:4rpx}
 .wallets .account-label{flex:1;min-width:0;overflow-wrap:anywhere;text-align:left}
-.wallets .account-name{font-size:30rpx;font-weight:600;color:var(--deep);margin-bottom:4rpx}
+.wallets .account-name{font-size:29rpx;font-weight:590;color:var(--deep);margin-bottom:3rpx}
 .wallets .empty-funds{padding:34rpx 28rpx}
 .wallets .remove-btn{color:var(--danger);margin-top:8rpx}
 .wallets .calibrate-bar{padding:24rpx 28rpx}
 .wallets .calibrate-val{font-size:40rpx;margin-top:4rpx}
 .wallets .owed{color:var(--danger)}
-.wallets .settled-row{opacity:.62}
+.wallets .settled-row{opacity:.6}
 .wallets .debt-actions{margin:20rpx 0 24rpx}
 .wallets .debt-mode{margin:16rpx 0 12rpx}
 .wallets .debt-ev{padding:16rpx 0;border-bottom:1rpx solid var(--line)}
 .wallets .debt-ev:last-child{border-bottom:none}
-.wallets .asset-chart{margin-top:22rpx;padding:24rpx 26rpx}
+.wallets .asset-chart{margin-top:18rpx;padding:24rpx 26rpx}
 .wallets .chart-head{margin-bottom:8rpx}
 .wallets .chart-switch{width:220rpx;margin:0}
 .wallets .chart-switch button{padding:10rpx 0;font-size:24rpx}
 .wallets .chart-body{display:flex;align-items:center;gap:28rpx;margin:18rpx 0 10rpx}
-.wallets .pie{width:252rpx;height:252rpx;flex:none}
+.wallets .pie{width:248rpx;height:248rpx;flex:none}
 .wallets .chart-key{flex:1;min-width:0}
 .wallets .key-row{display:flex;align-items:flex-start;gap:12rpx;margin-bottom:14rpx}
 .wallets .key-row:last-child{margin-bottom:0}
-.wallets .swatch{width:16rpx;height:16rpx;border-radius:50%;flex:none;margin-top:10rpx}
+.wallets .swatch{width:14rpx;height:14rpx;border-radius:50%;flex:none;margin-top:10rpx}
 .wallets .key-info{flex:1;min-width:0}
 .wallets .key-line{min-height:auto;gap:8rpx}
 .wallets .key-name{font-size:25rpx;color:var(--deep);font-weight:540;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}

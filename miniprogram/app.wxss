@@ -1,16 +1,16 @@
 @import "./theme.wxss";
 
 page {
-  --radius: 30rpx;
-  --shadow: 0 6rpx 24rpx rgba(32,49,91,.04);
-  --lift: 0 2rpx 10rpx rgba(32,49,91,.08);
-  --wash: linear-gradient(115deg,var(--sky),var(--valley));
-  --fade: linear-gradient(165deg,var(--sky),var(--surface) 75%);
+  --radius: 28rpx;
+  --shadow: 0 4rpx 20rpx rgba(28,42,75,.042);
+  --lift: 0 2rpx 8rpx rgba(28,42,75,.06);
+  --wash: linear-gradient(135deg,var(--sky),var(--valley));
+  --fade: linear-gradient(170deg,var(--sky),var(--surface) 72%);
   background: var(--paper);
   color: var(--ink);
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
-  font-size: 29rpx;
-  line-height: 1.5;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-size: 28rpx;
+  line-height: 1.48;
   font-variant-numeric: tabular-nums;
 }
 view, text, button, input, textarea, image, picker, scroll-view {
@@ -49,14 +49,15 @@ button[disabled] {
   justify-content: space-between;
 }
 .section {
-  min-height: 74rpx;
-  margin: 28rpx 0 10rpx;
+  min-height: 68rpx;
+  margin: 24rpx 0 10rpx;
 }
 .section-title {
-  font-size: 33rpx;
+  font-size: 31rpx;
   font-weight: 620;
-  letter-spacing: -0.8rpx;
+  letter-spacing: -0.4rpx;
   line-height: 1.35;
+  color: var(--deep);
 }
 .title-row {
   margin: 0 0 22rpx;
@@ -99,27 +100,28 @@ button[disabled] {
   margin-top: 6rpx;
 }
 .record-list {padding:0}
-.day-head {background:var(--mist);color:var(--caption);padding:16rpx 26rpx;gap:14rpx;font-size:24rpx;font-weight:530}
-.day-head>text:first-child {flex:none}
-.day-summary {color:var(--muted);font-size:23rpx;text-align:right;overflow-wrap:anywhere;font-weight:400}
-.record-row {padding:20rpx 26rpx;min-height:128rpx;gap:18rpx;border-bottom:1rpx solid var(--line)}
-.record-meta {margin-top:4rpx;font-size:22rpx;font-weight:400;color:var(--muted);line-height:1.45;overflow-wrap:anywhere}
+.day-head {background:var(--paper);color:var(--muted);padding:14rpx 26rpx;gap:14rpx;font-size:22rpx;font-weight:540;border-bottom:1rpx solid var(--line)}
+.day-head>text:first-child {flex:none;color:var(--caption)}
+.day-summary {color:var(--muted);font-size:22rpx;text-align:right;overflow-wrap:anywhere;font-weight:450}
+.record-row {position:relative;padding:20rpx 26rpx;min-height:118rpx;gap:18rpx;background:var(--surface)}
+.record-row::after {content:'';position:absolute;left:112rpx;right:26rpx;bottom:0;height:1rpx;background:var(--line)}
+.record-meta {margin-top:4rpx;font-size:22rpx;font-weight:400;color:var(--muted);line-height:1.42;overflow-wrap:anywhere}
 .record-value {text-align:right;max-width:43%;min-width:0}
-.record-value .amount {font-size:31rpx;max-width:none}
-.record-value .amount.fine {font-size:26rpx;max-width:none}
+.record-value .amount {font-size:30rpx;max-width:none;color:var(--deep)}
+.record-value .amount.fine {font-size:25rpx;max-width:none}
 .record-value .credit {color:var(--mint-ink)}
 .record-title {
-  font-size: 31rpx;
-  font-weight: 600;
+  font-size: 29rpx;
+  font-weight: 590;
   color: var(--deep);
-  line-height: 1.4;
+  line-height: 1.38;
   overflow-wrap: anywhere;
 }
 .record-memo {
-  font-size: 23rpx;
+  font-size: 22rpx;
   font-weight: 400;
   color: var(--muted);
-  margin-top: 4rpx;
+  margin-top: 3rpx;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -194,24 +196,24 @@ button[disabled] {
 }
 .switcher {
   display: flex;
-  border-radius: 24rpx;
+  border-radius: 20rpx;
   background: var(--track);
-  padding: 7rpx;
-  margin: 0 0 24rpx;
+  padding: 5rpx;
+  margin: 0 0 22rpx;
 }
 .page .switcher button {
   flex: 1;
-  border-radius: 18rpx;
-  padding: 15rpx 0;
-  font-size: 27rpx;
-  line-height: 1.5;
+  border-radius: 16rpx;
+  padding: 13rpx 0;
+  font-size: 25rpx;
+  line-height: 1.45;
   color: var(--muted);
   font-weight: 520;
 }
 .page .switcher button.selected {
   color: var(--primary);
   background: var(--surface);
-  font-weight: 630;
+  font-weight: 620;
   box-shadow: var(--lift);
 }
 .hero {
@@ -280,7 +282,7 @@ button[disabled] {
   margin-top: 36rpx;
 }
 
-.cat-icon { width:72rpx; height:72rpx; flex:none; }
+.cat-icon { width:68rpx; height:68rpx; flex:none; }
 .hero .scene { position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; }
 .hero .song { position:absolute; width:23%; height:47%; bottom:15%; right:6%; pointer-events:none; }
 .hero .foreground { position:relative; }

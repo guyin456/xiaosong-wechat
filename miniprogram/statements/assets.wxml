@@ -20,23 +20,26 @@
  <view wx:if="{{error}}" class="warn" role="alert">{{error}}</view>
  <block wx:if="{{ready}}">
   <block wx:if="{{!mode}}">
-   <view class="row fund-head">
-    <picker mode="date" fields="month" end="{{today}}" value="{{month+'-01'}}" bindchange="changeMonth">
-      <view class="month-button">{{month}} <view class="chevron"/></view>
-    </picker>
-    <button class="link" bindtap="openAddMenu" disabled="{{busy}}">＋ 添加</button>
+   <view class="wallet-top-band">
+     <view class="row fund-head">
+      <picker mode="date" fields="month" end="{{today}}" value="{{month+'-01'}}" bindchange="changeMonth">
+        <view class="month-button">{{month}} <view class="chevron"/></view>
+      </picker>
+      <button class="add-pill" bindtap="openAddMenu" disabled="{{busy}}">＋ 添加</button>
+     </view>
    </view>
-   <view class="hero fund-hero">
-    <view class="row">
-      <view class="hero-caption">{{dayEnd===today?'当前':'月末'}}净资产 · {{dayEnd}}</view>
-      <button wx:if="{{assetPie}}" class="link composition" bindtap="toggleChart" aria-expanded="{{showChart}}">{{showChart?'收起图表':'资产构成'}} <view class="chevron {{showChart?'up':''}}"/></button>
+   <view class="wallet-content">
+   <view class="sheet fund-hero">
+    <view class="row hero-head-line">
+      <view class="hint">{{dayEnd===today?'当前':'月末'}}净资产 · {{dayEnd}}</view>
+      <button wx:if="{{assetPie}}" class="composition-pill" bindtap="toggleChart" aria-expanded="{{showChart}}">{{showChart?'收起图表':'资产构成'}} <view class="chevron {{showChart?'up':''}}"/></button>
     </view>
     <view class="hero-amount">{{total}}</view>
-    <view class="hero-footer row">
-      <view>总资产 <text class="amount">{{grossAssets}}</text></view>
-      <view>总负债 <text class="amount">{{debt}}</text></view>
+    <view class="fund-hero-meta">
+      <view><text class="hint">总资产</text><text class="meta-amount">{{grossAssets}}</text></view>
+      <view><text class="hint">总负债</text><text class="meta-amount">{{debt}}</text></view>
     </view>
-    <view class="excluded-summary" wx:if="{{excludedCount}}">另有 {{excludedCount}} 项不计入净资产</view>
+    <view class="excluded-summary" wx:if="{{excludedCount}}">另有 {{excludedCount}} 项不计入净资产 · 左滑单行可切换</view>
    </view>
    <view wx:if="{{showChart && assetPie}}" class="sheet asset-chart">
     <view class="row chart-head">
@@ -139,6 +142,7 @@
     <view class="sheet"><view class="row" wx:for="{{rules}}" wx:key="id"><view>{{item.name}}<view class="hint">{{item.path}}</view></view>
      <button class="link" data-field="rules" data-id="{{item.id}}" bindtap="remove">移除</button></view></view>
    </block>
+   </view>
   </block>
 
   <block wx:if="{{mode==='debtDetail' && debtDetail}}">

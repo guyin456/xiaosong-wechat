@@ -292,3 +292,43 @@ test('assistant entry points only exist on home page; entry and statements short
   assert.doesNotMatch(assistantWxml, /openReceipts|截图 \/ 多笔/);
   assert.ok(jarRules.select([{ key: 'k', paths: ['住宿 / 房租'] }], '住房水电 / 房租', '房租'));
 });
+
+test('family page switches cleanly between bills, report and assets views and filters bills by member', async (t) => {
+  const f = cloudFixture(t);
+  const store = f.loadStore();
+  await store.connect(true);
+  const created = await f.api('user-a').familyCreate({});
+  const { code } = await f.api('user-a').familyInvite({ id: created.id, revision: created.revision });
+  await f.api('user-b').session({ enroll: true });
+  const join = await f.api('user-b').familyJoin({ code });
+  let fam = await f.api('user-a').familyGet({});
+  await f.api('user-a').familyApprove({ id: fam.id, revision: fam.revision, check: join.check });
+  fam = await f.api('user-a').familyGet({});
+  fam = await f.api('user-a').familyChange({
+    id: fam.id, revision: fam.revision,
+    change: { type: 'add', id: 'fexp0001', kind: 'expense', month: '2027-01', cents: 12000, owner: 'joint', payer: 'a', name: '午餐', category: '餐饮 / 工作日午餐' },
+  });
+  fam = await f.api('user-b').familyChange({
+    id: fam.id, revision: fam.revision,
+    change: { type: 'add', id: 'fexp0002', kind: 'expense', month: '2027-01', cents: 8000, owner: 'joint', payer: 'b', name: '买菜', category: '购物 / 日常用品' },
+  });
+  await store.connect();
+  const page = f.open('pages/family/index', { month: '2027-01' });
+  await page.read();
+  assert.equal(page.data.viewTab, 'bills');
+  assert.equal(page.data.rows.length, 2);
+  page.pickDetailWho(tap({ who: 'a' }));
+  assert.equal(page.data.rows.length, 1);
+  assert.equal(page.data.rows[0].ownerSide, 'self');
+  page.pickDetailWho(tap({ who: 'b' }));
+  assert.equal(page.data.rows.length, 1);
+  assert.equal(page.data.rows[0].ownerSide, 'partner');
+  page.pickDetailWho(tap({ who: 'all' }));
+  assert.equal(page.data.rows.length, 2);
+  page.switchViewTab(tap({ view: 'report' }));
+  assert.equal(page.data.viewTab, 'report');
+  assert.equal(page.data.whoExpense, '¥200');
+  assert.ok(page.data.spendCategories.every((c) => typeof c.icon === 'string' && c.icon.length > 0));
+  page.switchViewTab(tap({ view: 'assets' }));
+  assert.equal(page.data.viewTab, 'assets');
+});

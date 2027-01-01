@@ -78,16 +78,19 @@ function buildFlowBreakdown(expenses, records, flowKind, who) {
   const rawItems = positive.map(([name, cents]) => ({ name, cents, tone: tone(name, iconKind) }));
   const pie = assetPie.buildSlices(rawItems);
   const max = positive[0]?.[1] || 1;
+  const art = require('../../lib/icons');
+  const catalog = store.notebook()?.catalog;
   const rows = positive.map(([name, cents]) => {
     const color = (tones[tone(name, iconKind)] || tones.slate).mark;
     const count = (byCat.get(name) || []).length;
     return {
       name, cents, value: cash(cents), color, count,
+      icon: art.picture(name, iconKind, catalog),
       share: fmtPct(cents, posTotal) || '0%',
       width: Math.max(4, Math.round(cents * 100 / max)),
     };
   });
-  return { total: cash(total), pie: pie.slices.length ? pie : null, rows, byCat };
+  return { total: cash(total), totalCents: total, pie: pie.slices.length ? pie : null, rows, byCat };
 }
 function summary(book,m,annual){
   const months=annual?Array.from({length:12},(_,i)=>m.slice(0,5)+String(i+1).padStart(2,'0')):[m];
@@ -127,7 +130,11 @@ module.exports={
       day:assets[k].day,value:cash(assets[k].cents)}));
     const who=['all',side,partner].includes(this.data.spendWho)?this.data.spendWho:'all';
     const flowKind=this.data.flowKind==='income'?'income':'expense';
-    const flowView=buildFlowBreakdown(rangeExpenses||stats.expenses,rangeRecords||stats.records,flowKind,who);
+    const expList=rangeExpenses||stats.expenses;
+    const recList=rangeRecords||stats.records;
+    const flowView=buildFlowBreakdown(expList,recList,flowKind,who);
+    const whoExpenseCents=(expList||[]).reduce((n,r)=>!r.payment||(who!=='all'&&r.payment.payer!==who)?n:n+r.amount,0);
+    const whoIncomeCents=(recList||[]).reduce((n,r)=>r.kind!=='receipt'||(who!=='all'&&r.owner!==who)?n:n+r.cents,0);
     this.spendPieSlices=flowView.pie?.slices||[];
     this.flowCatItems=flowView.byCat;
     this.flowCatRows=flowView.rows;
@@ -252,6 +259,7 @@ module.exports={
     const pieVersion = this.familyPieVersion = (this.familyPieVersion || 0) + 1;
     this.setData({
       flowKind,spendWho:who,spendPie:flowView.pie,spendCategories:flowView.rows,spendTotal:flowView.total,
+      whoExpense:cash(whoExpenseCents),whoIncome:cash(whoIncomeCents),whoNet:cash(whoIncomeCents-whoExpenseCents),
       categoryDetail:null,
       liveFunds: hasLive ? {
         total: cash(liveTotal),
@@ -281,8 +289,8 @@ module.exports={
         current:x.paid?'已付 · 抵回 '+cash(x.release):'预留 '+cash(x.amount),
         sub:names[x.payer]+' · '+x.next+' 到期 '+cash(x.cents)}))
     },()=>{
-      if(this.data.showLiveFunds&&familyPie.slices.length)this.paintFamilyPie(pieVersion);
-      if(this.spendPieSlices?.length)this.paintSpendPie(spendVersion);
+      if(this.data.viewTab==='assets'&&this.data.showLiveFunds&&familyPie.slices.length)this.paintFamilyPie(pieVersion);
+      if(this.data.viewTab==='report'&&this.spendPieSlices?.length)this.paintSpendPie(spendVersion);
     });
   },
   paintSpendPie(version){

@@ -29,6 +29,7 @@ Page({
   data: {
     enabled: !!cloudEnv, busy: false, ready: false, error: '', month: '', draft: '', kind: '',
     invite: '', incomingInvite: '', code: '', challenge: '', joining: false, manage: false, tab: 'expenses',
+    viewTab: 'bills', detailWho: 'all',
     autoFunds: true, showLiveFunds: false, signedOut: false,
     periodKey: 'month', rangeOpen: false, customRangeOpen: false, rangeStart: '', rangeEnd: '', rangeError: '',
     periodLabel: '', periodSpan: '', isMultiMonth: false, todayMonth: '',
@@ -205,9 +206,19 @@ Page({
       const skip=new Set([cat,grp,'共同开销','日常开销']);
       const memo=item.name&&!skip.has(item.name)?item.name:'';
       const credit=item.kind==='refund';
+      const actorSide = item.payment ? item.payment.payer : item.owner;
+      const ownerSide = actorSide === self ? 'self' : actorSide === partner ? 'partner' : '';
+      const ownerLabel = labels[actorSide] || '';
+      const subBits = [
+        memo,
+        isMultiMonth ? item._month : '',
+        !item.payment ? '待付预留' : credit ? '退款' : '',
+        item.originalMonth ? '原单 ' + item.originalMonth : item.returned ? '已退 ' + currency(item.returned) : '',
+      ].filter(Boolean);
       return {
         id:item.id, name:cat, icon:art.picture(cat,'expense',personalCatalog), route:routes.get(item.id)||'',jar:routeKeys.get(item.id)||'',
         value:credit?'+'+currency(Math.abs(item.amount)):currency(item.amount), credit, paid: !!item.payment,
+        actorSide, ownerSide, ownerLabel, subText: subBits.join(' · '),
         note: [
           memo,
           isMultiMonth ? item._month : '',
@@ -216,6 +227,30 @@ Page({
         ].filter(Boolean).join(' · '),
       };
     }).reverse();
+    const allRecords = agg.records.map((item) => {
+      const isInc = item.kind === 'receipt' || item.kind === 'income';
+      const cat = isInc ? family.displayCategory(item) : (item.name || '历史存入');
+      const grp = isInc ? family.groupOf(item) : '';
+      const skip = new Set([cat, grp, '实际收入', '到手收入', '历史存入']);
+      const memo = isInc && item.name && !skip.has(item.name) ? item.name : '';
+      const ownerSide = item.owner === self ? 'self' : item.owner === partner ? 'partner' : '';
+      const ownerLabel = labels[item.owner] || '';
+      const subBits = [
+        memo,
+        isMultiMonth ? item._month : '',
+        item.kind === 'income' ? '月收入计划' : item.kind === 'deposit' ? '历史存入' : '',
+      ].filter(Boolean);
+      return {
+        id: item.id, name: cat, value: '+' + currency(item.cents), credit: true,
+        actorSide: item.owner, ownerSide, ownerLabel, subText: subBits.join(' · '),
+        icon: art.picture(cat, isInc ? 'income' : 'expense', personalCatalog),
+        note: [memo, isMultiMonth ? item._month : '', labels[item.owner],
+          item.kind === 'income' ? '月收入计划' : item.kind === 'receipt' ? '收入' : '历史存入'].filter(Boolean).join(' · '),
+      };
+    }).reverse();
+    const detailWho = ['all', self, partner].includes(this.data.detailWho) ? this.data.detailWho : 'all';
+    const filteredRows = detailWho === 'all' ? rows : rows.filter((r) => r.actorSide === detailWho);
+    const filteredRecords = detailWho === 'all' ? allRecords : allRecords.filter((r) => r.actorSide === detailWho);
     const start = this.offset || 0;
     const periodLabel = this.formatPeriodLabel(this.data.periodKey, months);
     const periodSpan = months.length > 1 ? months[0] + ' ~ ' + months[months.length - 1] + ' · 共 ' + months.length + ' 个月' : periodLabel;
@@ -223,9 +258,9 @@ Page({
       events:(book.events||[]).map(e=>({who:labels[e.side],what:e.what,
         note:[new Date(e.at).toLocaleDateString(),e.month,e.cents!=null?currency(e.cents):''].filter(Boolean).join(' · ')})),
       monthLabel:this.data.month.slice(0,4)+' 年 '+Number(this.data.month.slice(5))+' 月',
-      todayMonth:today, periodLabel, periodSpan, isMultiMonth,
-      first: start + 1, hasPrev: start > 0, hasExpenses: rows.length > start + 50,
-      hasRecords: agg.records.length > start + 50, rowCount: rows.length, recordCount: agg.records.length,
+      todayMonth:today, periodLabel, periodSpan, isMultiMonth, detailWho,
+      first: start + 1, hasPrev: start > 0, hasExpenses: filteredRows.length > start + 50,
+      hasRecords: filteredRecords.length > start + 50, rowCount: filteredRows.length, recordCount: filteredRecords.length,
       jarCount:summary.monthly.length+summary.members.length, commonCount:summary.monthly.length,
       memberCount:summary.members.length,historic,curve:curve?.caption||null,
       income:currency(received),net:currency(received-agg.paid),hasHeld:!!agg.held,
@@ -248,19 +283,8 @@ Page({
       openFixed: singleStats.expenses.filter(item => !item.payment).reverse().map(item => ({
         id:item.id, name:item.name, amount:String(item.amount / 100),
       })),
-      rows: rows.slice(start, start + 50), records: agg.records.map((item) => {
-        const isInc = item.kind === 'receipt' || item.kind === 'income';
-        const cat = isInc ? family.displayCategory(item) : (item.name || '历史存入');
-        const grp = isInc ? family.groupOf(item) : '';
-        const skip = new Set([cat, grp, '实际收入', '到手收入', '历史存入']);
-        const memo = isInc && item.name && !skip.has(item.name) ? item.name : '';
-        return {
-          id: item.id, name: cat, value: '+' + currency(item.cents), credit: true,
-          icon: art.picture(cat, isInc ? 'income' : 'expense', personalCatalog),
-          note: [memo, isMultiMonth ? item._month : '', labels[item.owner],
-            item.kind === 'income' ? '月收入计划' : item.kind === 'receipt' ? '收入' : '历史存入'].filter(Boolean).join(' · '),
-        };
-      }).reverse().slice(start, start + 50),
+      rows: filteredRows.slice(start, start + 50),
+      records: filteredRecords.slice(start, start + 50),
     });
     this.drawCurve();
   },
@@ -300,6 +324,23 @@ Page({
     if (this.fromJars===this.data.month && !jar) return wx.navigateBack();
     const query=jar ? '&jar='+encodeURIComponent(jar)+'&book='+this.book.id : '';
     wx.navigateTo({url:'/pages/overview/index?scope=family&from=family&month='+this.data.month+query});
+  },
+  switchViewTab(e) {
+    const viewTab = e.currentTarget.dataset.view;
+    if (!['bills', 'report', 'assets'].includes(viewTab) || viewTab === this.data.viewTab) return;
+    const spendVersion = viewTab === 'report' ? (this.spendPieVersion = (this.spendPieVersion || 0) + 1) : 0;
+    const pieVersion = viewTab === 'assets' && this.data.showLiveFunds ? (this.familyPieVersion = (this.familyPieVersion || 0) + 1) : 0;
+    this.setData({ viewTab, rangeOpen: false, categoryDetail: null }, () => {
+      if (spendVersion && this.spendPieSlices?.length) this.paintSpendPie(spendVersion);
+      if (pieVersion && this.familyPieSlices?.length) this.paintFamilyPie(pieVersion);
+    });
+  },
+  pickDetailWho(e) {
+    const detailWho = e.currentTarget.dataset.who;
+    if (!detailWho || detailWho === this.data.detailWho || !this.book) return;
+    this.offset = 0;
+    this.setData({ detailWho });
+    this.paint(this.book);
   },
   chooseName(e) {
     const name=e.currentTarget.dataset.name;
