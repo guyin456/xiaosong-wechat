@@ -97,7 +97,8 @@ Page({
         remote = await disk.receive(store.request, 'familyGet', {},store.cachedFamily());
         if (owner !== store.agentScope()) throw new Error('账本已切换，请重新打开。');
         store.rememberFamily(remote?.sync,owner);
-        if (remote?.id && remote.sync?.autoFunds !== false && Object.keys(store.notebook().tools?.accounts || {}).length) {
+        if (remote?.id && remote.sync?.autoFunds !== false &&
+            (Object.keys(store.notebook().tools?.accounts || {}).length || Object.keys(store.notebook().tools?.debts || {}).length)) {
           const synced = await store.syncFamilyFunds().catch(() => false);
           if (synced) remote = await disk.receive(store.request, 'familyGet', {}, null);
         }

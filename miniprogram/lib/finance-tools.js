@@ -31,6 +31,23 @@ function validate(data,path){
     assert(CashPlan.validDay(day)&&money(delta)&&delta!==0);
     return {day,account,delta};
   },id);
+  map('debts',({name,kind,opening=0,day,joint,note='',events=[]})=>{
+    assert(label(name)&&name.trim().length<=32&&['lent','owed'].includes(kind));
+    assert(money(opening)&&opening>=0&&CashPlan.validDay(day));
+    assert(typeof note==='string'&&note.length<=60&&Array.isArray(events)&&events.length<=60);
+    const seen=new Set();
+    const cleanEvents=events.map(ev=>{
+      assert(ev&&id(ev.id)&&!seen.has(ev.id)&&CashPlan.validDay(ev.day)&&ev.day>=day);
+      assert(['more','repay'].includes(ev.kind)&&money(ev.cents)&&ev.cents>0);
+      if(ev.account)assert(id(ev.account)&&Object.prototype.hasOwnProperty.call(out.accounts||{},ev.account)&&out.accounts[ev.account].day<=ev.day);
+      assert(ev.note==null||(typeof ev.note==='string'&&ev.note.length<=60));
+      seen.add(ev.id);
+      return {id:ev.id,day:ev.day,kind:ev.kind,cents:ev.cents,...(ev.account&&{account:ev.account}),...(ev.note?.trim()&&{note:ev.note.trim()})};
+    });
+    const balance=cleanEvents.reduce((n,ev)=>n+(ev.kind==='more'?ev.cents:-ev.cents),opening);
+    assert(balance>=0);
+    return {name:name.trim(),kind,opening,day,...(joint&&{joint:true}),...(note.trim()&&{note:note.trim()}),...(cleanEvents.length&&{events:cleanEvents})};
+  },id);
   map('moves',({day,from,to,cents,fee=0,feeId})=>{
     assert(from!==to&&[from,to].every(a=>id(a)&&Object.prototype.hasOwnProperty.call(out.accounts||{},a)&&out.accounts[a].day<=day));
     assert(CashPlan.validDay(day)&&money(cents)&&cents>0);
@@ -202,9 +219,37 @@ function balances(tools={},rows,today) {
     if(adj.day<=a.asOf)a.atCheck+=adj.delta;
     if(adj.day.slice(0,7)<month)a.start+=adj.delta;
   }
-  const total=list.reduce((sum,a)=>sum+a.balance,0);
-  const debt=list.reduce((sum,a)=>sum-Math.min(a.balance,0),0);
-  return {list,pending,prior,unassigned:pending.length,total,debt,deposit:total+debt};
+  const debts=[];
+  let lent=0,owed=0;
+  for(const [did,d] of Object.entries(tools.debts||{})){
+    if(d.day>today)continue;
+    let remaining=d.opening;
+    for(const ev of d.events||[]){
+      if(ev.day>today)continue;
+      remaining+=ev.kind==='more'?ev.cents:-ev.cents;
+      if(ev.account){
+        const isOut=(d.kind==='lent'&&ev.kind==='more')||(d.kind==='owed'&&ev.kind==='repay');
+        post(byId.get(ev.account),ev.day,ev.cents,isOut?'outgoing':'incoming');
+      }
+    }
+    remaining=Math.max(0,remaining);
+    if(d.kind==='lent')lent+=remaining;
+    else owed+=remaining;
+    debts.push({...d,id:did,balance:remaining});
+  }
+  const accountTotal=list.reduce((sum,a)=>sum+a.balance,0);
+  const accountDebt=list.reduce((sum,a)=>sum-Math.min(a.balance,0),0);
+  const total=accountTotal+lent-owed;
+  const debt=accountDebt+owed;
+  return {list,debts,lent,owed,pending,prior,unassigned:pending.length,total,debt,deposit:accountTotal+accountDebt};
+}
+function isDailyAccount(a){
+  return !!(a&&(a.credit||a.channel));
+}
+function isSpendAccount(a){
+  if(!a)return false;
+  if(a.credit||a.channel)return true;
+  return /余额宝|小荷包/.test(a.name)&&!/公积金|定期|股票|基金|券商/.test(a.name);
 }
 function snapshot(tools,rows,month,today=CashPlan.today()){
   const day=monthEnd(month,today);
@@ -212,4 +257,4 @@ function snapshot(tools,rows,month,today=CashPlan.today()){
   const missing=report.pending.filter(r=>r.date.startsWith(month));
   return {...report,day,missing,earlier:report.pending.length-missing.length};
 }
-module.exports={validate,merge,set,ref,rule,expense,balances,snapshot,monthEnd,labelRows,explicit,channelOf,resolveAccount,addMove,updateMove,removeMove,validateFees};
+module.exports={validate,merge,set,ref,rule,expense,balances,snapshot,monthEnd,labelRows,explicit,channelOf,resolveAccount,addMove,updateMove,removeMove,validateFees,isDailyAccount,isSpendAccount};

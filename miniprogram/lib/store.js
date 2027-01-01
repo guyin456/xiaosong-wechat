@@ -185,16 +185,18 @@ async function syncFamilyFunds(force = false) {
   context();
   if (!connected || !currentFamily?.id || currentFamily.autoFunds === false || active === 'device') return false;
   const book = notebook();
-  const accounts = Object.keys(book.tools?.accounts || {});
-  if (!accounts.length) return false;
+  const hasFunds = Object.keys(book.tools?.accounts || {}).length || Object.keys(book.tools?.debts || {}).length;
+  if (!hasFunds) return false;
   const today = CashPlan.today();
   const report = require('./finance-tools').balances(book.tools, checkedLedger().rows, today);
   const list = report.list.map(({ name, balance, credit, joint }) =>
     ({ name, balance, ...(credit && { credit: true }), ...(joint && { joint: true }) }));
-  const stamp = JSON.stringify([active, currentFamily.id, today, list]);
+  const debts = (report.debts || []).filter(d => d.balance > 0).map(({ name, kind, balance, joint }) =>
+    ({ name, kind, balance, ...(joint && { joint: true }) }));
+  const stamp = JSON.stringify([active, currentFamily.id, today, list, debts]);
   if (!force && stamp === lastFundsStamp) return false;
   const scope = active, familyId = currentFamily.id;
-  const res = await request('familySyncFunds', { id: familyId, day: today, list });
+  const res = await request('familySyncFunds', { id: familyId, day: today, list, debts });
   if (scope === active && currentFamily?.id === familyId && res?.synced) {
     lastFundsStamp = stamp;
     if (res.changed) familySnapshot = null;
@@ -254,7 +256,7 @@ async function updateJournal(change, expectedRevision, expectedScope, family) {
     if(connected)lastSync=Date.now();
     home = checked = null;
     if (connected && currentFamily?.id && currentFamily.autoFunds !== false &&
-        Object.keys(saved.tools?.accounts || {}).length) {
+        (Object.keys(saved.tools?.accounts || {}).length || Object.keys(saved.tools?.debts || {}).length)) {
       syncFamilyFunds().catch(() => {});
     }
     return saved;

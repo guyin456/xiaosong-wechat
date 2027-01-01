@@ -14,3 +14,9 @@
 .wallets .remove-btn{color:var(--danger);margin-top:8rpx}
 .wallets .calibrate-bar{padding:24rpx 28rpx}
 .wallets .calibrate-val{font-size:40rpx;margin-top:4rpx}
+.wallets .owed{color:var(--danger)}
+.wallets .settled-row{opacity:.62}
+.wallets .debt-actions{margin:20rpx 0 24rpx}
+.wallets .debt-mode{margin:16rpx 0 12rpx}
+.wallets .debt-ev{padding:16rpx 0;border-bottom:1rpx solid var(--line)}
+.wallets .debt-ev:last-child{border-bottom:none}

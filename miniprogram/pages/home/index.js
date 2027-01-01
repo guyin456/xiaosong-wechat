@@ -112,9 +112,9 @@ Page({
       const saved=goal?require('../../lib/savings').savedThrough(goal,through):0;
       const saving=goal?{name:goal.name,percent:Math.min(100,Math.floor(saved*100/goal.cents)),
         left:cash(Math.max(0,goal.cents-saved))}:null;
-      const funds=Object.keys(tools?.accounts||{}).length?require('../../lib/finance-tools').snapshot(
+      const funds=(Object.keys(tools?.accounts||{}).length||Object.keys(tools?.debts||{}).length)?require('../../lib/finance-tools').snapshot(
         tools,store.checkedLedger().rows,view.month,today):null;
-      return {...view,saving,funds:funds?.list.length?cash(funds.deposit):'',unassigned:funds?.unassigned||0};
+      return {...view,saving,funds:funds&&(funds.list.length||funds.debts.length)?cash(funds.total):'',unassigned:funds?.unassigned||0};
     };
     const view=!this.chosen && !this.filter && !this.recentIndex ? store.homeView(today,build) : build();
     this.recentIndex=view.recentPage;

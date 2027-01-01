@@ -126,6 +126,13 @@
                 <text>{{fund.balance}}</text>
               </view>
             </view>
+            <view wx:if="{{liveFunds.debtRows.length}}" class="fund-side">
+              <view class="row"><text>外债 / 借还</text><text class="amount">{{liveFunds.debtTotal}}</text></view>
+              <view class="fund-row row" wx:for="{{liveFunds.debtRows}}" wx:key="index">
+                <text>{{item.name}}<text class="hint"> · {{item.tag}}</text></text>
+                <text>{{item.balance}}</text>
+              </view>
+            </view>
           </block>
           <button class="menu-row worth-link" bindtap="openWorth" disabled="{{busy}}">
             <view class="row-note">月度资产盘点（含公积金/外债）{{worthTotal?' · '+worthTotal:''}}</view>

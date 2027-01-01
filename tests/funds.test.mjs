@@ -815,3 +815,85 @@ test('direct share invite joins in one click and live family funds auto-aggregat
   assert.equal(host.data.autoFunds,false);
   assert.equal(host.data.liveFunds.total,'¥1,250');
 });
+
+test('3-tier assets isolate daily accounts, savings/housing, and independent debt lifecycle with family sync',async t=>{
+  const {launch,page,api}=fixture(t);
+  const store=launch();
+  await store.connect(true);
+  const today=require('../miniprogram/lib/engine').CashPlan.today();
+  const curMonth=today.slice(0,7);
+  const assets=await page('statements/assets',{month:curMonth});
+  // Add 1 daily account (招商银行) and 1 housing fund (上海公积金)
+  assets.add(tap({}));
+  assets.selectKind(change(2)); // 储蓄卡
+  assets.setData({name:'招商银行',opening:'5000',day:today});
+  await assets.saveAccount();
+  assert.equal(assets.data.error,'');
+  assets.add(tap({tier:'savings'}));
+  assets.selectKind(change(7)); // 公积金
+  assets.setData({name:'上海公积金',opening:'30000',day:today});
+  await assets.saveAccount();
+  assert.equal(assets.data.error,'');
+  assert.equal(assets.data.dailyAccounts.length,1);
+  assert.equal(assets.data.savingsAccounts.length,1);
+  // Daily entry payment picker includes 招商银行 but excludes 上海公积金
+  const entryForm=await page('pages/entry/index',{date:today});
+  assert.ok(entryForm.data.walletNames.includes('招商银行'));
+  assert.ok(!entryForm.data.walletNames.includes('上海公积金'));
+  // Transfer (资金周转) still sees both accounts
+  assert.ok(entryForm.data.walletLabels.includes('上海公积金'));
+  // 1) Register an existing historical lent debt (¥10,000) — does not touch bank balance
+  assets.addDebt();
+  assets.setData({debtName:'示例好友A',debtAmount:'10000',debtNote:'期初外债',debtJoint:true,debtLinkAccount:false});
+  await assets.saveDebt();
+  assert.equal(assets.data.error,'');
+  assert.equal(assets.data.total,'¥45,000');
+  assert.equal(assets.data.dailyAccounts[0].value,'¥5,000');
+  assert.equal(assets.data.activeDebts.length,1);
+  assert.equal(store.checkedLedger().rows.length,0);
+  // 2) Record a partial repayment of ¥4,000 into 招商银行 -> bank becomes ¥9,000, debt becomes ¥6,000, total stays ¥45,000
+  const debtId=assets.data.activeDebts[0].id;
+  assets.openDebt(tap({id:debtId}));
+  assets.openDebtEvent(tap({kind:'repay'}));
+  assets.setData({debtEventAmount:'4000',debtEventAccount:0,debtEventNote:'转回招行'});
+  await assets.saveDebtEvent();
+  assert.equal(assets.data.error,'');
+  assert.equal(assets.data.debtDetail.value,'¥6,000');
+  assets.close();
+  assert.equal(assets.data.total,'¥45,000');
+  assert.equal(assets.data.dailyAccounts[0].value,'¥9,000');
+  // 3) Full payoff of remaining ¥6,000 moves debt to settledDebts
+  assets.openDebt(tap({id:debtId}));
+  assets.openDebtEvent(tap({kind:'repay'}));
+  await assets.saveDebtEvent();
+  assert.equal(assets.data.debtDetail.settled,true);
+  assets.close();
+  assert.equal(assets.data.activeDebts.length,0);
+  assert.equal(assets.data.settledDebts.length,1);
+  assert.equal(assets.data.dailyAccounts[0].value,'¥15,000');
+  assert.equal(assets.data.total,'¥45,000');
+  // 4) New cash-linked lend of ¥2,000 from 招商银行 -> bank becomes ¥13,000, active debt ¥2,000, total still ¥45,000
+  assets.addDebt();
+  assets.setData({debtName:'示例好友B',debtAmount:'2000',debtJoint:true,debtLinkAccount:true,debtAccountIndex:0,debtDay:today});
+  await assets.saveDebt();
+  assert.equal(assets.data.error,'');
+  assert.equal(assets.data.dailyAccounts[0].value,'¥13,000');
+  assert.equal(assets.data.activeDebts[0].value,'¥2,000');
+  assert.equal(assets.data.total,'¥45,000');
+  // 5) Family auto-aggregation includes debts and deduplicates joint debt without leaking notes
+  const host=await page('pages/family/index',{month:curMonth});
+  await host.create();
+  await host.invite();
+  const partner=api('second');
+  await partner.session();
+  const joined=await partner.familyJoin({code:host.data.invite,direct:true});
+  await partner.familySyncFunds({id:joined.id,day:today,list:[],debts:[
+    {name:'示例好友B',kind:'lent',balance:200000,joint:true},
+    {name:'欠款人C',kind:'owed',balance:50000,joint:false},
+  ]});
+  await host.refresh();
+  // 招商银行 13000 + 上海公积金 30000 + 示例好友B 2000 (deduped once!) - 欠款人C 500 = 44500
+  assert.equal(host.data.liveFunds.total,'¥44,500');
+  assert.equal(host.data.liveFunds.debtRows.length,2);
+  assert.doesNotMatch(JSON.stringify(await partner.familyGet()),/期初外债|转回招行/);
+});

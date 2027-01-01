@@ -224,7 +224,15 @@ function familyActions(storage, scope, budget, AppError) {
           names.add(name.trim());
           return { name: name.trim(), balance, ...(credit && { credit: true }), ...(joint && { joint: true }) };
         });
-        const next = { day, list };
+        const rawDebts = Array.isArray(event.debts) ? event.debts : [];
+        check(rawDebts.length <= 100, '请核对外债列表。');
+        const debts = rawDebts.map(({ name, kind, balance, joint }) => {
+          check(typeof name === 'string' && name.trim() && name.length <= 64 && !/[\x00-\x1f]/.test(name) &&
+            ['lent', 'owed'].includes(kind) && Number.isSafeInteger(balance) && balance > 0 && balance <= 9999999999999,
+            '请核对外债名称和金额。');
+          return { name: name.trim(), kind, balance, ...(joint && { joint: true }) };
+        });
+        const next = { day, list, ...(debts.length && { debts }) };
         const prev = book.coop?.live?.[side];
         if (JSON.stringify(prev) === JSON.stringify(next)) return { synced: true, changed: false };
         const live = { ...(book.coop?.live || {}), [side]: next };

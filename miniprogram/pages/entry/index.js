@@ -168,13 +168,13 @@ Page({
     this.initWallet(this.current||{key:'manual:'+this.id});
     this.previewJar();
   },
+  spendWallets(){
+    if(!this.wallets?.length)return [];
+    return this.wallets.filter(a=>finance.isSpendAccount(a)||a.id===this.walletId);
+  },
   initWallet(row){
     if(this.bill){
       this.walletId=finance.explicit(this.rules,row);
-      return this.updateWallet();
-    }
-    if(!this.wallets?.length){
-      this.walletId='';
       return this.updateWallet();
     }
     if(this.old){
@@ -182,8 +182,13 @@ Page({
         finance.resolveAccount(this.rules,{source:'manual',channel:this.old.channel,date:this.old.date},this.wallets)||'';
       return this.updateWallet();
     }
+    const pool=this.spendWallets();
+    if(!pool.length){
+      this.walletId='';
+      return this.updateWallet();
+    }
     const date=this.data.date;
-    const eligible=this.wallets.filter(a=>a.day<=date);
+    const eligible=pool.filter(a=>a.day<=date);
     const savedId=wx.getStorageSync(walletPreference(this.scope));
     const picked=eligible.find(a=>a.id===savedId)||
       eligible.find(a=>a.channel===this.data.channel)||
@@ -199,7 +204,7 @@ Page({
   updateWallet(){
     if(!this.wallets?.length)return this.setData({walletNames:[],walletIndex:0});
     if(this.bill){
-      const {channel,date}=this.data;
+      const {date}=this.data;
       const linked=this.order&&finance.resolveAccount(this.rules,this.order,this.wallets);
       const automatic=linked||finance.resolveAccount({...this.rules,bindings:null},{...this.bill,date},this.wallets);
       const matched=this.wallets.find(a=>a.id===automatic);
@@ -207,9 +212,11 @@ Page({
       const names=[matched?'自动 · '+matched.name:'待分配',...this.wallets.map(a=>a.name)];
       return this.setData({walletNames:names,walletIndex:pick});
     }
-    const names=[...this.wallets.map(a=>a.name),'暂不关联账户'];
-    const idx=this.wallets.findIndex(x=>x.id===this.walletId);
-    this.setData({walletNames:names,walletIndex:idx>=0?idx:this.wallets.length});
+    const pool=this.spendWallets();
+    if(!pool.length)return this.setData({walletNames:[],walletIndex:0});
+    const names=[...pool.map(a=>a.name),'暂不关联账户'];
+    const idx=pool.findIndex(x=>x.id===this.walletId);
+    this.setData({walletNames:names,walletIndex:idx>=0?idx:pool.length});
   },
   wallet(e){
     const index=Number(e.detail.value);
@@ -219,7 +226,8 @@ Page({
       this.setData({formChanged:true,error:''});
       return this.updateWallet();
     }
-    const chosen=this.wallets[index];
+    const pool=this.spendWallets();
+    const chosen=pool[index];
     this.walletId=chosen?.id||'';
     this.walletEdited=true;
     const channel=chosen?inferChannel(chosen):'any';

@@ -6,24 +6,30 @@
     <picker mode="date" fields="month" end="{{today}}" value="{{month+'-01'}}" bindchange="changeMonth">
       <view class="month-button">{{month}} <view class="chevron"/></view>
     </picker>
-    <button class="link" bindtap="add" disabled="{{busy}}">＋ 添加账户</button>
+    <button class="link" bindtap="openAddMenu" disabled="{{busy}}">＋ 添加</button>
    </view>
    <view class="hero">
     <view class="hero-caption">{{dayEnd===today?'当前':'月末'}}净资产 · 截至 {{dayEnd}}</view>
     <view class="hero-amount">{{total}}</view>
-    <view class="hero-footer">存款 {{deposit}}{{debt?' · 欠款 '+debt:''}}</view>
+    <view class="hero-footer">{{heroSummary}}</view>
    </view>
-   <block wx:if="{{!accounts.length}}">
+   <block wx:if="{{!accounts.length && !hasDebts}}">
     <view class="sheet empty-funds">
-      <view class="section-title">先添加你的资金账户</view>
-      <view class="hint copy">分别记录银行卡、微信、支付宝、余额宝等余额，日常记账和资金周转会自动更新。</view>
-      <button class="primary wide" bindtap="add">添加第一个账户</button>
+      <view class="section-title">先登记手头的钱和外债</view>
+      <view class="hint copy">日常支付账户（微信/支付宝/银行卡）、储蓄公积金和外债借还分层管理，记账更清爽。</view>
+      <view class="actions">
+        <button class="primary" bindtap="add">添加账户</button>
+        <button class="secondary" bindtap="addDebt">记一笔外债</button>
+      </view>
     </view>
    </block>
    <block wx:else>
-    <view class="section"><text class="section-title">账户余额</text><text class="hint">点账户编辑或看明细</text></view>
-    <view class="sheet list-sheet">
-      <button class="menu-row account-row" wx:for="{{accounts}}" wx:key="id" bindtap="add" data-id="{{item.id}}" disabled="{{busy}}">
+    <view class="section">
+      <text class="section-title">日常流动{{dailyAccounts.length?' · '+dailyTotal:''}}</text>
+      <button class="link" bindtap="add" disabled="{{busy}}">＋ 添加</button>
+    </view>
+    <view class="sheet list-sheet" wx:if="{{dailyAccounts.length}}">
+      <button class="menu-row account-row" wx:for="{{dailyAccounts}}" wx:key="id" bindtap="add" data-id="{{item.id}}" disabled="{{busy}}">
         <view class="account-label">
           <view class="account-name">{{item.name}}</view>
           <view class="hint">{{item.meta}}</view>
@@ -32,6 +38,51 @@
         <view class="amount">{{item.value}} <view class="chevron"/></view>
       </button>
     </view>
+    <view class="hint copy" wx:else>还没有日常支付账户（微信、支付宝、储蓄卡、信用卡等）</view>
+
+    <view class="section">
+      <text class="section-title">储蓄与公积金{{savingsAccounts.length?' · '+savingsTotal:''}}</text>
+      <button class="link" bindtap="add" data-tier="savings" disabled="{{busy}}">＋ 添加</button>
+    </view>
+    <view class="sheet list-sheet" wx:if="{{savingsAccounts.length}}">
+      <button class="menu-row account-row" wx:for="{{savingsAccounts}}" wx:key="id" bindtap="add" data-id="{{item.id}}" disabled="{{busy}}">
+        <view class="account-label">
+          <view class="account-name">{{item.name}}</view>
+          <view class="hint">{{item.meta}}</view>
+          <view wx:if="{{item.check}}" class="hint">{{item.check}}</view>
+        </view>
+        <view class="amount">{{item.value}} <view class="chevron"/></view>
+      </button>
+    </view>
+    <view class="hint copy" wx:else>可添加余额宝、小荷包、公积金或定期存款</view>
+
+    <view class="section">
+      <text class="section-title">外债 / 借还{{lentTotal?' · 借出 '+lentTotal:''}}{{owedTotal?' · 借入 '+owedTotal:''}}</text>
+      <button class="link" bindtap="addDebt" disabled="{{busy}}">＋ 记外债</button>
+    </view>
+    <view class="sheet list-sheet" wx:if="{{activeDebts.length || settledDebts.length}}">
+      <button class="menu-row account-row" wx:for="{{activeDebts}}" wx:key="id" bindtap="openDebt" data-id="{{item.id}}" disabled="{{busy}}">
+        <view class="account-label">
+          <view class="account-name">{{item.name}}</view>
+          <view class="hint">{{item.meta}}</view>
+        </view>
+        <view class="amount {{item.kind==='owed'?'owed':''}}">{{item.value}} <view class="chevron"/></view>
+      </button>
+      <button wx:if="{{settledDebts.length}}" class="menu-row" bindtap="toggleSettledDebts">
+        <text class="hint">已结清（{{settledDebts.length}} 笔）</text>
+        <text class="hint">{{showSettledDebts?'收起':'展开'}} <view class="chevron"/></text>
+      </button>
+      <block wx:if="{{showSettledDebts}}">
+        <button class="menu-row account-row settled-row" wx:for="{{settledDebts}}" wx:key="id" bindtap="openDebt" data-id="{{item.id}}" disabled="{{busy}}">
+          <view class="account-label">
+            <view class="account-name">{{item.name}}</view>
+            <view class="hint">{{item.meta}} · 已结清</view>
+          </view>
+          <view class="hint">¥0 <view class="chevron"/></view>
+        </button>
+      </block>
+    </view>
+    <view class="hint copy" wx:else>借给别人的钱或欠他人的借款单独记录，不会混入付款账户</view>
    </block>
    <view wx:if="{{missingCount || earlier}}" class="sheet list-sheet">
     <button class="menu-row" bindtap="toggleMissing" wx:if="{{missingCount}}">
@@ -47,7 +98,7 @@
     </block>
     <button wx:if="{{earlier}}" class="link wide" bindtap="changeMonth">此前还有 {{earlier}} 笔未指定，查看 {{earlierMonth}}</button>
    </view>
-   <view class="hint copy" wx:if="{{prior}}">起算日前 {{prior}} 笔流水已排除，默认已计入期初余额。</view>
+   <view class="hint copy" wx:if="{{prior}}">起算日前 {{prior}} 笔流水已排除，默认已计入初始余额。</view>
    <block wx:if="{{pending.length}}"><view class="section"><text class="section-title">待报销</text><text class="amount">{{due}}</text></view>
     <view class="sheet list-sheet"><button wx:for="{{pending}}" wx:key="key" class="menu-row" bindtap="review" data-key="{{item.key}}">
      <view>{{item.name}}<view class="hint">{{item.day}}</view></view>{{item.value}} <view class="chevron"/>
@@ -58,6 +109,91 @@
      <button class="link" data-field="rules" data-id="{{item.id}}" bindtap="remove">移除</button></view></view>
    </block>
   </block>
+
+  <block wx:if="{{mode==='debtDetail' && debtDetail}}">
+   <view class="row fund-head">
+    <button class="link" bindtap="close">‹ 返回</button>
+    <button class="link" bindtap="editDebt" disabled="{{busy}}">编辑信息</button>
+   </view>
+   <view class="hero">
+    <view class="hero-caption">{{debtDetail.kind==='lent'?'借出待收回':'借入待偿还'}} · {{debtDetail.name}}{{debtDetail.joint?' · 共同':''}}</view>
+    <view class="hero-amount">{{debtDetail.settled?'已结清':debtDetail.value}}</view>
+    <view class="hero-footer">{{debtDetail.note || (debtDetail.day + ' 登记')}}{{debtDetail.opening?' · 初始 '+debtDetail.opening:''}}</view>
+   </view>
+   <view class="actions debt-actions">
+    <button wx:if="{{!debtDetail.settled}}" class="primary" bindtap="openDebtEvent" data-kind="repay" disabled="{{busy}}">记一笔还款</button>
+    <button class="secondary" bindtap="openDebtEvent" data-kind="more" disabled="{{busy}}">追加{{debtDetail.kind==='lent'?'借出':'借入'}}</button>
+   </view>
+   <view class="section"><text class="section-title">借还记录</text></view>
+   <view class="sheet list-sheet" wx:if="{{debtEvents.length}}">
+    <view class="row debt-ev" wx:for="{{debtEvents}}" wx:key="id">
+      <view class="account-label">
+        <view>{{item.label}}</view>
+        <view class="hint">{{item.day}}{{item.note?' · '+item.note:''}}</view>
+      </view>
+      <view class="amount">{{item.amount}}</view>
+      <button class="link" bindtap="undoDebtEvent" data-id="{{item.id}}" disabled="{{busy}}">撤销</button>
+    </view>
+   </view>
+   <view wx:else class="hint copy">暂无还款或追加记录</view>
+   <button class="link wide remove-btn" bindtap="removeDebt" disabled="{{busy}}">删除这笔外债</button>
+  </block>
+
+  <block wx:if="{{mode==='debt'}}">
+   <view class="row fund-head">
+    <view class="section-title">{{debtId?'编辑外债':'记一笔外债'}}</view>
+   </view>
+   <view class="sheet">
+    <view class="switcher" wx:if="{{!debtId}}">
+      <button class="{{debtKind==='lent'?'selected':''}}" data-kind="lent" bindtap="setDebtKind">借出（别人欠我）</button>
+      <button class="{{debtKind==='owed'?'selected':''}}" data-kind="owed" bindtap="setDebtKind">借入（我欠别人）</button>
+    </view>
+    <view class="row">对方姓名<input placeholder="如王卓、老公妈妈" maxlength="32" data-field="debtName" value="{{debtName}}" bindinput="field"/></view>
+    <view class="row">{{debtId?'初始金额':'金额（元）'}}<input type="digit" placeholder="0.00" data-field="debtAmount" value="{{debtAmount}}" bindinput="field"/></view>
+    <block wx:if="{{!debtId}}">
+      <view class="switcher debt-mode">
+        <button class="{{!debtLinkAccount?'selected':''}}" data-link="0" bindtap="setDebtLink">登记已有外债</button>
+        <button class="{{debtLinkAccount?'selected':''}}" data-link="1" bindtap="setDebtLink">关联账户新发生</button>
+      </view>
+      <block wx:if="{{debtLinkAccount}}">
+        <picker range="{{names}}" value="{{debtAccountIndex}}" data-field="debtAccountIndex" bindchange="select">
+          <view class="row">{{debtKind==='lent'?'转出账户':'收款账户'}}<text>{{names.length?names[debtAccountIndex]:'请先添加账户'}} ›</text></view>
+        </picker>
+        <picker mode="date" end="{{today}}" value="{{debtDay}}" data-field="debtDay" bindchange="field"><view class="row">发生日期<text>{{debtDay}} ›</text></view></picker>
+      </block>
+      <view class="hint">{{debtLinkAccount?'同步更新所选账户余额，不计入消费支出，总资产不变。':'登记以前已存在的外债，不改动现有账户余额，直接计入净资产。'}}</view>
+    </block>
+    <view class="row">备注<input placeholder="选填，如买房周转" maxlength="60" data-field="debtNote" value="{{debtNote}}" bindinput="field"/></view>
+    <button wx:if="{{hasFamily}}" class="menu-row" bindtap="toggleDebtJoint" role="switch" aria-checked="{{debtJoint}}">
+      <view>共同外债<view class="hint">家庭汇总时归入共同资产且自动去重</view></view>
+      <text class="hint">{{debtJoint?'已开启':'已关闭'}}</text>
+    </button>
+   </view>
+   <view class="actions">
+    <button class="secondary" bindtap="close" disabled="{{busy}}">取消</button>
+    <button class="primary" bindtap="saveDebt" loading="{{busy}}" disabled="{{busy}}">保存外债</button>
+   </view>
+  </block>
+
+  <block wx:if="{{mode==='debtEvent'}}">
+   <view class="row fund-head">
+    <view class="section-title">{{debtEventKind==='repay'?'记一笔还款':'追加'+(debtDetail.kind==='lent'?'借出':'借入')}} · {{debtDetail.name}}</view>
+   </view>
+   <view class="sheet">
+    <view class="row">金额（元）<input type="digit" placeholder="0.00" data-field="debtEventAmount" value="{{debtEventAmount}}" bindinput="field" focus="{{true}}"/></view>
+    <picker mode="date" start="{{debtDetail.day}}" end="{{today}}" value="{{debtEventDay}}" data-field="debtEventDay" bindchange="field"><view class="row">日期<text>{{debtEventDay}} ›</text></view></picker>
+    <picker range="{{debtAccountNames}}" value="{{debtEventAccount}}" data-field="debtEventAccount" bindchange="select">
+      <view class="row">{{(debtDetail.kind==='lent')===(debtEventKind==='repay')?'收款账户':'付款账户'}}<text>{{debtAccountNames[debtEventAccount]}} ›</text></view>
+    </picker>
+    <view class="row">备注<input placeholder="选填，如微信转回" maxlength="60" data-field="debtEventNote" value="{{debtEventNote}}" bindinput="field"/></view>
+    <view class="hint">自动更新外债剩余金额和所选账户余额，不计入收支报表。</view>
+   </view>
+   <view class="actions">
+    <button class="secondary" bindtap="backToDebt" disabled="{{busy}}">取消</button>
+    <button class="primary" bindtap="saveDebtEvent" loading="{{busy}}" disabled="{{busy}}">确认记录</button>
+   </view>
+  </block>
+
   <block wx:if="{{mode==='account'}}">
    <view class="row fund-head">
     <view class="section-title">{{id?'编辑账户':'添加账户'}}</view>
