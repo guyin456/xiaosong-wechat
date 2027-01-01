@@ -13,7 +13,7 @@ function project(book,side,link,notes) {
   const allowed=new Set(sharedPaths(book));
   link.allowed=(link.allowed||[]).filter(path=>allowed.has(path));
   const accepted=new Set(link.allowed);
-  const view={jars:selected.map(({key,name,cents})=>({key,name,cents})),own:{},joint:{}};
+  const view={jars:selected.map(({key,name,cents,cadence})=>({key,name,cents,...(cadence&&{cadence})})),own:{},joint:{}};
   const validKeys=new Set(personal.map(r=>r.key));
   if (link.pins) for (const [id,key] of Object.entries(link.pins))
     if (!validKeys.has(key) || !linked.has(id)) delete link.pins[id];

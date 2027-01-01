@@ -44,6 +44,8 @@ function validate(raw, validPath) {
         throw new Error('请填写不重复的钱罐名称，最多 24 个字。');
       if (!Number.isSafeInteger(cents) || cents <= 0 || cents > 99999999999) throw new Error('请检查钱罐预算。');
       if (!paths.length) throw new Error('至少选择一个关联分类。');
+      const cadence = item.cadence == null || item.cadence === 'month' ? '' : item.cadence;
+      if (cadence && !['quarter', 'year'].includes(cadence)) throw new Error('请选择钱罐周期。');
       names.add(name.trim());
       const timeline={};
       if(item.timeline!=null){
@@ -54,7 +56,7 @@ function validate(raw, validPath) {
           timeline[m]=n;
         }
       }
-      return {key,name:name.trim(),cents,...(Object.keys(timeline).length&&{timeline}),paths:[...paths],...(published.length && {published})};
+      return {key,name:name.trim(),cents,...(cadence&&{cadence}),...(Object.keys(timeline).length&&{timeline}),paths:[...paths],...(published.length && {published})};
     }
     if (!validPath) throw new Error('家庭钱罐仅支持共享分类。');
     return {key,paths:[...paths]};
@@ -84,4 +86,21 @@ function schedule(old,next,month){
   }
   if(Object.keys(timeline).length)next.timeline=timeline;
 }
-module.exports={amountAt,schedule,validate,merge,sharedCategories,standard,isStandard,select};
+function cycleRange(cadence, month) {
+  const year = month.slice(0, 4);
+  if (cadence === 'quarter') {
+    const qStart = Math.floor((Number(month.slice(5)) - 1) / 3) * 3 + 1;
+    const pad = n => String(n).padStart(2, '0');
+    return { start: year + '-' + pad(qStart), end: year + '-' + pad(qStart + 2), months: 3, label: '每季度', short: '每季', span: '本季' };
+  }
+  if (cadence === 'year') {
+    return { start: year + '-01', end: year + '-12', months: 12, label: '每年', short: '每年', span: '本年' };
+  }
+  return { start: month, end: month, months: 1, label: '每月', short: '', span: '本月' };
+}
+function monthlyEquivalent(cents, cadence) {
+  if (cadence === 'quarter') return Math.round(cents / 3);
+  if (cadence === 'year') return Math.round(cents / 12);
+  return cents;
+}
+module.exports={amountAt,schedule,validate,merge,sharedCategories,standard,isStandard,select,cycleRange,monthlyEquivalent};

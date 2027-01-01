@@ -80,8 +80,10 @@ Page({
       const allJars = [...amounts.monthly, ...amounts.cycles];
       const monthly = amounts.monthly.map(j => ({ ...j, published: store.familyLink()?.jarKeys?.includes(j.key) || false }));
       const visibleMonthly = monthly.filter(j => j.key !== 'living-rest');
+      const jarRules = require('../../lib/jar-rules');
       const jarQuota = (catalog?.jars || []).filter(r => r.key.startsWith('custom-'))
-        .reduce((n, r) => n + (require('../../lib/jar-rules').amountAt(r, month) || 0), 0);
+        .reduce((n, r) => n + jarRules.monthlyEquivalent(jarRules.amountAt(r, month) || 0, r.cadence), 0);
+      const hasCycleJars = (catalog?.jars || []).some(r => r.key.startsWith('custom-') && (r.cadence === 'quarter' || r.cadence === 'year'));
       this.setData({
         hasLive:live,channelCash:projection?money(projection.total/100):'',unassigned:projection?.unassigned||0,
         plan, ready:true, activeFamily:!!store.familyLink(), hasBudget:!!(state.profile || state.starter?.facts.spend),
@@ -93,6 +95,7 @@ Page({
           monthly,
           visibleMonthly,
           jarQuota: jarQuota ? money(jarQuota / 100) : amounts.allocation,
+          hasCycleJars,
           available:available>0 ? money(available/100) : '',
           excess:available<0 ? money(-available/100) : '',
           over: visibleMonthly.filter((item) => item.over).length,
@@ -169,8 +172,15 @@ Page({
         fail:()=>{this.leaving=false;}});
     }
     this.leaving = true;
+    const jar = [...this.data.jars.monthly, ...this.data.jars.cycles].find(r => r.key === key);
+    let extra = '';
+    if (jar?.cycleStart && jar.cycleStart < month) {
+      const today = finance.today();
+      const endDay = month === today.slice(0, 7) ? today : new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).toISOString().slice(0, 10);
+      extra = '&start=' + jar.cycleStart + '-01&end=' + endDay;
+    }
     wx.navigateTo({
-      url: '/statements/index?kind=jar&month=' + month + '&key=' + encodeURIComponent(key),
+      url: '/statements/index?kind=jar&month=' + month + '&key=' + encodeURIComponent(key) + extra,
       fail: () => {
         this.leaving = false;
       },

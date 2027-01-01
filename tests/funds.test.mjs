@@ -1031,3 +1031,60 @@ test('smart refund order search ranks by amount/channel/text context and support
   assert.equal(byDate.length,1);
   assert.equal(byDate[0].row.key,'manual:m2');
 });
+
+test('custom jars support monthly, quarterly and yearly cycles across personal and family views', async t => {
+  const jars=require('../miniprogram/lib/jars');
+  const jarRules=require('../miniprogram/lib/jar-rules');
+  const validated=jarRules.validate([
+    {key:'custom-rent',name:'季付房租',cents:1200000,cadence:'quarter',paths:['住宿 / 房租']},
+    {key:'custom-gift',name:'过年红包',cents:2000000,cadence:'year',paths:['人情 / 长辈&小孩红包']},
+  ],()=>true);
+  assert.equal(validated[0].cadence,'quarter');
+  assert.equal(validated[1].cadence,'year');
+  const settings=jars.settingsFor({profile:null,starter:null},validated,'2027-02');
+  const rows=[
+    {key:'manual:m1',date:'2027-01-10',reportKind:'expense',cents:1200000,categoryPath:'住宿 / 房租',categoryGroup:'住宿'},
+    {key:'manual:m2',date:'2027-01-28',reportKind:'expense',cents:800000,categoryPath:'人情 / 长辈&小孩红包',categoryGroup:'人情'},
+  ];
+  // In Feb (still Q1 & 2027), both jars carry Jan spending without false over-budget
+  const feb=jars.display(settings,'2027-02',rows,{});
+  const rentFeb=feb.monthly.find(j=>j.key==='custom-rent');
+  const giftFeb=feb.monthly.find(j=>j.key==='custom-gift');
+  assert.equal(rentFeb.cadenceTag,'每季');
+  assert.equal(rentFeb.spent,'¥12,000');
+  assert.equal(rentFeb.balance,'¥0');
+  assert.equal(rentFeb.over,false);
+  assert.equal(rentFeb.count,1);
+  assert.equal(rentFeb.cycleStart,'2027-01');
+  assert.equal(rentFeb.monthlyAvg,'折合 ¥4,000/月');
+  assert.equal(giftFeb.cadenceTag,'每年');
+  assert.equal(giftFeb.spent,'¥8,000');
+  assert.equal(giftFeb.balance,'¥12,000');
+  assert.equal(giftFeb.count,1);
+  // In Apr (Q2), quarterly rent resets while yearly red-packet still carries Jan's ¥8,000
+  const apr=jars.display(settings,'2027-04',rows,{});
+  assert.equal(apr.monthly.find(j=>j.key==='custom-rent').spent,'¥0');
+  assert.equal(apr.monthly.find(j=>j.key==='custom-rent').balance,'¥12,000');
+  assert.equal(apr.monthly.find(j=>j.key==='custom-gift').spent,'¥8,000');
+  assert.equal(apr.monthly.find(j=>j.key==='custom-gift').balance,'¥12,000');
+  // Family household quarterly & yearly jars also accumulate across earlier months in the cycle
+  const familyBook={
+    id:'fam1',self:'a',paired:true,
+    jars:[
+      {key:'custom-frent',name:'共同房租',cents:1200000,cadence:'quarter',paths:['住房水电']},
+      {key:'custom-fgift',name:'年度人情',cents:2000000,cadence:'year',paths:['人情往来']},
+    ],
+    items:[
+      {id:'e1',kind:'expense',month:'2027-01',cents:1200000,name:'房租',category:'住房水电',owner:'joint',payer:'a',author:'a'},
+      {id:'e2',kind:'expense',month:'2027-01',cents:500000,name:'长辈红包',category:'人情往来',owner:'joint',payer:'b',author:'b'},
+    ],
+  };
+  const famFeb=jars.household(familyBook,'2027-02');
+  assert.equal(famFeb.summary.monthly[0].spent,'¥12,000');
+  assert.equal(famFeb.summary.monthly[0].cadenceTag,'每季');
+  assert.equal(famFeb.summary.monthly[1].spent,'¥5,000');
+  assert.equal(famFeb.summary.monthly[1].balance,'¥15,000');
+  const famApr=jars.household(familyBook,'2027-04');
+  assert.equal(famApr.summary.monthly[0].spent,'¥0');
+  assert.equal(famApr.summary.monthly[1].spent,'¥5,000');
+});

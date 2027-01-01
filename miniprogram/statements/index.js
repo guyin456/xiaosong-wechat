@@ -62,7 +62,7 @@ Page({
       });
       wx.setNavigationBarTitle({ title: '账单明细' });
     }
-    if(!this.data.scope||['category','income','review'].includes(this.data.scope.kind)){
+    if(!this.data.scope||['category','income','review','jar'].includes(this.data.scope.kind)){
       try {
         const dateRange=fromQuery(options,require('../lib/engine').CashPlan.today());
         if(dateRange)this.setData({dateRange,annual:false});

@@ -25,7 +25,8 @@ function settingsFor(state, jarRules=[],month) {
   if (state.profile) return {...state.profile.settings,jarRules};
   const rows = require('./fixed').list(state);
   const fixedTotal=rows.reduce((n,r)=>n+r.monthly,0);
-  const assigned=jarRules.reduce((n,r)=>n+(r.cents || 0),0);
+  const { monthlyEquivalent } = require('./jar-rules');
+  const assigned=jarRules.reduce((n,r)=>n+monthlyEquivalent(r.cents || 0, r.cadence),0);
   const spend=state.starter?.facts.spend || (fixedTotal+assigned)/100;
   if (!spend && !jarRules.some(r=>r.cents)) return null;
   const recurring = rows.map(r=>{
@@ -74,11 +75,12 @@ function definitions(settings) {
     }))
     .filter((item) => item.allocation > 0 && !(item.key === 'living-rent' && fixed.some((rule) => rule.type === 'rent')));
   const rules = new Map((settings.jarRules || []).map(rule=>[rule.key,rule.paths]));
+  const { monthlyEquivalent } = require('./jar-rules');
   for (const rule of settings.jarRules || []) {
-    if (rule.key.startsWith('custom-')) living.push({key:rule.key,name:rule.name,allocation:rule.cents});
+    if (rule.key.startsWith('custom-')) living.push({key:rule.key,name:rule.name,allocation:rule.cents,cadence:rule.cadence||''});
   }
   const remainder = cents(settings.spend) - fixed.reduce((sum, rule) => sum + cents(schedule.monthly(rule)), 0)
-    - living.reduce((sum, item) => sum + item.allocation, 0);
+    - living.reduce((sum, item) => sum + monthlyEquivalent(item.allocation, item.cadence), 0);
   living.push({ key: 'living-rest', name: living.length || fixed.length ? '其他生活费' : '生活费', allocation: remainder });
   return [
     ...living,
@@ -187,7 +189,22 @@ function period(item, month) {
       cadence: rule.averaged ? '月均' : schedule.intervalLabel(rule.interval),
     };
   }
-  return { allocation: item.allocation, opening: 0, cycleStart: month, target: item.allocation };
+  if (item.cadence === 'quarter' || item.cadence === 'year') {
+    const { cycleRange, monthlyEquivalent } = require('./jar-rules');
+    const range = cycleRange(item.cadence, month);
+    return {
+      allocation: item.allocation,
+      opening: 0,
+      cycleStart: range.start,
+      cycleEnd: range.end,
+      target: item.allocation,
+      cadenceKey: item.cadence,
+      cadenceShort: range.short,
+      spanLabel: range.span,
+      monthlyAvg: monthlyEquivalent(item.allocation, item.cadence),
+    };
+  }
+  return { allocation: item.allocation, opening: 0, cycleStart: month, target: item.allocation, cadenceKey: 'month', cadenceShort: '', spanLabel: '本月' };
 }
 
 function snapshot(settings, month, rows, overrides) {
@@ -195,7 +212,7 @@ function snapshot(settings, month, rows, overrides) {
   const defs = definitions(settings);
   const assigned = assignments(defs, rows, overrides);
   const periods = new Map(defs.map((item) => [
-    item.key, { ...item, ...period(item, month), spent: 0, cycleSpent: 0, count: 0, paidCount: 0 },
+    item.key, { ...item, ...period(item, month), spent: 0, cycleSpent: 0, count: 0, cycleCount: 0, paidCount: 0 },
   ]));
   for (const row of rows) {
     const item = periods.get(assigned.get(row.key));
@@ -203,6 +220,7 @@ function snapshot(settings, month, rows, overrides) {
     if (!item || when > month || when < item.cycleStart) continue;
     const change = row.reportKind === 'expense' ? row.cents : -row.cents;
     item.cycleSpent += change;
+    item.cycleCount += 1;
     if (when === month) {
       item.spent += change;
       item.count += 1;
@@ -219,9 +237,12 @@ function display(settings, month, rows, overrides, catalog) {
   const result = { monthly: [], cycles: [], allocation: 0 };
   for (const item of snapshot(settings, month, rows, overrides)) {
     const cycle = !!(item.rule || item.annual);
-    result.allocation += item.allocation;
-    if (!cycle && !item.allocation && !item.count && !item.paths.length) continue;
+    const isCustomCycle = item.cadenceKey === 'quarter' || item.cadenceKey === 'year';
+    result.allocation += isCustomCycle ? item.monthlyAvg : item.allocation;
+    if (!cycle && !item.allocation && !item.count && !item.cycleCount && !item.paths.length) continue;
     const bucket = cycle ? result.cycles : result.monthly;
+    const shownSpent = isCustomCycle ? item.cycleSpent : item.spent;
+    const shownCount = isCustomCycle ? item.cycleCount : item.count;
     bucket.push({
       key: item.key,
       name: item.name,
@@ -229,16 +250,23 @@ function display(settings, month, rows, overrides, catalog) {
       tone:jarTone(item.paths, item.name, catalog),
       linkText:item.paths.length ? item.paths.join('、') : '关联分类',
       allocation: asMoney(item.allocation),
-      spent: asMoney(item.spent),
+      spent: asMoney(shownSpent),
       balance: asMoney(Math.abs(item.balance)),
       over: item.balance < 0,
-      count: item.count,
+      count: shownCount,
       fill: Math.round(100 * Math.max(0, Math.min(1, item.balance / Math.max(1, item.target)))),
       target: asMoney(item.target),
       due: item.due ? Number(item.due.slice(5, 7)) + ' 月 ' + Number(item.due.slice(8)) + ' 日' : '',
       dueYear: item.due && item.due.slice(0, 4) !== month.slice(0, 4) ? item.due.slice(0, 4) + '年' : '',
-      earlier: item.cycleSpent !== item.spent ? '前期净支出 ' + asMoney(item.cycleSpent - item.spent) : '',
+      earlier: !isCustomCycle && item.cycleSpent !== item.spent ? '前期净支出 ' + asMoney(item.cycleSpent - item.spent) : '',
       cadence: item.cadence || '',
+      cadenceKey: item.cadenceKey || 'month',
+      cadenceTag: item.cadenceShort || '',
+      spanLabel: item.spanLabel || (item.cadence ? '本期' : '本月'),
+      allocationLabel: isCustomCycle ? (item.cadenceKey === 'quarter' ? '每季额度' : '每年额度') : item.cadence ? '本月预留' : '本月额度',
+      spentLabel: isCustomCycle ? (item.cadenceKey === 'quarter' ? '本季支出' : '本年支出') : '本月支出',
+      monthlyAvg: isCustomCycle ? '折合 ' + asMoney(item.monthlyAvg) + '/月' : '',
+      cycleStart: isCustomCycle ? item.cycleStart : '',
     });
   }
   result.allocation = asMoney(result.allocation);
@@ -249,51 +277,77 @@ function display(settings, month, rows, overrides, catalog) {
 // separate from daily jars so it cannot consume both budgets.
 function household(book,month,stats) {
   const family = require('./family');
+  const jarRules = require('./jar-rules');
   stats=stats||family.report(book,month);
-  const rules=(book.jars||[]).map(r=>({...r,cents:require('./jar-rules').amountAt(r,month)}));
+  const withCycle = r => {
+    const range = jarRules.cycleRange(r.cadence, month);
+    return { ...r, cadence: r.cadence || 'month', cycleStart: range.start, spanLabel: range.span, cadenceTag: range.short,
+      monthlyAvg: jarRules.monthlyEquivalent(r.cents, r.cadence) };
+  };
+  const rules=(book.jars||[]).map(r=>withCycle({...r,cents:jarRules.amountAt(r,month)}));
   const buckets=rules.map(r=>({...r,spent:0,entries:[]}));
   const labels=require('./family-plan').labels(book);
-  const members=[book.self || 'a',family.other(book.self || 'a')].flatMap((side,i)=>
-    (book.views?.[side]?.jars||[]).map(j=>({...j,key:'member-'+side+'-'+j.key,
+  const members=[book.self || 'a',family.other(book.self || 'a')].flatMap((side)=>
+    (book.views?.[side]?.jars||[]).map(j=>withCycle({...j,key:'member-'+side+'-'+j.key,
       owner:labels[side],spent:0,entries:[]})));
   const rest={key:'other',name:'未分罐',spent:0,entries:[]};
   const fixed={key:'scheduled',name:'固定开销',spent:0,entries:[]};
   const byKey=new Map([...buckets,...members].map(b=>[b.key,b]));
   const origins=new Map(book.items.map(r=>[r.id,r]));
   const routes=new Map(),routeKeys=new Map();
-  for (const row of stats.expenses) {
-    const scheduled = row.kind === 'fixed' || row.fixedRefund;
-    const category = family.categoryOf(row);
-    const original=origins.get(row.refundOf) || row.payment || row;
-    const owner=original.author || original.payer;
-    const view=book.views?.[owner];
-    const common=byKey.get(view?.joint?.[original.id]) || buckets.find(b=>b.paths.includes(category));
-    const member=byKey.get('member-'+owner+'-'+view?.own?.[original.id]);
-    const bucket=scheduled ? fixed : common || rest;
-    const side=row.payment?.payer;
-    const line={id:row.id,name:row.name,
-      note:!side ? '待付预留' : labels[side] + (row.kind==='refund'?'收到退款':'支付') +
-        (scheduled || row.name===category ? '' : ' · '+category),
-      amount:asMoney(row.amount)};
-    if (row.payment) bucket.spent+=row.amount;
-    bucket.entries.push(line);
-    // Member cards are an independent view of shared transactions, never an additive subtotal.
-    if (member && row.payment) {
-      member.spent+=row.amount;
-      member.entries.push(line);
+  const processRows = (expenses, m, isCurrent) => {
+    for (const row of expenses) {
+      const scheduled = row.kind === 'fixed' || row.fixedRefund;
+      const category = family.categoryOf(row);
+      const original=origins.get(row.refundOf) || row.payment || row;
+      const owner=original.author || original.payer;
+      const view=book.views?.[owner];
+      const common=byKey.get(view?.joint?.[original.id]) || buckets.find(b=>b.paths.includes(category));
+      const member=byKey.get('member-'+owner+'-'+view?.own?.[original.id]);
+      const bucket=scheduled ? fixed : common || rest;
+      const side=row.payment?.payer;
+      const line={id:row.id,name:row.name,
+        note:(!isCurrent ? m + ' · ' : '') + (!side ? '待付预留' : labels[side] + (row.kind==='refund'?'收到退款':'支付') +
+          (scheduled || row.name===category ? '' : ' · '+category)),
+        amount:asMoney(row.amount)};
+      if (isCurrent || (bucket !== rest && bucket !== fixed && m >= bucket.cycleStart)) {
+        if (row.payment) bucket.spent+=row.amount;
+        bucket.entries.push(line);
+      }
+      if (member && row.payment && (isCurrent || m >= member.cycleStart)) {
+        member.spent+=row.amount;
+        member.entries.push(line);
+      }
+      if (isCurrent) {
+        if (bucket!==rest || member) routeKeys.set(row.id,bucket!==rest?bucket.key:member.key);
+        routes.set(row.id,[bucket!==rest && bucket.name,member && member.owner+'的'+member.name].filter(Boolean).join(' · '));
+      }
     }
-    if (bucket!==rest || member) routeKeys.set(row.id,bucket!==rest?bucket.key:member.key);
-    routes.set(row.id,[bucket!==rest && bucket.name,member && member.owner+'的'+member.name].filter(Boolean).join(' · '));
+  };
+  const allCustom = [...buckets, ...members];
+  const earliest = allCustom.reduce((min, b) => (b.cycleStart < min ? b.cycleStart : min), month);
+  let cur = earliest;
+  while (cur < month) {
+    processRows(family.report(book, cur).expenses, cur, false);
+    cur = monthOffset(cur, 1);
   }
-  const allocation=rules.reduce((n,r)=>n+r.cents,0);
+  processRows(stats.expenses, month, true);
+  const allocation=rules.reduce((n,r)=>n+r.monthlyAvg,0);
   const actual=buckets.reduce((n,r)=>n+r.spent,0);
   const details=new Map([...buckets,...members,rest,fixed].map(b=>[b.key,b.entries.reverse()]));
-  const card=b=>({
-    key:b.key,name:b.name,linkText:b.paths?.join('、') || '',owner:b.owner || '',count:b.entries.length,
-    tone:jarTone(b.paths, b.name),
-    allocation:asMoney(b.cents),spent:asMoney(b.spent),over:b.spent>b.cents,
-    balance:asMoney(Math.abs(b.cents-b.spent)),fill:Math.round(100*Math.min(1,Math.max(0,1-b.spent/b.cents))),
-  });
+  const card=b=>{
+    const isCycle = b.cadence === 'quarter' || b.cadence === 'year';
+    return {
+      key:b.key,name:b.name,linkText:b.paths?.join('、') || '',owner:b.owner || '',count:b.entries.length,
+      tone:jarTone(b.paths, b.name),
+      allocation:asMoney(b.cents),spent:asMoney(b.spent),over:b.spent>b.cents,
+      balance:asMoney(Math.abs(b.cents-b.spent)),fill:Math.round(100*Math.min(1,Math.max(0,1-b.spent/b.cents))),
+      cadenceKey:b.cadence||'month',cadenceTag:b.cadenceTag||'',spanLabel:b.spanLabel||'本月',
+      allocationLabel:isCycle?(b.cadence==='quarter'?'每季额度':'每年额度'):'本月额度',
+      spentLabel:isCycle?(b.cadence==='quarter'?'本季支出':'本年支出'):'本月支出',
+      monthlyAvg:isCycle?'折合 '+asMoney(b.monthlyAvg)+'/月':'',
+    };
+  };
   const remaining=buckets.reduce((n,b)=>n+Math.max(0,b.cents-Math.max(0,b.spent)),0);
   return {details,routes,routeKeys,remaining,summary:{
     remote:!!book.id, paired:!!book.paired, paid:asMoney(stats.paid),held:asMoney(stats.held),

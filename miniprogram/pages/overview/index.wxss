@@ -263,3 +263,8 @@
 .page .category-strip .current { background:var(--soft); color:var(--primary); font-weight:650; }
 .category-strip .badge { position:absolute; right:4rpx; top:4rpx; border-radius:30rpx; padding:0 8rpx; font-size:20rpx; color:var(--surface); background:var(--primary); }
 .member-note { margin:-8rpx 0 22rpx; }
+.cadence-switch { margin-bottom:18rpx; }
+.jar-tags { display:flex; flex-wrap:wrap; gap:8rpx; grid-column:1/-1; margin-bottom:10rpx; }
+.jar-tags .jar-owner { margin-bottom:0; }
+.jar-cadence { padding:6rpx 16rpx; border-radius:30rpx; font-size:22rpx; color:var(--apricot-ink); background:var(--apricot-base); font-weight:580; }
+.jar-avg { margin-top:10rpx; font-size:22rpx; color:var(--muted); grid-column:1/-1; }

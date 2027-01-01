@@ -7,7 +7,10 @@
         <view class="amount">{{item.over ? '超出 ' : ''}}{{item.balance}}</view>
       </view>
       <block wx:else>
-      <text wx:if="{{item.owner || item.published}}" class="jar-owner">{{item.owner || '已同步到家庭'}}</text>
+      <view class="jar-tags" wx:if="{{item.owner || item.published || item.cadenceTag}}">
+        <text wx:if="{{item.cadenceTag}}" class="jar-cadence">{{item.cadenceTag}}</text>
+        <text wx:if="{{item.owner || item.published}}" class="jar-owner">{{item.owner || '已同步到家庭'}}</text>
+      </view>
       <view class="row jar-name">
         <text>{{item.name}}</text><view wx:if="{{item.count}}" class="chevron"></view><text wx:elif="{{!future && !shared}}" class="add-jar">＋ 记账</text>
       </view>
@@ -22,14 +25,15 @@
           <view class="lip"></view>
         </view>
         <view class="balance">
-          <view class="hint">{{item.over ? '已超出' : item.cadence ? '本期可用' : '本月可用'}}</view>
+          <view class="hint">{{item.over ? '已超出' : (item.spanLabel || '本月') + '可用'}}</view>
           <view class="amount {{item.balance.length > 8 ? 'tight' : ''}}">{{item.balance}}</view>
         </view>
       </view>
       <view class="jar-meta">
-        <view class="row"><text>{{item.cadence ? '本月预留' : '本月分配'}}</text><text class="amount">{{item.allocation}}</text></view>
-        <view class="row"><text>净支出</text><text class="amount">{{hasBills ? item.spent : '—'}}</text></view>
+        <view class="row"><text>{{item.allocationLabel || '本月额度'}}</text><text class="amount">{{item.allocation}}</text></view>
+        <view class="row"><text>{{item.spentLabel || '本月支出'}}</text><text class="amount">{{hasBills || item.count ? item.spent : '—'}}</text></view>
       </view>
+      <view wx:if="{{item.monthlyAvg}}" class="jar-avg">{{item.monthlyAvg}}</view>
       <view wx:if="{{item.cadence}}" class="jar-due">
         <view>{{item.cadence}} · {{item.target}}</view>
         <view wx:if="{{item.due}}">{{item.dueYear}}{{item.due}} 到期</view>
@@ -52,13 +56,18 @@
     </view>
     <view class="sheet jar-form">
       <block wx:if="{{jarEdit.custom}}">
-        <input data-field="name" value="{{jarEdit.name}}" bindinput="jarInput" placeholder="钱罐名称，如一日三餐" maxlength="24"/>
+        <view class="switcher cadence-switch">
+          <button class="{{jarEdit.cadence === 'month' ? 'selected' : ''}}" data-cadence="month" bindtap="jarCadence">每月</button>
+          <button class="{{jarEdit.cadence === 'quarter' ? 'selected' : ''}}" data-cadence="quarter" bindtap="jarCadence">每季度</button>
+          <button class="{{jarEdit.cadence === 'year' ? 'selected' : ''}}" data-cadence="year" bindtap="jarCadence">每年</button>
+        </view>
+        <input data-field="name" value="{{jarEdit.name}}" bindinput="jarInput" placeholder="{{jarEdit.cadence==='quarter'?'钱罐名称，如季付房租':jarEdit.cadence==='year'?'钱罐名称，如过年红包、年度旅行':'钱罐名称，如一日三餐'}}" maxlength="24"/>
         <view class="row budget-value">
-          <text>每月额度</text><text>¥</text>
+          <text>{{jarEdit.cadence==='quarter'?'每季度额度':jarEdit.cadence==='year'?'每年额度':'每月额度'}}</text><text>¥</text>
           <input data-field="amount" value="{{jarEdit.amount}}" bindinput="jarInput" type="digit" maxlength="12" placeholder="0.00"/>
         </view>
         <button wx:if="{{jarEdit.key}}" class="link" bindtap="jarTiming">新额度从{{jarEdit.later?'下月':'本月'}}起生效 · 切换</button>
-        <view class="hint">{{jarEdit.shared ? (house.remote ? '家庭成员可共同查看和调整这个钱罐。' : '请先创建或加入家庭账本。') : '填写这个钱罐每月的参考额度，记账时按分类自动归集'}}</view>
+        <view class="hint">{{jarEdit.cadence==='quarter'?'按自然季度（1-3 / 4-6 / 7-9 / 10-12月）累计统计，适合房租、物业等季付支出':jarEdit.cadence==='year'?'按自然年（1-12月）累计统计，适合过年红包、亲友随礼、旅行等年度支出':jarEdit.shared?(house.remote?'家庭成员可共同查看和调整这个钱罐。':'请先创建或加入家庭账本。'):'填写这个钱罐每月的参考额度，记账时按分类自动归集'}}</view>
       </block>
       <view wx:else class="section-title">{{jarEdit.name}}</view>
       <button wx:if="{{jarEdit.canSync}}" class="row publish" role="switch" aria-checked="{{jarEdit.publish}}" bindtap="jarPublish">
@@ -112,7 +121,7 @@
       <view class="hero jar-hero">
         <image class="scene" src="/assets/pine/ridges.svg" aria-hidden="true"/>
         <view class="pair foreground">
-          <view><view class="hero-caption">{{jars.visibleMonthly.length ? '钱罐总额度' : '账单收入'}}</view><view class="amount">{{jars.visibleMonthly.length ? jars.jarQuota : jars.hasBills ? jars.income : '—'}}</view></view>
+          <view><view class="hero-caption">{{jars.visibleMonthly.length ? (jars.hasCycleJars ? '折合月均额度' : '钱罐总额度') : '账单收入'}}</view><view class="amount">{{jars.visibleMonthly.length ? jars.jarQuota : jars.hasBills ? jars.income : '—'}}</view></view>
           <view><view class="hero-caption">账单净支出</view><view class="amount">{{jars.hasBills ? jars.spent : '—'}}</view></view>
         </view>
         <view class="row hero-footer foreground" wx:if="{{jars.hasBills || jars.future}}">

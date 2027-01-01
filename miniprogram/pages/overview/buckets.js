@@ -119,9 +119,16 @@ module.exports = {
       planRevision:store.status().revision,scope:this.scope};
     if (quickDelete) return this.commitJar(true,{key,shared,custom,name:def.name,publish});
     this.setData({error:'',editing:false,jarEdit:{key,shared,custom,name:def?.name || '',
+      cadence:info?.cadence || 'month',
       amount:info?.cents ? String(info.cents/100):'',canSync,publish,
       ...selection(tree,selected,categories.parent(selected[0]||'')),available:cash(available)}});
     wx.pageScrollTo?.({scrollTop:0,duration:100});
+  },
+  jarCadence(e) {
+    const cadence = e.currentTarget.dataset.cadence;
+    if (!this.data.saving && ['month', 'quarter', 'year'].includes(cadence)) {
+      this.setData({ jarEdit: { ...this.data.jarEdit, cadence }, error: '' });
+    }
   },
   jarInput(e) {
     this.setData({jarEdit:{...this.data.jarEdit,[e.currentTarget.dataset.field]:e.detail.value},error:''});
@@ -180,7 +187,7 @@ module.exports = {
           throw new Error('请输入每月预算，最多两位小数。');
         if (!name || defs.some(d=>d.key!==key && d.name===name)) throw new Error('请给钱罐取一个不重复的名字。');
         if (!selected.length) throw new Error('请至少关联一个分类。');
-        Object.assign(next,{name,cents:Math.round(Number(edit.amount)*100)});
+        Object.assign(next,{name,cents:Math.round(Number(edit.amount)*100),...(edit.cadence&&edit.cadence!=='month'&&{cadence:edit.cadence})});
         const current=require('../../lib/engine').CashPlan.today().slice(0,7);
         rules.schedule(records.find(r=>r.key===key),next,edit.later?require('../../lib/saving-goal').offset(current,1):current);
       }
