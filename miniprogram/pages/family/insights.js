@@ -37,7 +37,39 @@ module.exports={
     const assets=book.coop?.assets||{},side=book.self,partner=family.other(side);
     const sharedAssets=[side,partner].filter(k=>assets[k]).map(k=>({side:k,name:names[k],
       day:assets[k].day,value:cash(assets[k].cents)}));
+    const live = book.coop?.live || {};
+    const jointSeen = new Map();
+    const memberLive = [];
+    let jointCents = 0, liveTotal = 0;
+    for (const k of [side, partner]) {
+      const entry = live[k];
+      if (!entry?.list?.length) continue;
+      const personal = [];
+      for (const a of entry.list) {
+        if (a.joint) {
+          const prev = jointSeen.get(a.name);
+          if (!prev || entry.day >= prev.day) jointSeen.set(a.name, { name: a.name, balance: a.balance, day: entry.day, owner: names[k] });
+        } else {
+          personal.push({ name: a.name, balance: cash(a.balance), cents: a.balance, credit: !!a.credit });
+        }
+      }
+      if (personal.length) {
+        const sub = personal.reduce((n, x) => n + x.cents, 0);
+        liveTotal += sub;
+        memberLive.push({ side: k, owner: names[k], day: entry.day, total: cash(sub), rows: personal });
+      }
+    }
+    const jointRows = [...jointSeen.values()].map(x => {
+      jointCents += x.balance;
+      return { name: x.name, balance: cash(x.balance), day: x.day, owner: x.owner };
+    });
+    liveTotal += jointCents;
+    const hasLive = jointRows.length > 0 || memberLive.length > 0;
+    const liveParts = [];
+    if (jointRows.length) liveParts.push('共同 ' + cash(jointCents));
+    for (const g of memberLive) liveParts.push(g.owner + ' ' + g.total);
     this.setData({
+      liveFunds: hasLive ? { total: cash(liveTotal), summary: liveParts.join(' · '), jointTotal: cash(jointCents), jointRows, members: memberLive } : null,
       worthTotal:worth?cash(worth.total.cents):'',worthCommon:worth?cash(worth.common.cents):'',
       worthAsOf:last?sheets[last].day:'',worthStale:!!last&&last!==m,
       role:book.coop?.roles?.[side]||'',selfName:names[side],partnerName:names[partner],
@@ -58,6 +90,7 @@ module.exports={
         sub:names[x.payer]+' · '+x.next+' 到期 '+cash(x.cents)}))
     });
   },
+  toggleLiveFunds(){this.setData({showLiveFunds:!this.data.showLiveFunds})},
   editRole(){
     this.setData({editingRole:!this.data.editingRole,roleDraft:this.data.role});
   },

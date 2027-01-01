@@ -12,3 +12,5 @@
 .wallets .account-name{font-size:30rpx;font-weight:600;color:var(--deep);margin-bottom:4rpx}
 .wallets .empty-funds{padding:34rpx 28rpx}
 .wallets .remove-btn{color:var(--danger);margin-top:8rpx}
+.wallets .calibrate-bar{padding:24rpx 28rpx}
+.wallets .calibrate-val{font-size:40rpx;margin-top:4rpx}

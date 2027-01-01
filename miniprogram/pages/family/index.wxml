@@ -14,6 +14,23 @@
   </view>
   <view wx:if="{{!ready && busy}}" class="hint">正在打开家庭账本…</view>
   <block wx:if="{{ready}}">
+    <view wx:if="{{incomingInvite && !remote}}" class="sheet sharing">
+      <view class="hero invitation">
+        <image class="scene" src="/assets/pine/valley.svg" aria-hidden="true"/>
+        <image class="song" src="/assets/pine/song.svg" mode="aspectFit" aria-hidden="true"/>
+        <view class="foreground"><view class="section-title">收到家庭账本邀请</view><view class="hero-caption">点一下直接加入，一起记账存钱</view></view>
+      </view>
+      <view class="row-note">加入后自动汇总两人收支与资金余额，私人备注和消费明细不共享。</view>
+      <button wx:if="{{signedOut}}" class="primary wide" bindtap="loginAndJoin" disabled="{{busy}}">微信登录并加入</button>
+      <button wx:else class="primary wide" bindtap="acceptInvite" disabled="{{busy}}">确认加入家庭账本</button>
+      <button class="link wide" bindtap="dismissInvite" disabled="{{busy}}">暂不加入</button>
+    </view>
+    <view wx:elif="{{signedOut}}" class="sheet sharing">
+      <view class="section-title">请先登录个人账本</view>
+      <view class="row-note">使用微信登录后即可创建或加入家庭账本。</view>
+      <button class="primary wide" bindtap="loginAndJoin" disabled="{{busy}}">微信登录</button>
+    </view>
+    <block wx:else>
     <button wx:if="{{remote && !personalCloud && !archive && !manage}}" class="link wide" bindtap="connectPersonal">连接个人账本，开启同步 <view class="chevron"></view></button>
     <view wx:if="{{archive}}" class="notice">历史家庭账本 · 只读
       <view class="row"><button class="link" bindtap="backup" disabled="{{busy}}">导出备份</button><button class="link" bindtap="forget" disabled="{{busy}}">删除我的归档</button></view>
@@ -37,9 +54,13 @@
           <button class="secondary wide" bindtap="setRole" disabled="{{busy}}">保存称呼</button>
         </view>
       </block>
-      <button wx:if="{{remote && personalCloud}}" class="menu-row"  bindtap="preference" disabled="{{busy}}" role="switch" aria-checked="{{autoSync}}">
+      <button wx:if="{{remote && personalCloud}}" class="menu-row" bindtap="preference" disabled="{{busy}}" role="switch" aria-checked="{{autoSync}}">
         <view>新账单默认同步<view class="row-note">只同步我新记的账，可逐笔取消。历史和导入记录不自动共享。</view></view>
         <text class="sync-state {{autoSync ? 'enabled' : ''}}">{{autoSync ? '已开' : '已关'}}</text>
+      </button>
+      <button wx:if="{{remote && personalCloud}}" class="menu-row" bindtap="toggleAutoFunds" disabled="{{busy}}" role="switch" aria-checked="{{autoFunds}}">
+        <view>自动汇总我的资金余额<view class="row-note">记账、周转或校准余额后自动更新到家庭总资产，不含消费明细。</view></view>
+        <text class="sync-state {{autoFunds ? 'enabled' : ''}}">{{autoFunds ? '已开' : '已关'}}</text>
       </button>
       <button wx:elif="{{remote}}" class="link wide" bindtap="connectPersonal">连接个人账本后开启同步 <view class="chevron"></view></button>
       <block wx:if="{{pending}}">
@@ -56,22 +77,16 @@
       </block>
       <block wx:elif="{{enabled && !paired}}">
         <view wx:if="{{invite}}">
-          <view class="pass">{{invite}}</view>
-          <view class="hint">邀请码 10 分钟内有效，仅给另一半。对方提交申请后，点刷新核对安全码。</view>
-          <view class="actions"><button class="primary" bindtap="copy">复制邀请码</button><button class="secondary" bindtap="cancel" disabled="{{busy}}">作废</button></view>
+          <button class="primary wide" open-type="share" disabled="{{busy}}">微信发给另一半（点开即加入）</button>
+          <view class="hint">邀请 24 小时内有效，对方点开微信卡片即可一键加入。</view>
+          <view class="row"><button class="link" bindtap="copy">复制邀请码 {{invite}}</button><button class="link" bindtap="cancel" disabled="{{busy}}">作废</button></view>
         </view>
-        <button wx:else class="primary wide" bindtap="invite" disabled="{{busy}}">生成一次性邀请码</button>
+        <button wx:else class="primary wide" bindtap="invite" disabled="{{busy}}">生成微信邀请链接</button>
       </block>
       <view wx:if="{{joining && !remote}}">
         <input class="entry" placeholder="输入对方的 16 位邀请码" maxlength="24" bindinput="enterCode" value="{{code}}"/>
-        <button class="primary wide" bindtap="join" disabled="{{busy}}">申请加入</button>
+        <button class="primary wide" bindtap="join" disabled="{{busy}}">一键加入</button>
       </view>
-      <block wx:if="{{manage&&remote&&personalCloud&&!archive}}">
-        <view class="row"><text class="title">两人分享的个人净资产</text><text class="amount">{{assetsSum||'等待双方分享'}}</text></view>
-        <view class="row" wx:for="{{sharedAssets}}" wx:key="side"><text>{{item.name}} · {{item.day}}</text><text>{{item.value}}</text></view>
-        <view class="row"><button class="link" bindtap="shareBalance">{{ownAssets?'更新我的合计':'分享我的净资产'}}</button>
-        <button class="link" wx:if="{{ownAssets}}" data-cancel="1" bindtap="shareBalance">撤回</button></view>
-      </block>
       <block wx:if="{{manage&&events.length}}">
         <button bindtap="events" class="link">{{showEvents?'收起':'最近家庭操作'}} · {{events.length}}</button>
         <view wx:if="{{showEvents}}"><view class="row" wx:for="{{events}}" wx:key="index"><text>{{item.who}} · {{item.what}}</text><text class="hint">{{item.note}}</text></view></view>
@@ -88,14 +103,44 @@
       </view>
     </view>
     <block wx:if="{{!kind && !showJoinCard}}">
-      <view class="sheet" wx:if="{{remote || archive}}">
-        <button class="menu-row" bindtap="openWorth" disabled="{{busy}}">
-          <view><view class="section-title">家庭资产</view>
-            <view class="row-note">{{worthAsOf?(worthStale?'上次盘点 ':'截至 ')+worthAsOf:'共同存款、公积金、借款与个人存款'}}</view>
-          </view>
-          <view class="amount">{{worthTotal || (archive?'查看':'设置期初')}} <view class="chevron"/></view>
-        </button>
-        <view class="row-note" wx:if="{{worthTotal}}">其中共同净资产 {{worthCommon}}{{worthStale?' · 本月待核对':''}}</view>
+      <view class="sheet live-funds" wx:if="{{remote || archive}}">
+        <block wx:if="{{liveFunds}}">
+          <button class="menu-row" bindtap="toggleLiveFunds" disabled="{{busy}}">
+            <view><view class="section-title">家庭资金汇总</view>
+              <view class="row-note">{{liveFunds.summary}}</view>
+            </view>
+            <view class="amount">{{liveFunds.total}} <view class="chevron"/></view>
+          </button>
+          <block wx:if="{{showLiveFunds}}">
+            <view wx:if="{{liveFunds.jointRows.length}}" class="fund-side">
+              <view class="row"><text>共同账户</text><text class="amount">{{liveFunds.jointTotal}}</text></view>
+              <view class="fund-row row" wx:for="{{liveFunds.jointRows}}" wx:key="name">
+                <text>{{item.name}}<text class="hint"> · {{item.day}}</text></text>
+                <text>{{item.balance}}</text>
+              </view>
+            </view>
+            <view wx:for="{{liveFunds.members}}" wx:key="side" class="fund-side">
+              <view class="row"><text>{{item.owner}} · {{item.day}}</text><text class="amount">{{item.total}}</text></view>
+              <view class="fund-row row" wx:for="{{item.rows}}" wx:for-item="fund" wx:key="name">
+                <text>{{fund.name}}{{fund.credit?' · 信用卡':''}}</text>
+                <text>{{fund.balance}}</text>
+              </view>
+            </view>
+          </block>
+          <button class="menu-row worth-link" bindtap="openWorth" disabled="{{busy}}">
+            <view class="row-note">月度资产盘点（含公积金/外债）{{worthTotal?' · '+worthTotal:''}}</view>
+            <view class="chevron"/>
+          </button>
+        </block>
+        <block wx:else>
+          <button class="menu-row" bindtap="openWorth" disabled="{{busy}}">
+            <view><view class="section-title">家庭资产</view>
+              <view class="row-note">{{worthAsOf?(worthStale?'上次盘点 ':'截至 ')+worthAsOf:'在「我的资金」添加账户后将自动汇总'}}</view>
+            </view>
+            <view class="amount">{{worthTotal || (archive?'查看':'去盘点')}} <view class="chevron"/></view>
+          </button>
+          <view class="row-note" wx:if="{{worthTotal}}">其中共同净资产 {{worthCommon}}{{worthStale?' · 本月待核对':''}}</view>
+        </block>
       </view>
       <view class="sheet goal-board" bindtap="openSavings">
         <view class="row goal-heading">
@@ -224,6 +269,7 @@
       <button class="link" bindtap="flip" data-step="50" disabled="{{tab === 'expenses' ? !hasExpenses : !hasRecords}}">下一页</button>
     </view>
 
+    </block>
     </block>
   </block>
 </view>

@@ -321,10 +321,11 @@ test('two cloud identities see roles, shared fee and explicit snapshots, never p
   await moveForm.save();
   assert.equal(moveForm.data.error,'');
   const prior=await partner.familyGet();
-  assert.doesNotMatch(JSON.stringify(prior),/工资卡|wallet|资金周转手续费/);
+  assert.doesNotMatch(JSON.stringify(prior),/wallet|资金周转手续费/);
   assert.equal(prior.items.length,1);
   assert.equal(prior.items[0].cents,50);
   assert.equal(prior.items[0].name,'手续费');
+  assert.equal(prior.coop.live.a.list.find(x=>x.name==='工资卡').balance,89950);
   await home.refresh();
   home.toggleSummary(tap({}));
   assert.deepEqual([home.data.selfName,home.data.partnerName],['老公','老婆']);
@@ -739,4 +740,78 @@ test('a managed shared asset gets its principal and interest once, and another m
   const duplicate=structuredClone(saved.tools);
   duplicate.accounts.card.holding=duplicate.accounts[dest].holding;
   assert.throws(()=>journal.validate({...saved,tools:duplicate}));
+});
+
+test('balance calibration aligns current balance silently or via record without altering earlier months',async t=>{
+  const {launch,page}=fixture(t);
+  const store=launch();
+  await store.connect(true);
+  const assets=await page('statements/assets',{month});
+  assets.add(tap({}));
+  assets.selectKind(change(2)); // 储蓄卡
+  assets.setData({name:'招商银行',opening:'1000',day:'2025-12-01'});
+  await assets.saveAccount();
+  assert.equal(assets.data.error,'');
+  const today=require('../miniprogram/lib/engine').CashPlan.today();
+  const cur=await page('statements/assets',{month:today.slice(0,7)});
+  cur.add(tap({id:cur.accounts[0].id}));
+  cur.startCalibrate();
+  assert.equal(cur.data.mode,'calibrate');
+  cur.calibrateInput(change('965.50'));
+  assert.match(cur.data.calibrateDiff,/-¥34\.50|34\.50/);
+  await cur.saveCalibrate();
+  assert.equal(cur.data.error,'');
+  assert.equal(cur.data.total,'¥965.50');
+  assert.equal(store.checkedLedger().rows.length,0);
+  // Historical month before calibration remains unchanged
+  const dec=await page('statements/assets',{month:'2025-12'});
+  assert.equal(dec.data.total,'¥1,000');
+  // Calibrate via record creates an expense/income row
+  cur.add(tap({id:cur.accounts[0].id}));
+  cur.startCalibrate();
+  cur.calibrateInput(change('950'));
+  cur.setCalibrateMode(tap({mode:'record'}));
+  await cur.saveCalibrate();
+  assert.equal(cur.data.error,'');
+  assert.equal(cur.data.total,'¥950');
+  assert.equal(store.checkedLedger().rows.length,1);
+  assert.equal(store.checkedLedger().rows[0].cents,1550);
+});
+
+test('direct share invite joins in one click and live family funds auto-aggregate without double counting joint accounts',async t=>{
+  const {launch,page,api}=fixture(t);
+  const store=launch();
+  await store.connect(true);
+  const host=await page('pages/family/index',{month});
+  await host.create();
+  await host.invite();
+  const card=host.onShareAppMessage();
+  assert.equal(card.path,'/pages/family/index?invite='+host.data.invite);
+  // Partner joins directly with one click
+  const partnerApi=api('second');
+  await partnerApi.session();
+  const joined=await partnerApi.familyJoin({code:host.data.invite,direct:true});
+  assert.equal(joined.joined,true);
+  assert.equal(joined.paired,true);
+  // Both spouses sync funds including a shared joint account '余额宝'
+  const today=require('../miniprogram/lib/engine').CashPlan.today();
+  await partnerApi.familySyncFunds({id:joined.id,day:today,list:[
+    {name:'余额宝',balance:100000,joint:true},
+    {name:'老婆微信',balance:25000},
+  ]});
+  await store.updateJournal(b=>{
+    b.tools={accounts:{
+      yeb:{name:'余额宝',opening:100000,day:'2025-12-01',channel:'',credit:false,joint:true},
+      wx:{name:'老公微信',opening:15000,day:'2025-12-01',channel:'wechat',credit:false},
+    }};
+  });
+  await host.refresh();
+  // Joint account 1000 + 老婆微信 250 + 老公微信 150 = 1400 (余额宝 counted ONCE!)
+  assert.equal(host.data.liveFunds.total,'¥1,400');
+  assert.equal(host.data.liveFunds.jointRows.length,1);
+  assert.equal(host.data.liveFunds.members.length,2);
+  // Toggling autoFunds off removes host's live balances
+  await host.toggleAutoFunds();
+  assert.equal(host.data.autoFunds,false);
+  assert.equal(host.data.liveFunds.total,'¥1,250');
 });

@@ -167,7 +167,7 @@ function verifiedHome(scope,uid,info,index) {
     Array.isArray(view.recent) && [view.netValue,view.income,view.balance].every(v=>typeof v==='string')
     ? {today,view} : null;
 }
-let writingNotes = false, currentFamily = null, familySnapshot = null;
+let writingNotes = false, currentFamily = null, familySnapshot = null, lastFundsStamp = '';
 function cachedFamily() { return connected && currentFamily?.id === familySnapshot?.id ? familySnapshot : null; }
 function cacheFamily(book,owner) {
   if (connected && owner === active && !book.archived && book.blocks && book.id === currentFamily?.id)
@@ -176,10 +176,30 @@ function cacheFamily(book,owner) {
 function familyLink() { return connected ? currentFamily : null; }
 function rememberFamily(link, owner) {
   if (connected && owner === active) {
-    if(JSON.stringify(currentFamily)!==JSON.stringify(link)) home=checked=null;
+    if(JSON.stringify(currentFamily)!==JSON.stringify(link)) { home=checked=null; lastFundsStamp=''; }
     currentFamily = link || null;
     if (!link || link.id !== familySnapshot?.id) familySnapshot = null;
   }
+}
+async function syncFamilyFunds(force = false) {
+  context();
+  if (!connected || !currentFamily?.id || currentFamily.autoFunds === false || active === 'device') return false;
+  const book = notebook();
+  const accounts = Object.keys(book.tools?.accounts || {});
+  if (!accounts.length) return false;
+  const today = CashPlan.today();
+  const report = require('./finance-tools').balances(book.tools, checkedLedger().rows, today);
+  const list = report.list.map(({ name, balance, credit, joint }) =>
+    ({ name, balance, ...(credit && { credit: true }), ...(joint && { joint: true }) }));
+  const stamp = JSON.stringify([active, currentFamily.id, today, list]);
+  if (!force && stamp === lastFundsStamp) return false;
+  const scope = active, familyId = currentFamily.id;
+  const res = await request('familySyncFunds', { id: familyId, day: today, list });
+  if (scope === active && currentFamily?.id === familyId && res?.synced) {
+    lastFundsStamp = stamp;
+    if (res.changed) familySnapshot = null;
+  }
+  return !!res?.changed;
 }
 async function updateJournal(change, expectedRevision, expectedScope, family) {
   if (writingNotes) throw new Error('正在保存，请稍候。');
@@ -233,6 +253,10 @@ async function updateJournal(change, expectedRevision, expectedScope, family) {
     if(saved.tools?.pins)wx.removeStorageSync(PREFIX+scope+'-jar-choices');
     if(connected)lastSync=Date.now();
     home = checked = null;
+    if (connected && currentFamily?.id && currentFamily.autoFunds !== false &&
+        Object.keys(saved.tools?.accounts || {}).length) {
+      syncFamilyFunds().catch(() => {});
+    }
     return saved;
   } finally { writingNotes = false; }
 }
@@ -852,7 +876,7 @@ module.exports = {
   catalogLocalOnly: () => connected && !catalogSync,
   orderLocalOnly: () => connected && !orderSync,
   canSuggestCategory: () => connected && expenseCategory,
-  updateJournal, familyLink, rememberFamily, cachedFamily, cacheFamily,
+  updateJournal, familyLink, rememberFamily, cachedFamily, cacheFamily, syncFamilyFunds,
   mergeJournal,
   failedDraft, lastSync:()=>connected?lastSync:0,
   jarChoices,

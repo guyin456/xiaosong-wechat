@@ -17,15 +17,20 @@ function validate(data,path){
   map('pins',v=>{assert(typeof v==='string'&&/^[\w-]{1,100}$/.test(v));return v});
   map('dismissed',v=>{assert(typeof v==='string'&&v.length<=150);return v});
   map('original',({date,cents,link})=>{assert(CashPlan.validDay(date)&&money(cents)&&cents>0&&key(link));return {date,cents,link}});
-  map('accounts',({name,opening,day,channel,credit,check,asOf,holding})=>{
+  map('accounts',({name,opening,day,channel,credit,joint,check,asOf,holding})=>{
     assert(label(name)&&money(opening)&&CashPlan.validDay(day)&&['','bank','wechat','alipay','cash'].includes(channel));
     if(check!=null)assert(money(check)&&CashPlan.validDay(asOf)&&asOf>=day);
     if(holding!=null)assert(typeof holding==='string'&&/^[a-f0-9]{32}:[a-zA-Z0-9_-]{6,54}$/.test(holding));
-    return {name,opening,day,channel,credit:!!credit,...(holding&&{holding}),...(check!=null&&{check,asOf})};
+    return {name,opening,day,channel,credit:!!credit,...(joint&&{joint:true}),...(holding&&{holding}),...(check!=null&&{check,asOf})};
   },id);
   const linked=Object.values(out.accounts||{}).map(a=>a.holding).filter(Boolean);
   assert(linked.length===new Set(linked).size);
   map('bindings',v=>{assert(id(v)&&Object.prototype.hasOwnProperty.call(out.accounts||{},v));return v});
+  map('adjusts',({day,account,delta})=>{
+    assert(id(account)&&Object.prototype.hasOwnProperty.call(out.accounts||{},account)&&out.accounts[account].day<=day);
+    assert(CashPlan.validDay(day)&&money(delta)&&delta!==0);
+    return {day,account,delta};
+  },id);
   map('moves',({day,from,to,cents,fee=0,feeId})=>{
     assert(from!==to&&[from,to].every(a=>id(a)&&Object.prototype.hasOwnProperty.call(out.accounts||{},a)&&out.accounts[a].day<=day));
     assert(CashPlan.validDay(day)&&money(cents)&&cents>0);
@@ -189,6 +194,13 @@ function balances(tools={},rows,today) {
   for(const move of Object.values(tools.moves||{})){
     post(byId.get(move.from),move.day,move.cents,'outgoing');
     post(byId.get(move.to),move.day,move.cents,'incoming');
+  }
+  for(const adj of Object.values(tools.adjusts||{})){
+    const a=byId.get(adj.account);
+    if(!a||adj.day<a.day||adj.day>today)continue;
+    a.balance+=adj.delta;
+    if(adj.day<=a.asOf)a.atCheck+=adj.delta;
+    if(adj.day.slice(0,7)<month)a.start+=adj.delta;
   }
   const total=list.reduce((sum,a)=>sum+a.balance,0);
   const debt=list.reduce((sum,a)=>sum-Math.min(a.balance,0),0);

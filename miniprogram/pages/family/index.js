@@ -28,19 +28,33 @@ Page({
   ...require('./insights'),
   data: {
     enabled: !!cloudEnv, busy: false, ready: false, error: '', month: '', draft: '', kind: '',
-    invite: '', code: '', challenge: '', joining: false, manage: false, tab: 'expenses',
+    invite: '', incomingInvite: '', code: '', challenge: '', joining: false, manage: false, tab: 'expenses',
+    autoFunds: true, showLiveFunds: false, signedOut: false,
     categories:require('../../lib/jar-rules').sharedCategories,
     itemName:'', shortcuts:['餐饮','日用','出行','居家'],
   },
   onLoad(options={}) {
     this.scope = store.agentScope();
     this.fromJars = options.from==='jars' ? options.month : '';
-    this.setData({ month: CashPlan.validDay(options.month+'-01') ? options.month : CashPlan.today().slice(0, 7) });
+    const rawInvite = options.invite ? decodeURIComponent(options.invite).replace(/\s/g, '').toUpperCase() : '';
+    const incomingInvite = /^[0-9A-F]{16}$/.test(rawInvite) ? rawInvite : '';
+    this.setData({ month: CashPlan.validDay(options.month+'-01') ? options.month : CashPlan.today().slice(0, 7), incomingInvite });
     this.getOpenerEventChannel?.()?.on?.('expense', (entry) => {
       this.imported = entry;
       this.setData({ month: entry.month });
       if (this.data.ready) this.prepareImport();
     });
+  },
+  onShareAppMessage() {
+    const code = this.data.invite;
+    if (code && this.book?.id && !this.book.paired) {
+      const who = this.data.role || '我';
+      return {
+        title: who + '邀请你加入「小松账本」家庭账本',
+        path: '/pages/family/index?invite=' + encodeURIComponent(code),
+      };
+    }
+    return { title: '小松账本 · 一起记，一起存', path: '/pages/home/index' };
   },
   onShow() {
     if (this.scope !== store.agentScope() || this.book?.id) this.setData({ready:false});
@@ -73,22 +87,42 @@ Page({
     this.scope = owner;
     let remote = null;
     if (this.data.enabled) {
+      if (store.status().signedOut) {
+        this.setData({ ready: true, signedOut: true, remote: false, paired: false });
+        return;
+      }
       try {
         await store.ensureOnline();
+        await store.syncFamilyFunds().catch(() => {});
         remote = await disk.receive(store.request, 'familyGet', {},store.cachedFamily());
         if (owner !== store.agentScope()) throw new Error('账本已切换，请重新打开。');
         store.rememberFamily(remote?.sync,owner);
+        if (remote?.id && remote.sync?.autoFunds !== false && Object.keys(store.notebook().tools?.accounts || {}).length) {
+          const synced = await store.syncFamilyFunds().catch(() => false);
+          if (synced) remote = await disk.receive(store.request, 'familyGet', {}, null);
+        }
       }
       catch (e) {
         if (['MEMBERSHIP','CLOSED','CLOSING'].includes(e.code)) store.rememberFamily(null,owner);
         if (store.status().personalOnly||!['CLOSED','CLOSING'].includes(e.code)) throw e;
       }
     }
+    this.setData({ signedOut: false });
     if (this.book?.id !== remote?.id) {
       this.clearDraft();
       this.setData({ invite: '', code: '', challenge: '', joining: false });
     }
-    if (remote?.paired) this.setData({ invite: '', challenge: '', joining: false,manage:!!this.book?.paired && !!this.data.manage });
+    if (remote?.paired) this.setData({ invite: '', incomingInvite: '', challenge: '', joining: false,manage:!!this.book?.paired && !!this.data.manage });
+    if (remote?.id) this.setData({ incomingInvite: '' });
+    if (remote?.id && !remote.paired && !this.data.invite && !remote.pending && !remote.archived) {
+      try {
+        const inv = await disk.receive(store.request, 'familyInvite', { id: remote.id, revision: remote.revision }, remote);
+        if (inv?.code) {
+          remote = inv;
+          this.setData({ invite: inv.code });
+        }
+      } catch {}
+    }
     this.paint(remote || unlinked());
     if (this.imported) this.prepareImport();
   },
@@ -151,7 +185,7 @@ Page({
       jarCount:summary.monthly.length+summary.members.length, commonCount:summary.monthly.length,
       memberCount:summary.members.length,historic,curve:curve?.caption||null,
       income:currency(received),net:currency(received-stats.paid),hasHeld:!!stats.held,
-      personalCloud:store.status().connected, autoSync:!!book.sync?.enabled,
+      personalCloud:store.status().connected, autoSync:!!book.sync?.enabled, autoFunds:book.sync?.autoFunds !== false,
       hasLegacy:!!wx.getStorageSync('squirrel-family-device-v1'),
       showJoinCard:this.data.enabled && !book.id && !book.items.length && !book.goal && !book.jars?.length,
       ready: true, remote: !!book.id, paired: !!book.paired, pending: book.pending || '',
@@ -200,6 +234,18 @@ Page({
       this.book.sync = next;
       store.rememberFamily(next,this.scope);
       this.setData({autoSync:next.enabled});
+    });
+  },
+  toggleAutoFunds() {
+    return this.run(async () => {
+      const enabled = !this.data.autoFunds;
+      const next = await store.request('familyPreference',{id:this.book.id,autoFunds:enabled});
+      this.book.sync = next;
+      store.rememberFamily(next,this.scope);
+      this.setData({autoFunds:next.autoFunds});
+      if (enabled) await store.syncFamilyFunds(true).catch(() => {});
+      await this.read();
+      ui.toast(enabled ? '已开启自动汇总资金' : '已关闭并撤回个人资金汇总');
     });
   },
   openSavings() {
@@ -366,8 +412,9 @@ Page({
     return this.run(async () => {
       const { goal, items, jars } = unlinked();
       const initial = { goal, items,...(this.book.coop&&{coop:this.book.coop}), ...(jars && {jars}) };
-      if (!(await ui.confirm('创建双人账本', '用当前微信创建家庭账本。新记的账默认同步，可逐笔取消。备注、历史和批量导入不共享。', '创建'))) return;
+      if (!(await ui.confirm('创建双人账本', '用当前微信创建家庭账本。新记的账和资金余额默认自动汇总，私人备注不共享。', '创建'))) return;
       await this.remote('familyCreate', { initial });
+      await store.syncFamilyFunds(true).catch(() => {});
       this.setData({ joining: false, challenge: '', manage:true });
     });
   },
@@ -380,11 +427,35 @@ Page({
   copy() { wx.setClipboardData({ data: this.data.invite }); },
   enterCode(event) { this.setData({ code: event.detail.value }); },
   showJoin() { this.setData({ joining: !this.data.joining,manage:true }); },
+  dismissInvite() { this.setData({ incomingInvite: '' }); },
+  loginAndJoin() {
+    return this.run(async () => {
+      await store.connect(true);
+      await this.read();
+      if (this.data.incomingInvite && !this.book?.id) await this.performDirectJoin(this.data.incomingInvite);
+    });
+  },
+  acceptInvite() {
+    return this.run(() => this.performDirectJoin(this.data.incomingInvite));
+  },
+  async performDirectJoin(rawCode) {
+    const code = String(rawCode || '').replace(/\s/g, '').toUpperCase();
+    if (!/^[0-9A-F]{16}$/.test(code)) throw new Error('邀请链接或邀请码无效，请让对方重新分享。');
+    const result = await store.request('familyJoin', { code, direct: true });
+    if (result?.joined) {
+      store.rememberFamily(result.sync, this.scope);
+      this.setData({ code: '', incomingInvite: '', joining: false, challenge: '', manage: false });
+      await store.syncFamilyFunds(true).catch(() => {});
+      await this.read();
+      ui.toast('已加入家庭账本');
+      return;
+    }
+    this.setData({ code: '', incomingInvite: '', joining: false, challenge: result.check });
+  },
   join() {
     return this.run(async () => {
-      if (!await ui.confirm('申请加入双人账本', '双方核对安全码后共享家庭记录。新记的账默认同步，可逐笔取消。备注、历史和批量导入不共享。', '申请')) return;
-      const result = await store.request('familyJoin', { code: this.data.code });
-      this.setData({ code: '', joining: false, challenge: result.check });
+      if (!await ui.confirm('加入双人账本', '加入后自动汇总两人收支与资金余额，个人备注和私密明细不共享。', '加入')) return;
+      await this.performDirectJoin(this.data.code);
     });
   },
   approve() {

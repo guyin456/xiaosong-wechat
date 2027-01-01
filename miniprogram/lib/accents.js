@@ -1,22 +1,30 @@
 // Pictograms, jar water levels and chart swatches share a hue. The main
 // interface uses theme.js so the same colors aren't applied to controls.
 const tones = {
-  apricot: { ink:'#96481c', base:'#fff1e5', fill:'#ffbd80', mark:'#ea8c45' },
-  blue:    { ink:'#2a5496', base:'#ebf3ff', fill:'#99c3fe', mark:'#4f84de' },
-  rose:    { ink:'#a23b58', base:'#fdecf1', fill:'#f6a2b9', mark:'#e06c8c' },
-  violet:  { ink:'#5a439c', base:'#f1ecff', fill:'#c1acf9', mark:'#8b6bdb' },
-  mint:    { ink:'#1e6b58', base:'#e7f7f2', fill:'#88d8c0', mark:'#3aa88b' },
-  honey:   { ink:'#835612', base:'#fff5db', fill:'#f7cb67', mark:'#dca632' },
-  slate:   { ink:'#46556c', base:'#eef2f6', fill:'#b8c6db', mark:'#7f91af' },
+  apricot: { ink:'#964316', base:'#fff0e2', fill:'#ffb774', mark:'#eb883c' },
+  coral:   { ink:'#9e382b', base:'#ffece9', fill:'#ff9f92', mark:'#e4695a' },
+  rose:    { ink:'#9f345b', base:'#fdebf2', fill:'#f69dbc', mark:'#df6490' },
+  violet:  { ink:'#583f9e', base:'#f1ecff', fill:'#bfa8fa', mark:'#8867df' },
+  indigo:  { ink:'#2e4694', base:'#ecefff', fill:'#9db0fc', mark:'#546ddd' },
+  blue:    { ink:'#1d5998', base:'#e8f4ff', fill:'#8dc6ff', mark:'#3e8ee4' },
+  teal:    { ink:'#14656f', base:'#e5f7f9', fill:'#7ed2dd', mark:'#2ba2b1' },
+  mint:    { ink:'#1b6b4f', base:'#e6f8f0', fill:'#82d8b8', mark:'#34a97f' },
+  amber:   { ink:'#7c4d1c', base:'#faf0e4', fill:'#e1b282', mark:'#bd7c40' },
+  honey:   { ink:'#85580d', base:'#fff6d8', fill:'#f8cc5a', mark:'#dda525' },
+  slate:   { ink:'#46556c', base:'#eef2f6', fill:'#b8c6da', mark:'#7f91af' },
 };
 const families = {
-  apricot:'bottle tea toast rice moon takeout basket apple cake cup bowl pot paw oven skewer juice water wallet',
-  blue:'taxi bike charge subway bullet train bus fuel car plane luggage phone wifi headset pie swap',
-  rose:'lotion lipstick scissors shirt shoe bag handbag beauty tv heart gift letter clink baby duo',
-  violet:'home key drop flame sofa bed repair broom book hat lamp leaf shield spark code cloud receipt',
-  mint:'sun washer care pill tooth stetho bandage chart bank',
-  honey:'coin trophy jar movie game ball dumbbell mountain glove spa star ticket camera milk',
-  slate:'tag more briefcase parcel',
+  apricot: 'bowl rice pot oven bus jar wallet',
+  coral:   'takeout skewer tea flame bag clink glove',
+  rose:    'heart cake gift lipstick letter milk baby duo',
+  violet:  'home spark code beauty hat movie receipt',
+  indigo:  'moon shirt phone bullet game camera shoe',
+  blue:    'car plane water drop tv cloud wifi swap pie',
+  teal:    'juice bike lotion washer spa luggage headset',
+  mint:    'basket apple sun subway broom care pill stetho bandage leaf chart bank',
+  amber:   'cup handbag sofa book parcel paw briefcase bottle',
+  honey:   'toast key taxi charge coin trophy star ticket dumbbell mountain',
+  slate:   'train fuel repair scissors tooth shield bed lamp ball fuel tag more',
 };
 const icons = new Map();
 for (const [tone, names] of Object.entries(families)) {

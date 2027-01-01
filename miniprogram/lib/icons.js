@@ -173,15 +173,7 @@ function letters(path, kind, catalog) {
 function picture(path = '', kind, catalog) {
   const id = icon(path, kind, catalog);
   if (id === 'text') return letters(path, kind, catalog);
-  const [group, sub] = path.split(' / ');
-  if (!sub) return url(id);
-  const parent = canonical(group);
-  const tree = kind === 'income' ? incomes : expenses;
-  const code = kind === 'income' ? 'i:' : 'e:';
-  if ((!Array.isArray(tree[parent]) || !tree[parent].includes(sub)) && !couple[kind]?.[group]?.includes?.(sub) ||
-      catalog?.icons?.[code + path] || catalog?.icons?.[code + group]) return url(id);
-  const family = tone(parent, kind);
-  return family === forIcon(id) ? url(id) : '/assets/categories/' + family + '/' + id + '.svg';
+  return url(id);
 }
 function tone(path = '', kind = 'expense', catalog) {
   const main = path.split(' / ')[0];
@@ -191,7 +183,7 @@ function tone(path = '', kind = 'expense', catalog) {
   if (original !== 'text') return forIcon(original);
   let hash = 0;
   for (const c of main) hash = (hash * 31 + c.codePointAt(0)) >>> 0;
-  return ['blue', 'rose', 'violet', 'mint', 'apricot', 'honey'][hash % 6];
+  return ['blue', 'rose', 'violet', 'mint', 'apricot', 'honey', 'teal', 'coral', 'indigo', 'amber'][hash % 10];
 }
 function jarTone(paths, name, catalog) {
   if (!paths?.length) return tone(name, 'expense', catalog);

@@ -27,23 +27,25 @@ test('navigation, category art and controls follow the global palette', () => {
   }
 });
 
-test('default subcategories and migrated aliases share the parent color, custom icons take precedence', () => {
-  for (const [kind, tree] of [['expense',catalog.expenses],['income',catalog.incomes]]) {
+test('default subcategories use semantic multi-color palettes, custom icons take precedence', () => {
+  for (const [kind, tree] of [['expense',catalog.expenses],['income',catalog.incomes],...Object.entries(catalog.couple)]) {
     for (const [parent, children] of Object.entries(tree)) {
-      const {base} = accents.tones[icons.tone(parent,kind)];
-      const aliases = kind === 'expense' ? catalog.aliases[parent] || [parent] : [parent];
-      for (const group of aliases) for (const sub of ['',...children]) {
-        const path = sub ? group+' / '+sub : group;
+      for (const sub of ['',...children]) {
+        const path = sub ? parent+' / '+sub : parent;
+        const id = icons.icon(path,kind);
         const src = icons.picture(path,kind);
+        const {base} = accents.tones[accents.forIcon(id)];
         assert.ok(read(src.slice(1)).includes(base), path+' / '+src);
       }
     }
   }
   const food = catalog.expenses['餐饮'].map(name => icons.picture('餐饮 / '+name, 'expense'));
   assert.equal(new Set(food).size, food.length);
+  const coupleFoodTones = new Set(catalog.couple.expense['餐饮'].map(name => accents.forIcon(icons.icon('餐饮 / '+name, 'expense'))));
+  assert.ok(coupleFoodTones.size >= 5, 'subcategories use varied semantic tones');
   const custom = {icons:{'e:爱好':'book','e:餐饮 / 午餐':'heart'}};
   assert.equal(icons.picture('餐饮 / 午餐','expense',custom),icons.url('heart'));
-  assert.equal(icons.jarTone(['爱好'],'兴趣',custom),'violet');
+  assert.equal(icons.jarTone(['爱好'],'兴趣',custom),'amber');
   assert.equal(icons.jarTone(['餐饮 / 晚餐','饮食 / 早餐'],'餐费'),'apricot');
   assert.equal(icons.jarTone(['餐饮','交通'],'日常'),'slate');
 });
@@ -56,7 +58,7 @@ test('spending rank changes do not recolor labels, including categories sharing 
   const normal=byName(false);
   assert.deepEqual(normal,byName(true));
   assert.equal(normal['餐饮'],accents.tones.apricot.mark);
-  assert.equal(normal['日用购物'],accents.tones.rose.mark);
+  assert.equal(normal['日用购物'],accents.tones.coral.mark);
   assert.equal(normal['交通出行'],accents.tones.blue.mark);
   assert.equal(new Set(Object.values(normal)).size,names.length);
 });

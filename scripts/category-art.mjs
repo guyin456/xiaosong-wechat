@@ -407,16 +407,3 @@ function paint(name, tone, file) {
 }
 
 for (const name of Object.keys(drawings)) paint(name, accents.forIcon(name), name + '.svg');
-for (const [kind, tree] of [['expense', catalog.expenses], ['income', catalog.incomes], ...Object.entries(catalog.couple)]) {
-  for (const [parent, children] of Object.entries(tree)) {
-    for (const child of children) {
-      const path = parent + ' / ' + child;
-      const name = icons.icon(path, kind);
-      const src = icons.picture(path, kind);
-      if (src === icons.url(name)) continue;
-      const tone = icons.tone(parent, kind);
-      mkdirSync(new URL(tone + '/', output), { recursive: true });
-      paint(name, tone, tone + '/' + name + '.svg');
-    }
-  }
-}

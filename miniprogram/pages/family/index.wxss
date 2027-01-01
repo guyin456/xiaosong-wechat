@@ -40,3 +40,4 @@
 .fund-side{margin-top:26rpx;padding:22rpx;background:var(--mist);border-radius:24rpx;font-size:27rpx}
 .fund-row{border-top:1rpx solid var(--line);margin-top:14rpx;padding-top:14rpx}
 .fund-row .hint{margin-top:6rpx}
+.live-funds .worth-link{border-top:1rpx solid var(--line);margin-top:12rpx;padding-top:14rpx}

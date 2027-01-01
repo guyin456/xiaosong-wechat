@@ -216,20 +216,18 @@ test('two page instances can invite, jointly save, and apply a selected statemen
     await owner.create();
     await owner.invite();
     assert.match(owner.data.invite, /^[A-F0-9]{16}$/);
+    const shareCard = owner.onShareAppMessage();
+    assert.equal(shareCard.path, '/pages/family/index?invite=' + owner.data.invite);
     actor = second;
     const partner = await instance();
     partner.enterCode({ detail: { value: owner.data.invite } });
     await partner.join();
-    assert.equal(partner.data.rows.length, 0);
-    actor = first;
-    await owner.refresh();
-    assert.match(owner.data.pending, /^[0-9]{6}$/);
-    assert.equal(owner.data.pending, partner.data.challenge);
-    await owner.approve();
-    actor = second;
-    await partner.refresh();
     assert.equal(partner.data.goal, '旅行');
     assert.equal(partner.data.paired, true);
+    actor = first;
+    await owner.refresh();
+    assert.equal(owner.data.paired, true);
+    actor = second;
     partner.compose('deposit', '3000');
     await partner.save();
     assert.equal(partner.data.curve.percent,0); // old transfers are not explicit goal confirmations

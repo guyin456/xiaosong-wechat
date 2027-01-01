@@ -65,7 +65,7 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
     model = { ...financeModel(env), deadline: Date.now() + 2470 };
   const base = require('./vault').vault(raw, env);
   const identity = require('./identity').identity(base, scope, env, AppError);
-  const personal = ['putJournalPart','savePlan','saveJournal','saveFamilyNote','familyPreference','importBills','classifyBills','correct','fileStart','fileFinish','filePart','fileBatch'].includes(action);
+  const personal = ['putJournalPart','savePlan','saveJournal','saveFamilyNote','familyPreference','familySyncFunds','importBills','classifyBills','correct','fileStart','fileFinish','filePart','fileBatch'].includes(action);
   const storage = {
     ...base,
     transaction: work => base.transaction(async tx => {

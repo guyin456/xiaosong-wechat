@@ -92,7 +92,7 @@ function change(book,action,self) {
       decisions.push({ref,other,mode,month:mine.month,cents:mine.cents,name:mine.name});
     }
   }else throw new Error('请选择要调整的家庭项目。');
-  return {rules,decisions,...(sheets&&Object.keys(sheets).length&&{sheets}),...(Object.keys(assets).length&&{assets}),
+  return {rules,decisions,...(book.coop?.live&&Object.keys(book.coop.live).length&&{live:book.coop.live}),...(sheets&&Object.keys(sheets).length&&{sheets}),...(Object.keys(assets).length&&{assets}),
     ...(Object.keys(roles).length&&{roles}),...(Object.keys(funds).length&&{funds})};
 }
 function similar(a,b){

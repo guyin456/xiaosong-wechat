@@ -15,7 +15,7 @@ function log(book,side,what,month,cents){
   book.events=[entry,...(book.events||[])].slice(0,30);
 }
 function preference(link) {
-  return link?.id ? {id:link.id, enabled:link.autoSync !== false, linked:link.linked || [], jarKeys:link.jarKeys||[],rules:link.rules||[],allowed:link.allowed||[]} : null;
+  return link?.id ? {id:link.id, enabled:link.autoSync !== false, autoFunds:link.autoFunds !== false, linked:link.linked || [], jarKeys:link.jarKeys||[],rules:link.rules||[],allowed:link.allowed||[]} : null;
 }
 
 function forgetPair(book,id){
@@ -183,11 +183,54 @@ function familyActions(storage, scope, budget, AppError) {
     familyPreference(event) {
       return storage.transaction(async tx => {
         const link = await tx.get(member(scope));
-        check(link?.id && link.id === event.id && typeof event.enabled === 'boolean',
+        check(link?.id && link.id === event.id &&
+          (typeof event.enabled === 'boolean' || typeof event.autoFunds === 'boolean'),
           '家庭已变更，请刷新。','MEMBERSHIP');
-        link.autoSync = event.enabled;
+        if (typeof event.enabled === 'boolean') link.autoSync = event.enabled;
+        if (typeof event.autoFunds === 'boolean') {
+          link.autoFunds = event.autoFunds;
+          if (!event.autoFunds) {
+            const book = await tx.get(record(link.id));
+            const index = book?.members.indexOf(scope) ?? -1;
+            if (index >= 0 && book.coop?.live) {
+              const side = index ? 'b' : 'a';
+              delete book.coop.live[side];
+              if (!Object.keys(book.coop.live).length) delete book.coop.live;
+              book.revision++;
+              await tx.put(record(book.id), book);
+            }
+          }
+        }
         await tx.put(member(scope),link);
         return preference(link);
+      });
+    },
+    familySyncFunds(event = {}) {
+      return storage.transaction(async tx => {
+        const link = await tx.get(member(scope));
+        if (!link?.id || (event.id && link.id !== event.id) || link.autoFunds === false) return { synced: false };
+        const book = await tx.get(record(link.id));
+        const index = book?.members.indexOf(scope) ?? -1;
+        if (index < 0) return { synced: false };
+        const side = index ? 'b' : 'a';
+        const day = event.day;
+        check(typeof day === 'string' && require('./engine').CashPlan.validDay(day), '请核对资金同步日期。');
+        check(Array.isArray(event.list) && event.list.length <= 100, '请核对账户列表。');
+        const names = new Set();
+        const list = event.list.map(({ name, balance, credit, joint }) => {
+          check(typeof name === 'string' && name.trim() && name.length <= 120 && !/[\x00-\x1f]/.test(name) &&
+            !names.has(name.trim()) && Number.isSafeInteger(balance) && Math.abs(balance) <= 9999999999999,
+            '请核对账户名称和金额。');
+          names.add(name.trim());
+          return { name: name.trim(), balance, ...(credit && { credit: true }), ...(joint && { joint: true }) };
+        });
+        const next = { day, list };
+        const prev = book.coop?.live?.[side];
+        if (JSON.stringify(prev) === JSON.stringify(next)) return { synced: true, changed: false };
+        const live = { ...(book.coop?.live || {}), [side]: next };
+        book.coop = { ...(book.coop || {}), live };
+        await tx.put(record(book.id), book);
+        return { synced: true, changed: true };
       });
     },
     async familyPage(event) {
@@ -269,7 +312,7 @@ function familyActions(storage, scope, budget, AppError) {
         if (book.invite && tx.remove) await tx.remove(book.invite);
         book.invite = invite(code);
         book.pending = null;
-        await tx.put(book.invite, { id: book.id, until: Date.now() + 600000 });
+        await tx.put(book.invite, { id: book.id, until: Date.now() + 86400000 });
         return { code };
       });
     },
@@ -284,6 +327,20 @@ function familyActions(storage, scope, budget, AppError) {
         const book = await tx.get(record(ticket.id));
         check(book && book.invite === key && book.members.length === 1, invalidInvite);
         check(!(await tx.get(member(scope)))?.id, '你已有家庭账本，请先退出再加入。');
+        if (event.direct === true) {
+          const parts = partition(book, tx);
+          const content = await parts.read(event.paged === true);
+          book.members.push(scope);
+          book.pending = null;
+          book.invite = '';
+          book.revision++;
+          if (tx.remove) await tx.remove(key);
+          else await tx.put(key, { until: 0 });
+          const linkRecord = { id: book.id, rules: book.jars || [] };
+          await tx.put(member(scope), linkRecord);
+          await tx.put(record(book.id), book);
+          return { joined: true, ...present(book, content), sync: preference(linkRecord) };
+        }
         const challenge = String(crypto.randomInt(100000, 1000000));
         const candidate = await tx.get('u-' + scope);
         book.pending = { scope, uid: candidate?.uid || '', check: challenge, until: Date.now() + 600000 };
