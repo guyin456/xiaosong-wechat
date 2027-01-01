@@ -150,7 +150,7 @@ Page({
   async importBills() {
     if (this.data.locked || this.data.busy) return;
     const job = store.migration.status();
-    if (job && job.state !== 'done') return ui.toast('请先在账本设置完成历史账单导入');
+    if (job && job.state !== 'done') return ui.toast('请先在「我的」完成历史账单导入');
     const owner = store.agentScope();
     const month = this.data.month;
     this.setData({busy:true});

@@ -309,7 +309,7 @@ test('history sheets and JSON backups cannot enter through the reconciliation pi
   const ledger=openPage(statements);
   await ledger.pick([{name:'明细.csv',path:'test',size:60},{name:'备份.json',path:'backup',size:100}]);
   assert.equal(navigation,undefined);
-  assert.match(ledger.data.status,/账本设置 → 账单导入/);
+  assert.match(ledger.data.status,/我的 → 账单导入/);
   assert.match(ledger.data.status,/恢复备份/);
   assert.equal(store.ledger().length,0);
   assert.equal(store.notebook().rows.length,0);

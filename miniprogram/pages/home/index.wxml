@@ -6,7 +6,7 @@
       </picker>
       <button wx:if="{{!isCurrent}}" class="link today" bindtap="thisMonth">本月</button>
     </view>
-    <button class="action-icon settings" data-to="account" bindtap="navigate"><image src="/assets/pine/settings.svg" aria-hidden="true"/>账本设置</button>
+    <button class="action-icon settings" data-to="account" bindtap="navigate"><image src="/assets/pine/settings.svg" aria-hidden="true"/>我的</button>
   </view>
   <view class="warn" wx:if="{{syncMessage}}">{{syncMessage}}</view>
   <view class="row migration-tip" wx:if="{{job}}">

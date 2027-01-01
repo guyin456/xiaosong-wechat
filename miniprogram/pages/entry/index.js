@@ -446,7 +446,7 @@ Page({
     if (action!=='save' && this.current?.returnedCents)
       return this.setData({error:'请先在退款记录中解除关联，再删除或恢复原订单。'});
     if (action === 'delete' && !await ui.confirm('移到回收站？',
-      (manualId ? '配对的手记会保留。' : '') + '这笔流水将退出个人统计，可在账本设置恢复。已共享的家庭记录不变。','删除')) return;
+      (manualId ? '配对的手记会保留。' : '') + '这笔流水将退出个人统计，可在「我的」恢复。已共享的家庭记录不变。','删除')) return;
     if (action === 'reset' && !await ui.confirm('恢复导入值？','取消对这笔流水的金额、日期、收支类型、备注和分类的修改。','恢复')) return;
     this.setData({busy:true,error:''});
     try {
@@ -502,7 +502,7 @@ Page({
     if (this.bill) return this.changeBill('delete');
     if (this.data.busy || !this.old) return;
     if (this.current?.returnedCents) return this.setData({error:'请先在退款记录中解除关联，再删除原订单。'});
-    if (!(await ui.confirm('移到回收站？', this.linked ? '对应的家庭记录会一起删除。恢复时默认仅自己可见。' : '可在账本设置恢复。原始支付流水保留。', '删除'))) return;
+    if (!(await ui.confirm('移到回收站？', this.linked ? '对应的家庭记录会一起删除。恢复时默认仅自己可见。' : '可在「我的」恢复。原始支付流水保留。', '删除'))) return;
     this.setData({ busy: true });
     try {
       await store.updateJournal((draft) => {

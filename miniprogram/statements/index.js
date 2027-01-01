@@ -323,7 +323,7 @@ Page({
     const ready = () => {
       if (owner !== store.agentScope()) throw new Error('账本已切换，请重新选择文件。');
       const job = store.migration.status();
-      if (job && job.state !== 'done') throw new Error('请先在「账本设置 → 账单导入」完成历史账单导入。');
+      if (job && job.state !== 'done') throw new Error('请先在「我的 → 账单导入」完成历史账单导入。');
     };
     this.setData({ busy: true, status: '', error: '' });
     const messages = [];
@@ -339,7 +339,7 @@ Page({
         ready();
         try {
           if (f.size > 12 * 1024 * 1024) throw new Error('单份文件请控制在 12 MB 以内。');
-          if (/\.json$/i.test(f.name)) throw new Error('请到「账本设置 → 账单导入」恢复备份。');
+          if (/\.json$/i.test(f.name)) throw new Error('请到「我的 → 账单导入」恢复备份。');
           let parsed, r;
           try {
             parsed = await reader.parse(f, ui.read);
@@ -364,7 +364,7 @@ Page({
             if (!parsed.entries.length)
               throw new Error('未找到可导入的交易，请检查账单日期、金额和文件格式。');
             if (parsed.entries.some(row=>row.source === 'other') &&
-                !await ui.confirm('请确认账单来源',f.name + ' 中有来源不明的记录。仅用支付账单对账，历史明细请到「账本设置 → 账单导入」。','用于对账')) continue;
+                !await ui.confirm('请确认账单来源',f.name + ' 中有来源不明的记录。仅用支付账单对账，历史明细请到「我的 → 账单导入」。','用于对账')) continue;
             ready();
             r = await store.importEntries(parsed.entries, this.classificationProgress.bind(this));
             for (const item of parsed.entries) months.add(item.date.slice(0,7));
