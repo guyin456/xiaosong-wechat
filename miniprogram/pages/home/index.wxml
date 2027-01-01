@@ -47,6 +47,7 @@
   <view class="sheet hub">
     <view class="row destinations">
       <button class="destination" disabled="{{locked}}" data-to="summary" bindtap="navigate"><image src="/assets/pine/stats.svg" aria-hidden="true"/>收支统计</button>
+      <button class="destination" disabled="{{locked}}" data-to="jars" bindtap="navigate"><image src="/assets/pine/jar.svg" aria-hidden="true"/>我的钱罐</button>
       <button class="destination" disabled="{{locked}}" data-to="family" bindtap="navigate"><image src="/assets/pine/family.svg" aria-hidden="true"/>家庭账本</button>
       <button class="destination" disabled="{{locked}}" data-to="assistant" bindtap="navigate"><image src="/assets/pine/chat.svg" aria-hidden="true"/>问小松</button>
     </view>

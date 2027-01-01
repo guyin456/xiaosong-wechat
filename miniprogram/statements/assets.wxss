@@ -20,3 +20,18 @@
 .wallets .debt-mode{margin:16rpx 0 12rpx}
 .wallets .debt-ev{padding:16rpx 0;border-bottom:1rpx solid var(--line)}
 .wallets .debt-ev:last-child{border-bottom:none}
+.wallets .asset-chart{margin-top:22rpx;padding:24rpx 26rpx}
+.wallets .chart-head{margin-bottom:8rpx}
+.wallets .chart-switch{width:220rpx;margin:0}
+.wallets .chart-switch button{padding:10rpx 0;font-size:24rpx}
+.wallets .chart-body{display:flex;align-items:center;gap:28rpx;margin:18rpx 0 10rpx}
+.wallets .pie{width:252rpx;height:252rpx;flex:none}
+.wallets .chart-key{flex:1;min-width:0}
+.wallets .key-row{display:flex;align-items:flex-start;gap:12rpx;margin-bottom:14rpx}
+.wallets .key-row:last-child{margin-bottom:0}
+.wallets .swatch{width:16rpx;height:16rpx;border-radius:50%;flex:none;margin-top:10rpx}
+.wallets .key-info{flex:1;min-width:0}
+.wallets .key-line{min-height:auto;gap:8rpx}
+.wallets .key-name{font-size:25rpx;color:var(--deep);font-weight:540;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.wallets .key-share{font-size:25rpx;color:var(--primary);font-weight:600;flex:none}
+.wallets .key-val{font-size:22rpx;margin-top:2rpx}

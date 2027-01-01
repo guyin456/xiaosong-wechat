@@ -78,6 +78,10 @@ Page({
       }
       const available = jars.freeBudget(settings);
       const allJars = [...amounts.monthly, ...amounts.cycles];
+      const monthly = amounts.monthly.map(j => ({ ...j, published: store.familyLink()?.jarKeys?.includes(j.key) || false }));
+      const visibleMonthly = monthly.filter(j => j.key !== 'living-rest');
+      const jarQuota = (catalog?.jars || []).filter(r => r.key.startsWith('custom-'))
+        .reduce((n, r) => n + (require('../../lib/jar-rules').amountAt(r, month) || 0), 0);
       this.setData({
         hasLive:live,channelCash:projection?money(projection.total/100):'',unassigned:projection?.unassigned||0,
         plan, ready:true, activeFamily:!!store.familyLink(), hasBudget:!!(state.profile || state.starter?.facts.spend),
@@ -86,10 +90,12 @@ Page({
         })),
         jars: {
           ...amounts,
-          monthly:amounts.monthly.map(j=>({...j,published:store.familyLink()?.jarKeys?.includes(j.key)||false})),
+          monthly,
+          visibleMonthly,
+          jarQuota: jarQuota ? money(jarQuota / 100) : amounts.allocation,
           available:available>0 ? money(available/100) : '',
           excess:available<0 ? money(-available/100) : '',
-          over: allJars.filter((item) => item.over).length,
+          over: visibleMonthly.filter((item) => item.over).length,
           hasBills: !!rows.length, hasSettings:!!settings, income,
           spent: net,
           review: report.review,

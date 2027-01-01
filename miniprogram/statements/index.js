@@ -490,16 +490,21 @@ Page({
     const allocate=()=>wx.navigateTo({url:'/statements/assets?key='+encodeURIComponent(key)});
     if (row?.source === 'manual') {
       const options = ['修改手记', '查看对账','账户、拆分与报销'];
-      if(row.reportKind==='expense')options.push('修改分类');
+      if(row.reportKind==='expense')options.push('调整钱罐','修改分类');
       return wx.showActionSheet({ itemList: options, success: ({ tapIndex }) => {
         if(tapIndex===2)return allocate();
-        if(tapIndex===3)return this.category(row);
+        if(tapIndex===3)return this.chooseCorrection(key,'jar',jars.definitions(jars.settingsFor(store.status(),store.notebook().catalog?.jars)));
+        if(tapIndex===4)return this.category(row);
         if (tapIndex === 0) this.openEntry({ currentTarget: { dataset: { id: row.manualId } } });
         else if (tapIndex === 1) wx.navigateTo({url: '/statements/index?check=1&month=' + row.date.slice(0,7)});
       } });
     }
     if (!row) return;
+    const defs = ['expense', 'refund'].includes(row?.reportKind)
+      ? jars.definitions(jars.settingsFor(store.status(),store.notebook().catalog?.jars))
+      : [];
     const itemList = ['修改收支用途', '修改分类'];
+    if (defs.length) itemList.push('调整钱罐');
     if (row.reportKind === 'expense' && !row.manualId && store.familyLink()) itemList.push('分享至家庭账本');
     if (row.manualId) itemList.push('修改手记');
     if (isQing(row) && row.reason === '记账明细与支付流水同日同额') {
@@ -523,7 +528,8 @@ Page({
           return store.correct(key, 'chosenKind', 'transfer').then(() => this.render())
             .catch((error) => this.setData({ error: error.message }));
         }
-        this.chooseCorrection(key, 'chosenKind', []);
+        const field = selected === '调整钱罐' ? 'jar' : 'chosenKind';
+        this.chooseCorrection(key, field, defs);
       },
     });
   },

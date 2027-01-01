@@ -851,29 +851,37 @@ test('3-tier assets isolate daily accounts, savings/housing, and independent deb
   assert.ok(!entryForm.data.walletNames.includes('上海部分'));
   // Transfer (资金周转) still sees all accounts including 公积金
   assert.ok(entryForm.data.walletLabels.includes('上海部分'));
-  // 1) Register an existing historical lent debt (¥10,000) — does not touch bank balance
+  // 1) Register an existing lent debt (¥10,000) — does not touch bank balance, and check assetPie slices!
   assets.addDebt();
-  assets.setData({debtName:'示例好友A',debtAmount:'10000',debtNote:'期初外债',debtJoint:true,debtLinkAccount:false});
+  assets.setData({debtName:'示例好友A',debtAmount:'10000',debtNote:'期初外债',debtJoint:true});
   await assets.saveDebt();
   assert.equal(assets.data.error,'');
   assert.equal(assets.data.total,'¥55,000');
   assert.equal(assets.data.dailyAccounts[0].value,'¥5,000');
   assert.equal(assets.data.activeDebts.length,1);
   assert.equal(store.checkedLedger().rows.length,0);
-  // 2) Record a partial repayment of ¥4,000 into 招商银行 -> bank becomes ¥9,000, debt becomes ¥6,000, total stays ¥55,000
+  // Asset pie chart in 'group' mode covers 4 tiers (公积金 / 储蓄与理财 / 借出待收 / 日常流动)
+  assert.equal(assets.data.assetPie.slices.length,4);
+  assert.equal(assets.data.assetPie.slices[0].name,'公积金');
+  assert.equal(assets.data.assetPie.slices[0].share,'54.5%');
+  assets.switchChartMode(tap({mode:'item'}));
+  assert.equal(assets.data.assetPie.slices[0].name,'上海部分');
+  assets.switchChartMode(tap({mode:'group'}));
+  // 2) Record a partial repayment of ¥4,000 into 招商银行 (index 1 because index 0 is 不关联账户) -> bank becomes ¥9,000, debt becomes ¥6,000, total stays ¥55,000
   const debtId=assets.data.activeDebts[0].id;
   assets.openDebt(tap({id:debtId}));
   assets.openDebtEvent(tap({kind:'repay'}));
-  assets.setData({debtEventAmount:'4000',debtEventAccount:0,debtEventNote:'转回招行'});
+  assets.setData({debtEventAmount:'4000',debtEventAccount:1,debtEventNote:'转回招行'});
   await assets.saveDebtEvent();
   assert.equal(assets.data.error,'');
   assert.equal(assets.data.debtDetail.value,'¥6,000');
   assets.close();
   assert.equal(assets.data.total,'¥55,000');
   assert.equal(assets.data.dailyAccounts[0].value,'¥9,000');
-  // 3) Full payoff of remaining ¥6,000 moves debt to settledDebts
+  // 3) Full payoff of remaining ¥6,000 into 招商银行 moves debt to settledDebts
   assets.openDebt(tap({id:debtId}));
   assets.openDebtEvent(tap({kind:'repay'}));
+  assets.setData({debtEventAccount:1});
   await assets.saveDebtEvent();
   assert.equal(assets.data.debtDetail.settled,true);
   assets.close();
@@ -881,15 +889,15 @@ test('3-tier assets isolate daily accounts, savings/housing, and independent deb
   assert.equal(assets.data.settledDebts.length,1);
   assert.equal(assets.data.dailyAccounts[0].value,'¥15,000');
   assert.equal(assets.data.total,'¥55,000');
-  // 4) New cash-linked lend of ¥2,000 from 招商银行 -> bank becomes ¥13,000, active debt ¥2,000, total still ¥55,000
+  // 4) Record another debt (¥2,000) directly without confusing account-link toggle on creation
   assets.addDebt();
-  assets.setData({debtName:'示例好友B',debtAmount:'2000',debtJoint:true,debtLinkAccount:true,debtAccountIndex:0,debtDay:today});
+  assets.setData({debtName:'示例好友B',debtAmount:'2000',debtJoint:true,debtDay:today});
   await assets.saveDebt();
   assert.equal(assets.data.error,'');
-  assert.equal(assets.data.dailyAccounts[0].value,'¥13,000');
+  assert.equal(assets.data.dailyAccounts[0].value,'¥15,000');
   assert.equal(assets.data.activeDebts[0].value,'¥2,000');
-  assert.equal(assets.data.total,'¥55,000');
-  // 5) Family auto-aggregation separates savings vs provident and includes debts without leaking notes
+  assert.equal(assets.data.total,'¥57,000');
+  // 5) Family auto-aggregation separates savings vs provident, builds family asset pie, and deduplicates joint debt without leaking notes
   const host=await page('pages/family/index',{month:curMonth});
   await host.create();
   await host.invite();
@@ -903,11 +911,14 @@ test('3-tier assets isolate daily accounts, savings/housing, and independent deb
     {name:'欠款人C',kind:'owed',balance:50000,joint:false},
   ]});
   await host.refresh();
-  // 招商银行 13000 + 余额宝 10000 + 上海部分(公积金) 30000 + 北京部分(公积金) 20000 + 示例好友B 2000 (deduped once!) - 欠款人C 500 = 74500
-  assert.equal(host.data.liveFunds.total,'¥74,500');
+  // 招商银行 15000 + 余额宝 10000 + 上海部分(公积金) 30000 + 北京部分(公积金) 20000 + 示例好友B 2000 (deduped once!) - 欠款人C 500 = 76500
+  assert.equal(host.data.liveFunds.total,'¥76,500');
   assert.equal(host.data.liveFunds.jointRows.length,1);
   assert.equal(host.data.liveFunds.providentRows.length,2);
   assert.equal(host.data.liveFunds.providentTotal,'¥50,000');
   assert.equal(host.data.liveFunds.debtRows.length,2);
+  assert.ok(host.data.liveFunds.pie.slices.length>=4);
+  assert.equal(host.data.liveFunds.pie.slices[0].name,'公积金');
+  assert.match(host.data.liveFunds.pieNote,/另含负债 ¥500/);
   assert.doesNotMatch(JSON.stringify(await partner.familyGet()),/期初外债|转回招行/);
 });

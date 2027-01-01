@@ -13,6 +13,28 @@
     <view class="hero-amount">{{total}}</view>
     <view class="hero-footer">{{heroSummary}}</view>
    </view>
+   <view wx:if="{{assetPie && assetPie.slices.length}}" class="sheet asset-chart">
+    <view class="row chart-head">
+      <text class="section-title">资产构成</text>
+      <view class="switcher chart-switch">
+        <button class="{{chartMode==='group'?'selected':''}}" data-mode="group" bindtap="switchChartMode">按大类</button>
+        <button class="{{chartMode==='item'?'selected':''}}" data-mode="item" bindtap="switchChartMode">按账户</button>
+      </view>
+    </view>
+    <view class="chart-body">
+      <canvas type="2d" id="assetPie" class="pie" aria-label="资产构成饼状图"/>
+      <view class="chart-key">
+        <view class="key-row" wx:for="{{assetPie.slices}}" wx:key="name">
+          <view class="swatch" style="background:{{item.color}}"></view>
+          <view class="key-info">
+            <view class="row key-line"><text class="key-name">{{item.name}}</text><text class="key-share">{{item.share}}</text></view>
+            <view class="hint key-val">{{item.value}}</view>
+          </view>
+        </view>
+      </view>
+    </view>
+    <view wx:if="{{assetPieNote}}" class="hint">{{assetPieNote}}</view>
+   </view>
    <block wx:if="{{!accounts.length && !hasDebts}}">
     <view class="sheet empty-funds">
       <view class="section-title">先登记手头的钱和外债</view>
@@ -164,26 +186,14 @@
       <button class="{{debtKind==='lent'?'selected':''}}" data-kind="lent" bindtap="setDebtKind">借出（别人欠我）</button>
       <button class="{{debtKind==='owed'?'selected':''}}" data-kind="owed" bindtap="setDebtKind">借入（我欠别人）</button>
     </view>
-    <view class="row">对方姓名<input placeholder="如王卓、老公妈妈" maxlength="32" data-field="debtName" value="{{debtName}}" bindinput="field"/></view>
+    <view class="row">对方姓名<input placeholder="如张三、李四" maxlength="32" data-field="debtName" value="{{debtName}}" bindinput="field"/></view>
     <view class="row">{{debtId?'初始金额':'金额（元）'}}<input type="digit" placeholder="0.00" data-field="debtAmount" value="{{debtAmount}}" bindinput="field"/></view>
-    <block wx:if="{{!debtId}}">
-      <view class="switcher debt-mode">
-        <button class="{{!debtLinkAccount?'selected':''}}" data-link="0" bindtap="setDebtLink">登记已有外债</button>
-        <button class="{{debtLinkAccount?'selected':''}}" data-link="1" bindtap="setDebtLink">关联账户新发生</button>
-      </view>
-      <block wx:if="{{debtLinkAccount}}">
-        <picker range="{{names}}" value="{{debtAccountIndex}}" data-field="debtAccountIndex" bindchange="select">
-          <view class="row">{{debtKind==='lent'?'转出账户':'收款账户'}}<text>{{names.length?names[debtAccountIndex]:'请先添加账户'}} ›</text></view>
-        </picker>
-        <picker mode="date" end="{{today}}" value="{{debtDay}}" data-field="debtDay" bindchange="field"><view class="row">发生日期<text>{{debtDay}} ›</text></view></picker>
-      </block>
-      <view class="hint">{{debtLinkAccount?'同步更新所选账户余额，不计入消费支出，总资产不变。':'登记以前已存在的外债，不改动现有账户余额，直接计入净资产。'}}</view>
-    </block>
     <view class="row">备注<input placeholder="选填，如买房周转" maxlength="60" data-field="debtNote" value="{{debtNote}}" bindinput="field"/></view>
     <button wx:if="{{hasFamily}}" class="menu-row" bindtap="toggleDebtJoint" role="switch" aria-checked="{{debtJoint}}">
       <view>共同外债<view class="hint">家庭汇总时归入共同资产且自动去重</view></view>
       <text class="hint">{{debtJoint?'已开启':'已关闭'}}</text>
     </button>
+    <view class="hint">单独记录外债，不计入消费支出，自动计入净资产；后续可在外债详情里记还款。</view>
    </view>
    <view class="actions">
     <button class="secondary" bindtap="close" disabled="{{busy}}">取消</button>

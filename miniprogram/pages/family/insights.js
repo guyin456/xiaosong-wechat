@@ -3,6 +3,7 @@ const plan=require('../../lib/family-plan');
 const family=require('../../lib/family');
 const ui=require('../../lib/ui');
 const store=require('../../lib/store');
+const assetPie=require('../../lib/asset-pie');
 function summary(book,m,annual){
   const months=annual?Array.from({length:12},(_,i)=>m.slice(0,5)+String(i+1).padStart(2,'0')):[m];
   const values=new Map(),total=[0,0,0],income=[0,0,0];
@@ -78,14 +79,17 @@ module.exports={
     }
     const jointRows = [...jointSeen.values()].map(x => {
       jointCents += x.balance;
-      return { name: x.name, balance: cash(x.balance), day: x.day, owner: x.owner };
+      return { name: x.name, balance: cash(x.balance), cents: x.balance, day: x.day, owner: x.owner };
     });
     const providentRows = [...providentSeen.values(), ...personalProvident].map(x => {
       providentCents += x.balance;
-      return { name: x.name, balance: cash(x.balance), day: x.day, owner: x.owner };
+      return { name: x.name, balance: cash(x.balance), cents: x.balance, day: x.day, owner: x.owner };
     });
+    let lentCents = 0, owedCents = 0;
     const debtRows = [...debtSeen.values(), ...personalDebts].map(d => {
       const signed = d.kind === 'lent' ? d.balance : -d.balance;
+      if (d.kind === 'lent') lentCents += d.balance;
+      else owedCents += d.balance;
       debtNet += signed;
       return { name: d.name, kind: d.kind, owner: d.owner,
         tag: (d.kind === 'lent' ? '借出' : '借入') + ' · ' + d.owner,
@@ -98,12 +102,30 @@ module.exports={
     if (providentRows.length) liveParts.push('公积金 ' + cash(providentCents));
     for (const g of memberLive) liveParts.push(g.owner + ' ' + g.total);
     if (debtRows.length) liveParts.push('外债 ' + cash(debtNet));
+    const pieItems = [
+      { name: '共同储蓄', cents: jointRows.reduce((n, x) => n + Math.max(0, x.cents), 0), tone: 'blue' },
+      { name: '公积金', cents: providentRows.reduce((n, x) => n + Math.max(0, x.cents), 0), tone: 'apricot' },
+      ...memberLive.map((g, i) => ({
+        name: g.owner + '个人',
+        cents: g.rows.reduce((n, x) => n + Math.max(0, x.cents), 0),
+        tone: i === 0 ? 'mint' : 'rose',
+      })),
+      { name: '借出待收', cents: lentCents, tone: 'violet' },
+    ];
+    const negAccounts = [...jointRows, ...providentRows, ...memberLive.flatMap(g => g.rows)]
+      .reduce((n, x) => n - Math.min(0, x.cents), 0);
+    const totalDebt = negAccounts + owedCents;
+    const familyPie = assetPie.buildSlices(pieItems);
+    const pieNote = familyPie.slices.length && totalDebt ? '按正资产 ' + familyPie.totalText + ' 计算占比，另含负债 ' + cash(totalDebt) : '';
+    this.familyPieSlices = familyPie.slices;
+    const pieVersion = this.familyPieVersion = (this.familyPieVersion || 0) + 1;
     this.setData({
       liveFunds: hasLive ? { total: cash(liveTotal), summary: liveParts.join(' · '),
         jointTotal: cash(jointCents), jointRows,
         providentTotal: cash(providentCents), providentRows,
         members: memberLive,
-        debtTotal: cash(debtNet), debtRows } : null,
+        debtTotal: cash(debtNet), debtRows,
+        pie: familyPie.slices.length ? familyPie : null, pieNote } : null,
       worthTotal:worth?cash(worth.total.cents):'',worthCommon:worth?cash(worth.common.cents):'',
       worthAsOf:last?sheets[last].day:'',worthStale:!!last&&last!==m,
       role:book.coop?.roles?.[side]||'',selfName:names[side],partnerName:names[partner],
@@ -122,9 +144,26 @@ module.exports={
       funds:lines.map(x=>({key:x.key,name:x.name,canStop:book.self===x.author,due:x.next===m,
         current:x.paid?'已付 · 抵回 '+cash(x.release):'预留 '+cash(x.amount),
         sub:names[x.payer]+' · '+x.next+' 到期 '+cash(x.cents)}))
+    },()=>{
+      if(this.data.showLiveFunds&&familyPie.slices.length)this.paintFamilyPie(pieVersion);
     });
   },
-  toggleLiveFunds(){this.setData({showLiveFunds:!this.data.showLiveFunds})},
+  paintFamilyPie(version){
+    const slices=this.familyPieSlices;
+    if(!wx.createSelectorQuery||!slices?.length||version!==this.familyPieVersion)return;
+    wx.createSelectorQuery().in(this).select('#familyAssetPie').fields({node:true,size:true},box=>{
+      if(!box?.node||!box.width||version!==this.familyPieVersion)return;
+      assetPie.draw(box.node,box.width,wx.getWindowInfo?.().pixelRatio||2,slices,'家庭资产',slices.length+' 项');
+    }).exec();
+  },
+  toggleLiveFunds(){
+    const open=!this.data.showLiveFunds;
+    const version=this.familyPieVersion=(this.familyPieVersion||0)+1;
+    this.setData({showLiveFunds:open},()=>{
+      if(open&&this.familyPieSlices?.length)this.paintFamilyPie(version);
+    });
+  },
+  openAssets(){wx.navigateTo({url:'/statements/assets?month='+this.data.month})},
   editRole(){
     this.setData({editingRole:!this.data.editingRole,roleDraft:this.data.role});
   },

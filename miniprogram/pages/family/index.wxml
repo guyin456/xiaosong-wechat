@@ -111,6 +111,21 @@
             <view class="amount">{{liveFunds.total}} <view class="chevron"/></view>
           </button>
           <block wx:if="{{showLiveFunds}}">
+            <view wx:if="{{liveFunds.pie && liveFunds.pie.slices.length}}" class="family-chart">
+              <view class="chart-body">
+                <canvas type="2d" id="familyAssetPie" class="pie" aria-label="家庭资产占比饼状图"/>
+                <view class="chart-key">
+                  <view class="key-row" wx:for="{{liveFunds.pie.slices}}" wx:key="name">
+                    <view class="swatch" style="background:{{item.color}}"></view>
+                    <view class="key-info">
+                      <view class="row key-line"><text class="key-name">{{item.name}}</text><text class="key-share">{{item.share}}</text></view>
+                      <view class="hint key-val">{{item.value}}</view>
+                    </view>
+                  </view>
+                </view>
+              </view>
+              <view wx:if="{{liveFunds.pieNote}}" class="hint">{{liveFunds.pieNote}}</view>
+            </view>
             <view wx:if="{{liveFunds.jointRows.length}}" class="fund-side">
               <view class="row"><text>共同储蓄</text><text class="amount">{{liveFunds.jointTotal}}</text></view>
               <view class="fund-row row" wx:for="{{liveFunds.jointRows}}" wx:key="name">
@@ -140,19 +155,14 @@
               </view>
             </view>
           </block>
-          <button class="menu-row worth-link" bindtap="openWorth" disabled="{{busy}}">
-            <view class="row-note">月度资产盘点（含公积金/外债）{{worthTotal?' · '+worthTotal:''}}</view>
-            <view class="chevron"/>
-          </button>
         </block>
         <block wx:else>
-          <button class="menu-row" bindtap="openWorth" disabled="{{busy}}">
-            <view><view class="section-title">家庭资产</view>
-              <view class="row-note">{{worthAsOf?(worthStale?'上次盘点 ':'截至 ')+worthAsOf:'在「我的资金」添加账户后将自动汇总'}}</view>
+          <button class="menu-row" bindtap="openAssets" disabled="{{busy}}">
+            <view><view class="section-title">家庭资金汇总</view>
+              <view class="row-note">在「我的资金」添加账户后将自动汇总</view>
             </view>
-            <view class="amount">{{worthTotal || (archive?'查看':'去盘点')}} <view class="chevron"/></view>
+            <view class="amount">去添加 <view class="chevron"/></view>
           </button>
-          <view class="row-note" wx:if="{{worthTotal}}">其中共同净资产 {{worthCommon}}{{worthStale?' · 本月待核对':''}}</view>
         </block>
       </view>
     </block>
@@ -220,6 +230,11 @@
       </view>
       <view wx:if="{{hasHeld}}" class="row-note">另有 {{held}} 待付预留，暂未计入支出</view>
     </view>
+    <button wx:if="{{!archive}}" class="row family-jars" bindtap="openJars" disabled="{{busy}}">
+      <image class="cat-icon" src="/assets/categories/jar.svg"/>
+      <view class="line-name">家庭钱罐<view class="hint">{{jarCount ? '共同 ' + commonCount + ' 个 · 成员 ' + memberCount + ' 个' : '关联分类，查看彼此的钱罐'}}</view></view>
+      <view class="chevron"/>
+    </button>
     <view class="section"><text class="section-title">收支明细</text></view>
     <view id="details" class="switcher">
       <button class="{{tab === 'expenses' ? 'selected' : ''}}" data-tab="expenses" bindtap="switchTab">支出</button>
@@ -229,7 +244,7 @@
       <view class="hint blank" wx:if="{{tab === 'expenses' ? !rows.length : !records.length}}">{{tab === 'expenses' ? '本月暂无开销' : '本月暂无收入或历史存入'}}</view>
       <button class="menu-row" wx:for="{{tab === 'expenses' ? rows : records}}" wx:key="id" data-id="{{item.id}}" bindtap="inspect">
         <category-icon class="cat-icon" value="{{item.icon}}" label="{{item.name}}"/>
-        <view class="line-name">{{item.name}}<view class="row-note">{{item.note}}</view></view>
+        <view class="line-name">{{item.name}}<view class="row-note">{{item.note}}</view><view wx:if="{{item.route && !archive}}" class="route" data-jar="{{item.jar}}" catchtap="openJars">{{item.route}} <view class="chevron"/></view></view>
         <text class="amount">{{item.value}}</text><view class="chevron" wx:if="{{!archive}}"></view>
       </button>
     </view>
