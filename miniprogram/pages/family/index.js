@@ -391,13 +391,14 @@ Page({
     ui.toast('已更新家庭账本');
   },
   recordRefund(item) {
-    const remaining=item.cents-family.refunded(this.book.items,item.id);
-    if (remaining<=0) return ui.toast('这笔订单已全额退款。');
+    const returned=family.refunded(this.book.items,item.id);
+    const remaining=item.cents-returned;
     const today=CashPlan.today().slice(0,7);
-    this.compose('refund',String(remaining/100),null,item.name);
+    this.compose('refund',remaining>0?String(remaining/100):'',null,item.name);
     this.refundParent=item;
     this.setData({category:family.categoryOf(item),payer:item.payer,refundStart:item.month,refundMonth:today,
-      today,title:'退款 · '+item.name,hint:item.month+' 原单 '+currency(item.cents)+'，还可退 '+currency(remaining)});
+      today,title:'退款 · '+item.name,
+      hint:item.month+' 原单 '+currency(item.cents)+(returned>0?'，已退 '+currency(returned):'')+'（支持超过原金额）'});
   },
   changeEntry(item) {
     this.compose(item.kind,String(item.cents/100),null,item.name);
@@ -462,7 +463,7 @@ Page({
     if (!payment && (!this.book.paired || item.author === this.book.self || (repeat && item.owner === this.book.self)))
       choices.push([repeat ? '从本月起停用' : '删除记录', () => this.remove(item)]);
     if (['payment','expense'].includes(linked.kind) && linked.month<=CashPlan.today().slice(0,7)
-      && (!this.book.paired || linked.author===this.book.self) && family.refunded(this.book.items,linked.id)<linked.cents)
+      && (!this.book.paired || linked.author===this.book.self))
       choices.push(['记退款',()=>this.recordRefund(linked)]);
     if (!choices.length) return ui.toast('请由记录人修改这笔账。');
     wx.showActionSheet({ itemList: choices.map((option) => option[0]), success: (result) => choices[result.tapIndex][1]() });

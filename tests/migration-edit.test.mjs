@@ -642,7 +642,7 @@ test('jar editor persists separate private and family budgets, with private subc
   screen.onUnload();
 });
 
-test('refund editor links across months, caps multiple credits, follows the original jar and survives restart',async t=>{
+test('refund editor links across months, supports over-refunds, follows the original jar and survives restart',async t=>{
   const {load,page,api}=fixture(t);
   const store=load();
   await store.connect();
@@ -665,34 +665,42 @@ test('refund editor links across months, caps multiple credits, follows the orig
   second.searchOrders({detail:{value:'面馆'}});
   assert.equal(second.data.orders[0].balance,'¥35.38');
   second.pickOrder(tap({key}));
-  second.setData({date:'2025-05-10',amount:'35.39'});
-  await second.save();
-  assert.match(second.data.error,/可退/);
-  second.setData({amount:'35.38'});
+  second.setData({date:'2025-05-10',amount:'45.38'});
   await second.save();
   assert.equal(second.data.error,'');
   const reloaded=load();
   await reloaded.connect();
   const paid=page('pages/entry/index',{id:purchase.id});
   assert.equal(paid.data.purchase.full,true);
+  assert.equal(paid.data.purchase.over,'¥10');
   assert.equal(paid.data.purchase.returns.length,2);
   paid.setData({amount:'50'});
   await paid.save();
-  assert.match(paid.data.error,/已退/);
-  await paid.remove();
-  assert.match(paid.data.error,/解除关联/);
+  assert.equal(paid.data.error,'');
+  const paid2=page('pages/entry/index',{id:purchase.id});
+  assert.equal(paid2.data.purchase.over,'¥15.50');
+  paid2.setData({amount:'55.50'});
+  await paid2.save();
+  assert.equal(paid2.data.error,'');
+  const paid3=page('pages/entry/index',{id:purchase.id});
+  await paid3.remove();
+  assert.match(paid3.data.error,/解除关联/);
+  // Already over-refunded purchase stays selectable for additional refunds.
+  const extra=page('pages/entry/index',{refundOf:encodeURIComponent(key)});
+  assert.equal(extra.data.disabled,undefined);
+  assert.equal(extra.data.amount,'');
   const all=reloaded.checkedLedger().rows;
   assert.deepEqual(all.map(r=>r.categoryPath),Array(3).fill('餐饮 / 早餐'));
   const assignments=require('../miniprogram/lib/jars').assignments([{key:'test',name:'随心'}],all,{[key]:'test'});
   assert.deepEqual([...assignments.values()],['test','test','test']);
   const report=require('../miniprogram/lib/ledger-view');
-  assert.equal(report.totals(all).net,'¥0');
-  assert.equal(report.totals(all.filter(r=>r.date.startsWith('2025-05'))).net,'¥-55.50');
+  assert.equal(report.totals(all).net,'¥-10');
+  assert.equal(report.totals(all.filter(r=>r.date.startsWith('2025-05'))).net,'¥-65.50');
   const edit=page('pages/entry/index',{id:first.id});
-  assert.equal(edit.data.original.balance,'¥20.12');
+  assert.equal(edit.data.original.statusText,'已退 ¥45.38');
   edit.setData({amount:'10.01'});
   await edit.save();
-  assert.equal(reloaded.checkedLedger().rows[0].returnedCents,4539);
+  assert.equal(reloaded.checkedLedger().rows[0].returnedCents,5539);
   const detach=page('pages/entry/index',{id:second.id});
   detach.clearOrder();
   await detach.save();
@@ -767,7 +775,7 @@ test('shared refunds keep private details private and return to the original fix
   assert.equal((await api().familyGet({})).items.length,3);
 });
 
-test('family refund links validate across separate pages on add, edit and removal',async t=>{
+test('family refund links support over-refunds across separate pages on add, edit and removal',async t=>{
   const {api}=fixture(t);
   const seed=Array.from({length:193},(_,i)=>({kind:'expense',id:'order'+i,month:'2025-01',cents:7000,
     owner:'joint',payer:'a',name:'买菜',category:'餐饮'}));
@@ -775,13 +783,14 @@ test('family refund links validate across separate pages on add, edit and remova
   const change=async action=>book=await api().familyChange({id:book.id,revision:book.revision,change:action});
   const refund={type:'add',kind:'refund',month:'2025-03',id:'return1',name:'退款',cents:3200,owner:'joint',payer:'b',refundOf:'order0'};
   await change(refund);
-  await assert.rejects(change({...refund,id:'return2',cents:3801}),/可退/);
   await change({type:'edit',month:'2025-03',id:'return1',cents:4000});
-  await assert.rejects(change({...refund,id:'return2',cents:3001}),/可退/);
-  await change({...refund,id:'return2',cents:3000});
+  // Second refund exceeds original order amount (4000 + 5000 = 9000 > 7000).
+  await change({...refund,id:'return2',cents:5000});
   const stats=family.report(book,'2025-03');
-  assert.equal(stats.paidBy.a,-7000);
+  assert.equal(stats.paidBy.a,-9000);
   assert.equal(stats.paidBy.b,0);
+  // Original expense can also be edited below refunded total, but cannot be removed while linked.
+  await change({type:'edit',month:'2025-01',id:'order0',name:'买菜',cents:6000,payer:'a',category:'餐饮'});
   await assert.rejects(change({type:'remove',month:'2025-01',id:'order0'}),/关联退款/);
   for (const id of ['return1','return2']) await change({type:'remove',month:'2025-03',id});
   await change({type:'remove',month:'2025-01',id:'order0'});
@@ -1244,10 +1253,13 @@ test('the same calculator edits bills and notes and respects the linked refund b
   const refund=page('pages/entry/index',{refundOf:encodeURIComponent('manual:'+paid.id)});
   enterKeys(refund,'+0.01');
   await refund.save();
-  assert.match(refund.data.error,/超过/);
-  refund.amountKey(tap({key:'AC'}));
-  enterKeys(refund,'15÷2');
-  await refund.save();
+  assert.equal(refund.data.error,'');
+  assert.equal(store.notebook().rows.at(-1).cents,1201);
+  assert.equal(store.notebook().refunds['manual:'+refund.id],'manual:'+paid.id);
+  const editRefund=page('pages/entry/index',{id:refund.id});
+  editRefund.amountKey(tap({key:'AC'}));
+  enterKeys(editRefund,'15÷2');
+  await editRefund.save();
   assert.equal(store.notebook().rows.at(-1).cents,750);
   assert.equal(store.notebook().refunds['manual:'+refund.id],'manual:'+paid.id);
 });

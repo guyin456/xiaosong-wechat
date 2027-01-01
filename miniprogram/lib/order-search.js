@@ -91,7 +91,7 @@ function tokenScore(token, row, avail, refDate, fullText, compactText) {
   if (amt !== null && amt > 0) {
     if (row.cents === amt || avail === amt) best = Math.max(best, 80);
     else if ((row.cents / 100).toFixed(2).includes(token.replace(/[¥￥元块]/g, ''))) best = Math.max(best, 42);
-    else if (avail > amt && Math.abs(row.cents - amt) / row.cents <= 0.15) best = Math.max(best, 24);
+    else if (row.cents > 0 && Math.abs(row.cents - amt) / row.cents <= 0.15) best = Math.max(best, 24);
   }
 
   const clean = norm(token);
@@ -125,8 +125,9 @@ function contextScore(row, avail, ctx = {}) {
     } else if (avail > ctx.amountCents) {
       score += 22;
       tags.push('可部分退');
-    } else {
-      score -= 45;
+    } else if (ctx.amountCents > row.cents && row.cents > 0 && ctx.amountCents <= row.cents * 2) {
+      score += 8;
+      tags.push('超原单');
     }
   }
   if (ctx.walletId && row.fundId && row.fundId === ctx.walletId) {

@@ -28,8 +28,6 @@ function linkRefund(items,entry,id) {
   const parent=items.find(r=>r.id===id);
   if (!validKey(id) || !parent || !['expense','payment'].includes(parent.kind) || parent.month>entry.month)
     throw new Error('这笔退款需要关联当月或更早的家庭支出。');
-  const returned=refunded(items,id) - (items.find(r=>r.id===entry.id && r.refundOf===id)?.cents || 0);
-  if (entry.cents + returned > parent.cents) throw new Error('这笔退款超过家庭原订单的可退金额。');
   Object.assign(entry,{refundOf:id,name:parent.name,owner:parent.owner,payer:parent.payer,category:categoryOf(parent)});
 }
 function change(book, action, self, paired) {
@@ -67,7 +65,6 @@ function change(book, action, self, paired) {
         throw new Error('已有同名固定开销，请核对。');
     }
     if (item.refundOf) linkRefund(items,next,item.refundOf);
-    if (refunded(items,item.id)>cents) throw new Error('这笔支出金额不能小于已退款金额。');
     items[items.indexOf(item)] = next;
     return {...shared,goal:book.goal,items};
   }

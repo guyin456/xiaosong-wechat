@@ -34,7 +34,7 @@ function attach(rows, links = {}) {
     if (!row.chosenCategory && row.order && !row.manualId && row.category) row.reportCategory=row.category;
     if (key !== undefined) {
       const paid = byKey.get(key);
-      if (paid && paid.date <= row.date && row.cents <= available(paid)) connect(row,paid);
+      if (paid && paid.date <= row.date) connect(row,paid);
       else if (key) row.refundIssue = true;
       continue;
     }
@@ -55,7 +55,7 @@ function attach(rows, links = {}) {
   }
   if (migrated.length) require('./qing-refunds').match(rows,migrated,available,connect);
   for (const row of rows) {
-    if (row.fullRefund && row.reportKind === 'review' && row.returnedCents === row.cents) {
+    if (row.fullRefund && row.reportKind === 'review' && row.returnedCents >= row.cents) {
       row.reportKind = 'expense';
       row.reason = '';
     }

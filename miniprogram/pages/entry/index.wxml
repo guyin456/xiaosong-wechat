@@ -7,9 +7,9 @@
       <button wx:for="{{orders}}" wx:key="key" class="menu-row" data-key="{{item.key}}" bindtap="pickOrder">
         <category-icon class="cat-icon" value="{{item.icon}}" label="{{item.category}}"/>
         <view class="order-body"><view class="order-name">{{item.label}}</view><view class="row-note">{{item.date}} · {{item.source}}</view><view wx:if="{{item.matchTag}}" class="match-tag">{{item.matchTag}}</view></view>
-        <view class="order-money">{{item.amount}}<view class="row-note">可退 {{item.balance}}</view></view>
+        <view class="order-money">{{item.amount}}<view class="row-note">{{item.statusText}}</view></view>
       </button>
-      <view wx:if="{{!orders.length}}" class="hint no-orders">没有找到可退款的支出，请核对搜索词和退款日期。</view>
+      <view wx:if="{{!orders.length}}" class="hint no-orders">没有找到可关联的支出，请核对搜索词和退款日期。</view>
     </view>
     <button wx:if="{{hasMoreOrders}}" class="link wide" bindtap="moreOrders">查看更多</button>
   </block>
@@ -72,9 +72,9 @@
   <block wx:else>
   <view wx:if="{{kind==='expense' && purchase}}" class="sheet list-sheet returns">
     <view class="row order-bar">
-      <view><view class="amount">{{purchase.full ? '已全额退款' : '还可退 ' + purchase.balance}}</view>
+      <view><view class="amount">{{purchase.over ? '已超原单退 ' + purchase.over : purchase.full ? '已全额退款' : '未退 ' + purchase.balance}}</view>
         <view class="row-note" wx:if="{{purchase.returns.length}}">已退 {{purchase.returned}} · {{purchase.returns.length}} 笔</view></view>
-      <button wx:if="{{!purchase.full}}" class="secondary small" data-key="{{purchase.key}}" data-refund="{{true}}" disabled="{{busy}}" bindtap="visitRecord">记退款</button>
+      <button class="secondary small" data-key="{{purchase.key}}" data-refund="{{true}}" disabled="{{busy}}" bindtap="visitRecord">记退款</button>
     </view>
     <button wx:for="{{purchase.returns}}" wx:key="key" class="menu-row" data-key="{{item.key}}" bindtap="visitRecord">
       <view class="order-body"><view class="order-name">{{item.label}}</view><view class="hint">{{item.date}} · 退款</view></view>
@@ -98,9 +98,9 @@
     <button wx:if="{{original}}" class="menu-row" data-key="{{original.key}}" bindtap="visitRecord">
       <category-icon class="cat-icon" value="{{original.icon}}" label="{{original.category}}"/>
       <view class="order-body"><view class="order-name">{{original.label}}</view><view class="row-note">{{original.date}} · {{original.amount}}</view></view>
-      <view class="order-money">可退 {{original.balance}}</view><view class="chevron"/>
+      <view class="order-money">{{original.returned ? original.statusText : '原单 ' + original.amount}}</view><view class="chevron"/>
     </button>
-    <view wx:if="{{original}}" class="row"><text class="hint">退款按到账日冲减支出</text><button class="link unlink" bindtap="clearOrder" disabled="{{busy}}">解除关联</button></view>
+    <view wx:if="{{original}}" class="row"><text class="hint">退款按到账日冲减支出（支持超过原金额）</text><button class="link unlink" bindtap="clearOrder" disabled="{{busy}}">解除关联</button></view>
   </view>
   <view class="sheet list-sheet options">
     <block wx:if="{{imported}}">
