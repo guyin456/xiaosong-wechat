@@ -213,8 +213,9 @@ test('real controllers bind WeChat-paid income and spending to a card, and resto
     const form=await page('pages/entry/index',{date:day});
     form.select(tap({key:'kind',value:kind}));
     form.setData({note,amount});
-    form.wallet(change(1));
+    form.wallet(change(0));
     assert.equal(form.data.walletNames[form.data.walletIndex],'工资卡');
+    assert.equal(form.data.channel,'bank');
     form.previewJar();
     await form.save();
     assert.equal(form.data.error,'');

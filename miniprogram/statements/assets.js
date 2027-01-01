@@ -1,6 +1,29 @@
 const store=require('../lib/store'),ui=require('../lib/ui'),finance=require('../lib/finance-tools');
 const {cash}=require('../lib/ledger-view'),{CashPlan}=require('../lib/engine');
 const channels=['','wechat','alipay','bank','cash'];
+const accountKinds=[
+  {label:'微信',channel:'wechat',credit:false,preset:'微信',hint:'微信'},
+  {label:'支付宝',channel:'alipay',credit:false,preset:'支付宝',hint:'支付宝'},
+  {label:'储蓄卡',channel:'bank',credit:false,preset:'',hint:'如招商银行、工资卡'},
+  {label:'信用卡',channel:'bank',credit:true,preset:'',hint:'如招行信用卡'},
+  {label:'余额宝',channel:'',credit:false,preset:'余额宝',hint:'余额宝'},
+  {label:'小荷包',channel:'',credit:false,preset:'小荷包',hint:'如小荷包、共同存款'},
+  {label:'现金',channel:'cash',credit:false,preset:'现金',hint:'现金'},
+  {label:'公积金',channel:'',credit:false,preset:'公积金',hint:'如上海公积金'},
+  {label:'其他账户',channel:'',credit:false,preset:'',hint:'如券商、定期存款'},
+];
+function inferKind(a){
+  if(!a)return 0;
+  if(a.credit)return 3;
+  if(a.channel==='wechat')return 0;
+  if(a.channel==='alipay')return 1;
+  if(a.channel==='bank')return 2;
+  if(a.channel==='cash')return 6;
+  if(/余额宝/.test(a.name))return 4;
+  if(/小荷包/.test(a.name))return 5;
+  if(/公积金/.test(a.name))return 7;
+  return 8;
+}
 function cents(raw,optional=false){
   const value=String(raw??'').trim();
   if(!value&&optional)return 0;
@@ -8,7 +31,8 @@ function cents(raw,optional=false){
   return Math.round(Number(value)*100);
 }
 Page({
-  data:{channelNames:['不自动匹配','微信','支付宝','银行卡','现金'],busy:false,error:'',mode:'',parts:[],selected:0,
+  data:{channelNames:['不自动匹配','微信','支付宝','银行卡','现金'],kindNames:accountKinds.map(k=>k.label),kindIndex:0,nameHint:accountKinds[0].hint,
+    busy:false,error:'',mode:'',parts:[],selected:0,
     types:['普通账户','信用卡'],expenseModes:['不报销','待报销','部分到账','全部到账'],showMissingList:false,showMore:false},
   async onLoad(options={}){
     this.scope=store.agentScope();
@@ -38,9 +62,7 @@ Page({
     this.missing=missing.slice().sort((a,b)=>b.date.localeCompare(a.date));
     const names=list.map(x=>x.name);
     const accounts=list.map(a=>{
-      const parts=[];
-      if(a.credit)parts.push('信用卡');
-      if(a.channel)parts.push(this.data.channelNames[channels.indexOf(a.channel)]);
+      const parts=[accountKinds[inferKind(a)].label];
       const netOut=a.expense-a.refund;
       if(a.income)parts.push('收 '+cash(a.income));
       if(netOut>0)parts.push('支 '+cash(netOut));
@@ -48,7 +70,7 @@ Page({
       if(a.incoming||a.outgoing)parts.push('周转 '+cash(a.incoming-a.outgoing));
       const check=a.check==null||a.asOf>day?'':a.asOf+' · '+(a.check===a.atCheck?'已对平':'差额 '+cash(a.check-a.atCheck));
       return {id:a.id,name:a.name,value:cash(a.balance),credit:a.credit,day:a.day,
-        meta:parts.join(' · ')||(a.day+' 起'),check};
+        meta:parts.join(' · '),check};
     });
     this.setData({month,dayEnd:day,deposit:cash(deposit),debt:debt?cash(debt):'',prior,
       earlier,earlierMonth:earlier?report.pending.filter(r=>!r.date.startsWith(month)).map(r=>r.date.slice(0,7)).sort().pop():'',
@@ -103,12 +125,41 @@ Page({
     if(k.startsWith('parts['))this.remaining();
   },
   select(e){this.setData({[e.currentTarget.dataset.field]:Number(e.detail.value),error:''})},
+  selectKind(e){
+    const idx=Number(e.detail.value);
+    const kind=accountKinds[idx];
+    if(!kind)return;
+    const prev=accountKinds[this.data.kindIndex];
+    const current=this.data.name.trim();
+    const shouldReplace=!this.data.id&&(!current||current===prev?.preset);
+    this.setData({
+      kindIndex:idx,
+      nameHint:kind.hint,
+      type:kind.credit?1:0,
+      channel:channels.indexOf(kind.channel),
+      ...(shouldReplace&&{name:kind.preset}),
+      error:'',
+    });
+  },
   add(e){
     const a=this.accounts.find(x=>x.id===e.currentTarget.dataset.id);
     const opposite=!!a&&a.opening*(a.credit?-1:1)<0;
     const hasCheck=a?.check!=null;
-    this.setData({mode:'account',holding:!!a?.holding,detach:false,id:a?.id||'',name:a?.name||'',day:a?.day||this.month+'-01',
-      currentMode:false,opposite,opening:a?String(Math.abs(a.opening)/100):'',type:a?.credit?1:0,channel:a?channels.indexOf(a.channel):0,
+    let kindIndex;
+    if(a){
+      kindIndex=inferKind(a);
+    }else{
+      const used=new Set(this.accounts.map(x=>x.name));
+      kindIndex=accountKinds.findIndex(k=>k.preset&&!used.has(k.preset));
+      if(kindIndex<0)kindIndex=2;
+    }
+    const kind=accountKinds[kindIndex];
+    this.setData({mode:'account',holding:!!a?.holding,detach:false,id:a?.id||'',
+      kindIndex,nameHint:kind.hint,
+      name:a?a.name:kind.preset,day:a?.day||this.month+'-01',
+      currentMode:false,opposite,opening:a?String(Math.abs(a.opening)/100):'',
+      type:a?(a.credit?1:0):(kind.credit?1:0),
+      channel:a?channels.indexOf(a.channel):channels.indexOf(kind.channel),
       asOf:a?.asOf||this.data.today,statement:hasCheck?String(Math.abs(a.check)/100):'',
       showMore:opposite||hasCheck||!!a?.holding,error:''});
   },

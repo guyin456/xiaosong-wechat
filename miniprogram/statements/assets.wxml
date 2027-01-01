@@ -64,9 +64,8 @@
     <button wx:if="{{id}}" class="link" bindtap="viewActivity" disabled="{{busy}}">本月流水 <view class="chevron"/></button>
    </view>
    <view class="sheet">
-    <view class="row">账户名称<input placeholder="如招商银行、余额宝、微信" maxlength="20" data-field="name" value="{{name}}" bindinput="field"/></view>
-    <picker range="{{types}}" value="{{type}}" data-field="type" bindchange="select"><view class="row">账户类型<text>{{types[type]}} ›</text></view></picker>
-    <picker range="{{channelNames}}" value="{{channel}}" data-field="channel" bindchange="select"><view class="row">自动匹配<text>{{channelNames[channel]}} ›</text></view></picker>
+    <picker range="{{kindNames}}" value="{{kindIndex}}" bindchange="selectKind"><view class="row">账户类型<text>{{kindNames[kindIndex]}} ›</text></view></picker>
+    <view class="row">账户名称<input placeholder="{{nameHint}}" maxlength="20" data-field="name" value="{{name}}" bindinput="field"/></view>
     <picker mode="date" end="{{today}}" value="{{day}}" data-field="day" bindchange="field"><view class="row">起算日<text>{{day}} ›</text></view></picker>
     <view class="row">
       <text>{{currentMode?'当前':'期初'}}{{type?(opposite?'溢缴款':'欠款'):(opposite?'透支':'余额')}}</text>

@@ -12,6 +12,16 @@ const keys=['7','8','9','÷','4','5','6','×','1','2','3','−','.','0','⌫','+
 const spoken={'÷':'除以','×':'乘以','−':'减','+':'加','⌫':'退格','.':'小数点'};
 const optionsList = () => toOptions({...kinds,transfer:'划转',review:'待核对'});
 const preference = (scope) => 'squirrel-channel-' + scope;
+const walletPreference = (scope) => 'squirrel-wallet-' + scope;
+function inferChannel(account) {
+  if (!account) return 'any';
+  if (account.channel) return account.channel;
+  if (/支付宝|余额宝|小荷包|花呗/.test(account.name)) return 'alipay';
+  if (/微信|零钱/.test(account.name)) return 'wechat';
+  if (/现金/.test(account.name)) return 'cash';
+  if (/银行|卡/.test(account.name)) return 'bank';
+  return 'any';
+}
 Page({
   ...require('./refund')(store),
   data: {
@@ -159,25 +169,67 @@ Page({
     this.previewJar();
   },
   initWallet(row){
-    this.walletId=finance.explicit(this.rules,row);
+    if(this.bill){
+      this.walletId=finance.explicit(this.rules,row);
+      return this.updateWallet();
+    }
+    if(!this.wallets?.length){
+      this.walletId='';
+      return this.updateWallet();
+    }
+    if(this.old){
+      this.walletId=finance.explicit(this.rules,row)||
+        finance.resolveAccount(this.rules,{source:'manual',channel:this.old.channel,date:this.old.date},this.wallets)||'';
+      return this.updateWallet();
+    }
+    const date=this.data.date;
+    const eligible=this.wallets.filter(a=>a.day<=date);
+    const savedId=wx.getStorageSync(walletPreference(this.scope));
+    const picked=eligible.find(a=>a.id===savedId)||
+      eligible.find(a=>a.channel===this.data.channel)||
+      eligible[0];
+    this.walletId=picked?.id||'';
+    this.walletEdited=!!picked;
+    if(picked){
+      const channel=inferChannel(picked);
+      this.setData({channel,channelIndex:this.data.channels.findIndex(c=>c.key===channel),channelName:channels[channel]});
+    }
     this.updateWallet();
   },
   updateWallet(){
     if(!this.wallets?.length)return this.setData({walletNames:[],walletIndex:0});
-    const {channel,date}=this.data;
-    const source=this.bill||{source:'manual',channel,date};
-    const linked=this.order&&finance.resolveAccount(this.rules,this.order,this.wallets);
-    const automatic=linked||finance.resolveAccount({...this.rules,bindings:null},{...source,date},this.wallets);
-    const matched=this.wallets.find(a=>a.id===automatic);
-    const pick=this.wallets.findIndex(x=>x.id===this.walletId)+1;
-    const names=[matched?'自动 · '+matched.name:'待分配',...this.wallets.map(a=>a.name)];
-    this.setData({walletNames:names,walletIndex:pick});
+    if(this.bill){
+      const {channel,date}=this.data;
+      const linked=this.order&&finance.resolveAccount(this.rules,this.order,this.wallets);
+      const automatic=linked||finance.resolveAccount({...this.rules,bindings:null},{...this.bill,date},this.wallets);
+      const matched=this.wallets.find(a=>a.id===automatic);
+      const pick=this.wallets.findIndex(x=>x.id===this.walletId)+1;
+      const names=[matched?'自动 · '+matched.name:'待分配',...this.wallets.map(a=>a.name)];
+      return this.setData({walletNames:names,walletIndex:pick});
+    }
+    const names=[...this.wallets.map(a=>a.name),'暂不关联账户'];
+    const idx=this.wallets.findIndex(x=>x.id===this.walletId);
+    this.setData({walletNames:names,walletIndex:idx>=0?idx:this.wallets.length});
   },
   wallet(e){
     const index=Number(e.detail.value);
-    this.walletId=this.wallets[index-1]?.id||'';
+    if(this.bill){
+      this.walletId=this.wallets[index-1]?.id||'';
+      this.walletEdited=true;
+      this.setData({formChanged:true,error:''});
+      return this.updateWallet();
+    }
+    const chosen=this.wallets[index];
+    this.walletId=chosen?.id||'';
     this.walletEdited=true;
-    this.setData({formChanged:true,error:''});
+    const channel=chosen?inferChannel(chosen):'any';
+    this.setData({
+      channel,
+      channelIndex:this.data.channels.findIndex(c=>c.key===channel),
+      channelName:channels[channel],
+      formChanged:true,
+      error:'',
+    });
     this.updateWallet();
   },
   bindWallet(draft,row){
@@ -545,7 +597,10 @@ Page({
       return;
     }
     try{ if(store.failedDraft()?.id===row.id)store.failedDraft(null); }catch{}
-    try { wx.setStorageSync(preference(this.scope), channel); } catch {}
+    try {
+      wx.setStorageSync(preference(this.scope), channel);
+      if (this.walletId) wx.setStorageSync(walletPreference(this.scope), this.walletId);
+    } catch {}
     const event = this.getOpenerEventChannel?.();
     event?.emit?.('saved', date.slice(0,7));
     if (!this.family && sharing && kind === 'expense') {

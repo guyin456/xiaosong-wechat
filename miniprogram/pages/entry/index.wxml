@@ -103,16 +103,18 @@
     <view wx:if="{{original}}" class="row"><text class="hint">退款按到账日冲减支出</text><button class="link unlink" bindtap="clearOrder" disabled="{{busy}}">解除关联</button></view>
   </view>
   <view class="sheet list-sheet options">
-    <view wx:if="{{imported}}" class="row option"><image class="small-icon" src="/assets/pine/pay.svg" aria-hidden="true"/><text>{{source}}</text><text class="merchant">{{merchant}}</text></view>
+    <block wx:if="{{imported}}">
+      <view class="row option"><image class="small-icon" src="/assets/pine/pay.svg" aria-hidden="true"/><text>{{source}}</text><text class="merchant">{{merchant}}</text></view>
+      <picker wx:if="{{walletNames.length && (kind==='expense'||kind==='income'||kind==='refund')}}" range="{{walletNames}}" value="{{walletIndex}}" bindchange="wallet">
+        <view class="row option"><image class="small-icon" src="/assets/pine/book.svg" aria-hidden="true"/><text>归属账户</text><view class="merchant">{{walletNames[walletIndex]}} <view class="chevron"/></view></view>
+      </picker>
+    </block>
+    <picker wx:elif="{{walletNames.length}}" range="{{walletNames}}" value="{{walletIndex}}" bindchange="wallet">
+      <view class="row option"><image class="small-icon" src="/assets/pine/pay.svg" aria-hidden="true"/><text>{{kind === 'expense' ? '付款账户' : kind === 'income' ? '收款账户' : '退回账户'}}</text><view class="merchant">{{walletNames[walletIndex]}} <view class="chevron"/></view></view>
+    </picker>
     <picker wx:else range="{{channels}}" range-key="label" value="{{channelIndex}}" bindchange="channel">
       <view class="row option"><image class="small-icon" src="/assets/pine/pay.svg" aria-hidden="true"/><text>{{kind === 'expense' ? '支付方式' : '收款方式'}}</text><view>{{channelName}} <view class="chevron"></view></view></view>
     </picker>
-    <picker wx:if="{{walletNames.length && (kind==='expense'||kind==='income'||kind==='refund')}}" range="{{walletNames}}" value="{{walletIndex}}" bindchange="wallet">
-      <view class="row option"><image class="small-icon" src="/assets/pine/book.svg" aria-hidden="true"/><text>资金账户</text><view class="merchant">{{walletNames[walletIndex]}} <view class="chevron"/></view></view>
-    </picker>
-    <button wx:elif="{{!waiting && (kind==='expense'||kind==='income'||kind==='refund')}}" class="row option" bindtap="openFunds" disabled="{{busy}}">
-      <image class="small-icon" src="/assets/pine/book.svg" aria-hidden="true"/><text>资金账户</text><view>去设置 <view class="chevron"/></view>
-    </button>
     <view wx:if="{{original}}" class="row option"><image class="small-icon" src="/assets/pine/grid.svg" aria-hidden="true"/><text>跟随原分类</text><text class="merchant">{{category}}</text></view>
     <button wx:else class="row option category" bindtap="category" disabled="{{busy || waiting}}">
       <image class="small-icon" src="/assets/pine/grid.svg" aria-hidden="true"/><text>分类</text><view class="row"><category-icon wx:if="{{category && icon || autoIcon}}" class="cat-icon" value="{{category ? icon : autoIcon}}" label="{{category || autoCategory}}"/><text>{{category || autoCategory || '自动分类'}}</text> <view class="chevron"></view></view>

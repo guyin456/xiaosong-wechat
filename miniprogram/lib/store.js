@@ -581,6 +581,7 @@ function purge(scope) {
     wx.removeStorageSync(prefix + name);
   for (const key of keys()) if (key.startsWith(prefix)) wx.removeStorageSync(key);
   wx.removeStorageSync('squirrel-channel-' + scope);
+  wx.removeStorageSync('squirrel-wallet-' + scope);
 }
 function device() {
   currentFamily = familySnapshot = null;
@@ -600,7 +601,7 @@ function clearCloud() {
   const scope = agentScope();
   device();
   if (scope !== 'device') purge(scope);
-  for (const name of keys()) if (/^(?:squirrel-v1-wx-[a-f0-9]{32}-|squirrel-channel-wx-[a-f0-9]{32}$)/.test(name))
+  for (const name of keys()) if (/^(?:squirrel-v1-wx-[a-f0-9]{32}-|squirrel-(?:channel|wallet)-wx-[a-f0-9]{32}$)/.test(name))
     wx.removeStorageSync(name);
 }
 function clearLocal() {
