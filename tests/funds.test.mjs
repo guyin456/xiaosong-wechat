@@ -939,4 +939,37 @@ test('3-tier assets isolate daily accounts, savings/housing, and independent deb
   assert.equal(host.data.liveFunds.pie.slices[0].name,'公积金');
   assert.match(host.data.liveFunds.pieNote,/另含负债 ¥500/);
   assert.doesNotMatch(JSON.stringify(await partner.familyGet()),/期初外债|转回招行/);
+  // 6) Family custom time range aggregates both members' income/spending & category pie while keeping liveFunds latest
+  const prevMonth=require('../miniprogram/lib/saving-goal').offset(curMonth,-1);
+  const pBook=await partner.familyGet();
+  const c1=await partner.familyChange({id:pBook.id,revision:pBook.revision,change:{
+    type:'add',id:'exp_p_prev1',kind:'expense',month:prevMonth,cents:60000,name:'聚餐',category:'餐饮',owner:'joint',payer:'b'}});
+  const c2=await partner.familyChange({id:c1.id,revision:c1.revision,change:{
+    type:'add',id:'inc_p_prev1',kind:'receipt',month:prevMonth,cents:500000,name:'月薪',owner:'b',payer:'b'}});
+  await partner.familyChange({id:c2.id,revision:c2.revision,change:{
+    type:'add',id:'exp_p_cur1',kind:'expense',month:curMonth,cents:40000,name:'打车',category:'交通出行',owner:'joint',payer:'b'}});
+  await host.refresh();
+  const hBook=host.book;
+  await host.commit({type:'add',id:'exp_h_cur1',kind:'expense',month:curMonth,cents:20000,name:'买菜',category:'餐饮',owner:'joint',payer:'a'});
+  // Apply custom range covering prevMonth ~ curMonth
+  host.toggleRange();
+  host.pickPeriod(tap({key:'custom'}));
+  host.editRangeMonth({currentTarget:{dataset:{field:'rangeStart'}},detail:{value:prevMonth}});
+  host.editRangeMonth({currentTarget:{dataset:{field:'rangeEnd'}},detail:{value:curMonth}});
+  host.applyCustomRange();
+  assert.equal(host.data.isMultiMonth,true);
+  assert.equal(host.data.paid,'¥1,200');
+  assert.equal(host.data.income,'¥5,000');
+  const partnerSummary=host.data.members.find(m=>m.side==='b');
+  assert.equal(partnerSummary.paid,'¥1,000');
+  assert.equal(partnerSummary.received,'¥5,000');
+  // Switch category pie to partner ('b'): 餐饮 600 (60%) + 交通出行 400 (40%)
+  host.pickSpendWho(tap({who:'b'}));
+  assert.equal(host.data.spendCategories.length,2);
+  assert.equal(host.data.spendCategories[0].name,'餐饮');
+  assert.equal(host.data.spendCategories[0].share,'60%');
+  assert.equal(host.data.spendCategories[1].name,'交通出行');
+  assert.equal(host.data.spendCategories[1].share,'40%');
+  // Live funds remain latest even under custom historical range
+  assert.equal(host.data.liveFunds.total,'¥77,500');
 });

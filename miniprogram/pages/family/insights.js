@@ -4,6 +4,69 @@ const family=require('../../lib/family');
 const ui=require('../../lib/ui');
 const store=require('../../lib/store');
 const assetPie=require('../../lib/asset-pie');
+const {offset}=require('../../lib/saving-goal');
+const {tone}=require('../../lib/icons');
+const {tones}=require('../../lib/accents');
+
+function enumerateMonths(start,end){
+  if(!start||!end||start>end)return [];
+  const list=[];
+  let cur=start;
+  while(cur<=end&&list.length<60){
+    list.push(cur);
+    cur=offset(cur,1);
+  }
+  return list;
+}
+function resolveMonths(book,month,periodKey,rangeStart,rangeEnd,todayMonth){
+  if(periodKey==='last')return [offset(todayMonth,-1)];
+  if(periodKey==='three')return enumerateMonths(offset(todayMonth,-2),todayMonth);
+  if(periodKey==='six')return enumerateMonths(offset(todayMonth,-5),todayMonth);
+  if(periodKey==='year')return enumerateMonths(todayMonth.slice(0,4)+'-01',todayMonth);
+  if(periodKey==='all'){
+    const ms=[...new Set((book.items||[]).map(r=>r.month).filter(Boolean))].sort();
+    return ms.length?ms:[todayMonth];
+  }
+  if(periodKey==='custom'&&rangeStart&&rangeEnd&&rangeStart<=rangeEnd){
+    return enumerateMonths(rangeStart,rangeEnd);
+  }
+  return [month];
+}
+function formatPeriodLabel(periodKey,months){
+  const fmt=m=>m.slice(0,4)+' 年 '+Number(m.slice(5))+' 月';
+  if(periodKey==='all')return months.length>1?'全部（'+months[0]+' ~ '+months[months.length-1]+'）':'全部时间';
+  if(months.length===1)return fmt(months[0]);
+  if(periodKey==='three')return '近 3 个月';
+  if(periodKey==='six')return '近 6 个月';
+  if(periodKey==='year')return months[0].slice(0,4)+' 年至今';
+  return months[0]+' ~ '+months[months.length-1];
+}
+function buildSpendBreakdown(expenses,who){
+  const map=new Map();
+  let total=0;
+  for(const r of expenses){
+    if(!r.payment)continue;
+    if(who!=='all'&&r.payment.payer!==who)continue;
+    const cat=r.kind==='fixed'?'固定开销':family.categoryOf(r);
+    map.set(cat,(map.get(cat)||0)+r.amount);
+    total+=r.amount;
+  }
+  const positive=[...map.entries()].filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]);
+  const posTotal=positive.reduce((n,[,v])=>n+v,0);
+  const rawItems=positive.map(([name,cents])=>({name,cents,tone:tone(name,'expense')}));
+  const pie=assetPie.buildSlices(rawItems);
+  const max=positive[0]?.[1]||1;
+  const rows=positive.map(([name,cents])=>{
+    const pct=posTotal?cents*100/posTotal:0;
+    const color=(tones[tone(name,'expense')]||tones.slate).mark;
+    return {
+      name,cents,value:cash(cents),color,
+      share:pct<0.1?'<0.1%':Number(pct.toFixed(1))+'%',
+      width:Math.max(4,Math.round(cents*100/max)),
+    };
+  });
+  return {total:cash(total),pie:pie.slices.length?pie:null,rows};
+}
 function summary(book,m,annual){
   const months=annual?Array.from({length:12},(_,i)=>m.slice(0,5)+String(i+1).padStart(2,'0')):[m];
   const values=new Map(),total=[0,0,0],income=[0,0,0];
@@ -24,7 +87,9 @@ function summary(book,m,annual){
     ...[...values].sort((a,b)=>b[1][2]-a[1][2]).map(([name,sums])=>({name,nums:sums.map(cash)}))];
 }
 module.exports={
-  insights(book,stats,budget){
+  resolveMonths,
+  formatPeriodLabel,
+  insights(book,stats,budget,rangeExpenses){
     const m=this.data.month;
     const {pending,decisions}=plan.matches(book,m);
     const view=x=>({...x,key:x.ref+'|'+x.other,value:cash(x.cents)});
@@ -38,7 +103,12 @@ module.exports={
     const assets=book.coop?.assets||{},side=book.self,partner=family.other(side);
     const sharedAssets=[side,partner].filter(k=>assets[k]).map(k=>({side:k,name:names[k],
       day:assets[k].day,value:cash(assets[k].cents)}));
-    const { tones } = require('../../lib/accents');
+    const who=['all',side,partner].includes(this.data.spendWho)?this.data.spendWho:'all';
+    const spendView=buildSpendBreakdown(rangeExpenses||stats.expenses,who);
+    this.spendPieSlices=spendView.pie?.slices||[];
+    const spendVersion=this.spendPieVersion=(this.spendPieVersion||0)+1;
+    const spendTitle=who==='all'?'合计支出':names[who]+'支出';
+    this.spendPieTitle=spendTitle;
     const live = book.coop?.live || {};
     const tierOf = a => {
       if (a.tier && ['daily', 'savings', 'provident'].includes(a.tier)) return a.tier;
@@ -134,6 +204,7 @@ module.exports={
     const jointRows = [...jointLegacy.values()];
     const jointCents = sum(jointRows);
     this.setData({
+      spendWho:who,spendPie:spendView.pie,spendCategories:spendView.rows,spendTotal:spendView.total,
       liveFunds: hasLive ? {
         total: cash(liveTotal),
         summary: groups.map(g => g.title + ' ' + g.total).join(' · '),
@@ -164,7 +235,22 @@ module.exports={
         sub:names[x.payer]+' · '+x.next+' 到期 '+cash(x.cents)}))
     },()=>{
       if(this.data.showLiveFunds&&familyPie.slices.length)this.paintFamilyPie(pieVersion);
+      if(this.spendPieSlices?.length)this.paintSpendPie(spendVersion);
     });
+  },
+  paintSpendPie(version){
+    const slices=this.spendPieSlices;
+    if(!wx.createSelectorQuery||!slices?.length||version!==this.spendPieVersion)return;
+    wx.createSelectorQuery().in(this).select('#familySpendPie').fields({node:true,size:true},box=>{
+      if(!box?.node||!box.width||version!==this.spendPieVersion)return;
+      assetPie.draw(box.node,box.width,wx.getWindowInfo?.().pixelRatio||2,slices,this.spendPieTitle||'支出占比',slices.length+' 类');
+    }).exec();
+  },
+  pickSpendWho(e){
+    const who=e.currentTarget.dataset.who;
+    if(!who||who===this.data.spendWho||!this.book)return;
+    this.setData({spendWho:who});
+    this.paint(this.book);
   },
   paintFamilyPie(version){
     const slices=this.familyPieSlices;

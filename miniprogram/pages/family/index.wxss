@@ -79,3 +79,51 @@
 .owner-pill.joint { background: var(--soft); color: var(--primary); }
 .cat-item-val { font-size: 27rpx; font-weight: 560; color: var(--deep); flex: none; }
 .cat-item-val.owed { color: var(--danger); }
+
+.period-btn { padding: 0; background: transparent; min-height: 76rpx; }
+.period-btn .chevron { transform: rotate(135deg); margin-top: -5rpx; }
+.period-btn .chevron.open { transform: rotate(-45deg); margin-top: 5rpx; }
+.range-sheet { padding: 22rpx 26rpx 26rpx; margin-bottom: 18rpx; }
+.range-tip { margin: 8rpx 0 16rpx; }
+.range-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12rpx; }
+.page .range-grid button { padding: 16rpx 4rpx; font-size: 25rpx; background: var(--paper); color: var(--deep); border-radius: 18rpx; min-height: auto; }
+.page .range-grid button.selected { background: var(--primary); color: var(--surface); }
+.custom-months { margin: 20rpx 0 18rpx; gap: 14rpx; }
+.custom-months picker { flex: 1; }
+.month-pick-box { padding: 16rpx 18rpx; border: 2rpx solid var(--line); border-radius: 18rpx; background: var(--surface); }
+.pick-val { font-size: 27rpx; font-weight: 580; color: var(--deep); margin-top: 4rpx; display: flex; align-items: center; justify-content: space-between; }
+
+.live-caption-row { display: flex; align-items: center; gap: 10rpx; }
+.live-now-tag { font-size: 20rpx; padding: 2rpx 10rpx; border-radius: 999rpx; background: var(--soft); color: var(--primary); font-weight: 580; }
+
+.flow-card { padding: 26rpx 26rpx 24rpx; }
+.flow-total-bar { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 14rpx; padding-bottom: 22rpx; border-bottom: 1rpx solid var(--line); }
+.flow-metric { min-width: 0; }
+.flow-big { font-size: 38rpx; font-weight: 660; color: var(--deep); margin-top: 4rpx; overflow-wrap: anywhere; }
+.flow-sub { font-size: 30rpx; font-weight: 600; color: var(--deep); margin-top: 10rpx; overflow-wrap: anywhere; }
+.flow-sub.primary, .member-flow-amt.primary { color: var(--primary); }
+.member-flow-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14rpx; margin-top: 20rpx; }
+.member-flow-card { background: var(--paper); border-radius: 20rpx; padding: 18rpx 20rpx; }
+.member-flow-head { display: flex; align-items: center; gap: 10rpx; margin-bottom: 12rpx; }
+.member-dot { width: 14rpx; height: 14rpx; border-radius: 50%; flex: none; }
+.member-dot.self { background: var(--mint-mark); }
+.member-dot.partner { background: var(--rose-mark); }
+.member-flow-name { font-size: 27rpx; font-weight: 620; color: var(--deep); }
+.member-flow-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8rpx; margin-top: 8rpx; font-size: 24rpx; }
+.member-flow-amt { font-size: 26rpx; font-weight: 600; color: var(--deep); overflow-wrap: anywhere; text-align: right; }
+
+.spend-breakdown { margin-top: 18rpx; padding: 24rpx 26rpx; }
+.spend-head { gap: 12rpx; flex-wrap: wrap; }
+.who-switch { margin: 0; min-width: 280rpx; }
+.page .who-switch button { padding: 10rpx 12rpx; font-size: 24rpx; min-height: auto; }
+.spend-chart { border-top: none; margin-top: 12rpx; padding-top: 8rpx; }
+.spend-rank { margin-top: 18rpx; padding-top: 16rpx; border-top: 1rpx solid var(--line); }
+.rank-row { margin-bottom: 18rpx; }
+.rank-row:last-child { margin-bottom: 0; }
+.rank-top { margin-bottom: 8rpx; }
+.rank-label { display: flex; align-items: center; gap: 10rpx; min-width: 0; flex: 1; }
+.rank-label .swatch { width: 14rpx; height: 14rpx; border-radius: 50%; flex: none; }
+.rank-name { font-size: 26rpx; font-weight: 560; color: var(--deep); }
+.rank-val { font-size: 26rpx; font-weight: 600; color: var(--deep); flex: none; }
+.rank-track { height: 10rpx; border-radius: 999rpx; background: var(--track); overflow: hidden; }
+.rank-fill { height: 100%; border-radius: inherit; }

@@ -30,6 +30,9 @@ Page({
     enabled: !!cloudEnv, busy: false, ready: false, error: '', month: '', draft: '', kind: '',
     invite: '', incomingInvite: '', code: '', challenge: '', joining: false, manage: false, tab: 'expenses',
     autoFunds: true, showLiveFunds: false, signedOut: false,
+    periodKey: 'month', rangeOpen: false, customRangeOpen: false, rangeStart: '', rangeEnd: '', rangeError: '',
+    periodLabel: '', periodSpan: '', isMultiMonth: false, todayMonth: '',
+    spendWho: 'all', spendPie: null, spendCategories: [], spendTotal: '',
     categories:require('../../lib/jar-rules').sharedCategories,
     itemName:'', shortcuts:['餐饮','日用','出行','居家'],
   },
@@ -38,7 +41,9 @@ Page({
     this.fromJars = options.from==='jars' ? options.month : '';
     const rawInvite = options.invite ? decodeURIComponent(options.invite).replace(/\s/g, '').toUpperCase() : '';
     const incomingInvite = /^[0-9A-F]{16}$/.test(rawInvite) ? rawInvite : '';
-    this.setData({ month: CashPlan.validDay(options.month+'-01') ? options.month : CashPlan.today().slice(0, 7), incomingInvite });
+    const todayMonth = CashPlan.today().slice(0, 7);
+    const m = CashPlan.validDay(options.month+'-01') ? options.month : todayMonth;
+    this.setData({ month: m, todayMonth, rangeStart: m, rangeEnd: m, incomingInvite });
     this.getOpenerEventChannel?.()?.on?.('expense', (entry) => {
       this.imported = entry;
       this.setData({ month: entry.month });
@@ -59,6 +64,10 @@ Page({
   onShow() {
     if (this.scope !== store.agentScope() || this.book?.id) this.setData({ready:false});
     return this.refresh();
+  },
+  onHide() {
+    this.familyPieVersion = (this.familyPieVersion || 0) + 1;
+    this.spendPieVersion = (this.spendPieVersion || 0) + 1;
   },
   async onPullDownRefresh() {
     try { await this.refresh(); } finally { wx.stopPullDownRefresh(); }
@@ -159,55 +168,76 @@ Page({
     }
     const self = book.self, partner = family.other(self);
     const labels = require('../../lib/family-plan').labels(book);
-    const stats = family.report(book, this.data.month);
+    const today = CashPlan.today().slice(0,7);
+    const months = this.resolveMonths(book, this.data.month, this.data.periodKey, this.data.rangeStart, this.data.rangeEnd, today);
+    const isMultiMonth = months.length > 1;
+    const singleStats = family.report(book, this.data.month);
+    const agg = {
+      receipts: { a: 0, b: 0 }, paidBy: { a: 0, b: 0 }, deposits: { a: 0, b: 0 },
+      groups: { joint: 0, a: 0, b: 0 }, incomes: singleStats.incomes,
+      paid: 0, held: 0, saved: 0, total: 0, forecast: singleStats.forecast,
+      expenses: [], records: [],
+    };
+    for (const m of months) {
+      const s = m === this.data.month ? singleStats : family.report(book, m);
+      agg.receipts.a += s.receipts.a; agg.receipts.b += s.receipts.b;
+      agg.paidBy.a += s.paidBy.a; agg.paidBy.b += s.paidBy.b;
+      agg.deposits.a += s.deposits.a; agg.deposits.b += s.deposits.b;
+      agg.groups.joint += s.groups.joint; agg.groups.a += s.groups.a; agg.groups.b += s.groups.b;
+      agg.paid += s.paid; agg.held += s.held; agg.saved += s.saved; agg.total += s.total;
+      for (const e of s.expenses) agg.expenses.push({ ...e, _month: m });
+      for (const r of s.records) agg.records.push({ ...r, _month: m });
+    }
     const goal = book.goal;
-    const today=CashPlan.today().slice(0,7);
-    const allocation=require('../../lib/jars').household(book,this.data.month,stats);
+    const allocation=require('../../lib/jars').household(book,this.data.month,singleStats);
     const {summary,routes,routeKeys}=allocation;
     const historic=!!book.archived && !goal?.reviews;
-    const budget=require('../../lib/saving-budget').familyBudget(book,this.data.month,today,stats,allocation);
-    this.insights(book,stats,budget);
+    const budget=require('../../lib/saving-budget').familyBudget(book,this.data.month,today,singleStats,allocation);
+    this.insights(book,singleStats,budget,agg.expenses);
     const curve=this.curve=historic?savings.series(book,this.data.month,today)
       :savings.progress(goal,this.data.month,today,{budget});
-    const received=stats.receipts.a+stats.receipts.b;
-    const rows = stats.expenses.map((item) => ({
+    const received=agg.receipts.a+agg.receipts.b;
+    const rows = agg.expenses.map((item) => ({
       id:item.id, name:item.name, icon:art.picture(item.name,'expense'), route:routes.get(item.id)||'',jar:routeKeys.get(item.id)||'', value:currency(item.amount), paid: !!item.payment,
-      note: labels[item.owner] + (item.kind === 'fixed' ? ' · 每月固定' : item.kind === 'refund' ? ' · 退款' : ' · 日常') +
+      note: (isMultiMonth ? item._month + ' · ' : '') + labels[item.owner] + (item.kind === 'fixed' ? ' · 每月固定' : item.kind === 'refund' ? ' · 退款' : ' · 日常') +
         (item.payment ? ' · ' + labels[item.payment.payer] + (item.kind === 'refund' ? '收到' : '支付') : ' · 已预留') +
         (item.originalMonth ? ' · 原单 '+item.originalMonth : item.returned ? ' · 已退 '+currency(item.returned) : ''),
     })).reverse();
     const start = this.offset || 0;
+    const periodLabel = this.formatPeriodLabel(this.data.periodKey, months);
+    const periodSpan = months.length > 1 ? months[0] + ' ~ ' + months[months.length - 1] + ' · 共 ' + months.length + ' 个月' : periodLabel;
     this.setData({
       events:(book.events||[]).map(e=>({who:labels[e.side],what:e.what,
         note:[new Date(e.at).toLocaleDateString(),e.month,e.cents!=null?currency(e.cents):''].filter(Boolean).join(' · ')})),
       monthLabel:this.data.month.slice(0,4)+' 年 '+Number(this.data.month.slice(5))+' 月',
+      todayMonth:today, periodLabel, periodSpan, isMultiMonth,
       first: start + 1, hasPrev: start > 0, hasExpenses: rows.length > start + 50,
-      hasRecords: stats.records.length > start + 50, rowCount: rows.length, recordCount: stats.records.length,
+      hasRecords: agg.records.length > start + 50, rowCount: rows.length, recordCount: agg.records.length,
       jarCount:summary.monthly.length+summary.members.length, commonCount:summary.monthly.length,
       memberCount:summary.members.length,historic,curve:curve?.caption||null,
-      income:currency(received),net:currency(received-stats.paid),hasHeld:!!stats.held,
+      income:currency(received),net:currency(received-agg.paid),hasHeld:!!agg.held,
       personalCloud:store.status().connected, autoSync:!!book.sync?.enabled, autoFunds:book.sync?.autoFunds !== false,
       hasLegacy:!!wx.getStorageSync('squirrel-family-device-v1'),
       showJoinCard:this.data.enabled && !book.id && !book.items.length && !book.goal && !book.jars?.length,
       ready: true, remote: !!book.id, paired: !!book.paired, pending: book.pending || '',
       archive: !!book.archived, self, partner, members: [self, partner].map((side) => ({
-        side, name: labels[side], saved: currency(stats.deposits[side]), paid: currency(stats.paidBy[side]),
-        received:currency(stats.receipts[side]),net:currency(stats.receipts[side]-stats.paidBy[side]),
-        income: stats.incomes[side] === null ? '未填写' : currency(stats.incomes[side]),
+        side, name: labels[side], saved: currency(agg.deposits[side]), paid: currency(agg.paidBy[side]),
+        received:currency(agg.receipts[side]),net:currency(agg.receipts[side]-agg.paidBy[side]),
+        income: agg.incomes[side] === null ? '未填写' : currency(agg.incomes[side]),
       })),
       goal: goal?.name || '一起攒钱', target: goal ? currency(goal.cents) : '',
-      saved: currency(stats.saved), total: currency(stats.total),
-      held: currency(stats.held), paid: currency(stats.paid),
-      forecast: stats.forecast == null ? '' : currency(stats.forecast),
+      saved: currency(agg.saved), total: currency(agg.total),
+      held: currency(agg.held), paid: currency(agg.paid),
+      forecast: agg.forecast == null ? '' : currency(agg.forecast),
       groups: ['joint', self, partner].map((side) => ({
-        side, title: side === 'joint' ? '共同开销' : side === self ? '我的固定开销' : '对方固定开销', value: currency(stats.groups[side]),
+        side, title: side === 'joint' ? '共同开销' : side === self ? '我的固定开销' : '对方固定开销', value: currency(agg.groups[side]),
       })),
-      openFixed: stats.expenses.filter(item => !item.payment).reverse().map(item => ({
+      openFixed: singleStats.expenses.filter(item => !item.payment).reverse().map(item => ({
         id:item.id, name:item.name, amount:String(item.amount / 100),
       })),
-      rows: rows.slice(start, start + 50), records: stats.records.map((item) => ({
+      rows: rows.slice(start, start + 50), records: agg.records.map((item) => ({
         id: item.id, name: item.name, value: currency(item.cents), icon:art.picture('收入','income'),
-        note: labels[item.owner] + (item.kind === 'income' ? ' · 月收入计划' : item.kind === 'receipt' ? ' · 实际到账' : ' · 实际存入'),
+        note: (isMultiMonth ? item._month + ' · ' : '') + labels[item.owner] + (item.kind === 'income' ? ' · 月收入计划' : item.kind === 'receipt' ? ' · 实际到账' : ' · 实际存入'),
       })).reverse().slice(start, start + 50),
     });
     this.drawCurve();
@@ -268,7 +298,41 @@ Page({
   connectPersonal() { wx.navigateTo({url:'/pages/account/index'}); },
   month(event) {
     if (!this.data.ready || this.data.busy || this.data.kind) return;
-    this.setData({ month: event.detail.value });
+    const m = event.detail.value;
+    this.offset = 0;
+    this.setData({ month: m, periodKey: 'month', rangeStart: m, rangeEnd: m, rangeOpen: false, customRangeOpen: false, rangeError: '' });
+    this.paint(this.book);
+  },
+  toggleRange() {
+    if (!this.data.ready || this.data.busy || this.data.kind) return;
+    this.setData({ rangeOpen: !this.data.rangeOpen, customRangeOpen: this.data.periodKey === 'custom', rangeError: '' });
+  },
+  closeRange() { this.setData({ rangeOpen: false, rangeError: '' }); },
+  pickPeriod(e) {
+    const key = e.currentTarget.dataset.key;
+    if (!key || !this.book) return;
+    if (key === 'custom') {
+      const m = this.data.month || this.data.todayMonth;
+      return this.setData({ customRangeOpen: true, rangeStart: this.data.rangeStart || m, rangeEnd: this.data.rangeEnd || m, rangeError: '' });
+    }
+    this.offset = 0;
+    const today = this.data.todayMonth || CashPlan.today().slice(0, 7);
+    const nextMonth = key === 'month' ? today : this.data.month;
+    this.setData({ periodKey: key, month: nextMonth, rangeOpen: false, customRangeOpen: false, rangeError: '' });
+    this.paint(this.book);
+  },
+  editRangeMonth(e) {
+    const field = e.currentTarget.dataset.field;
+    if (['rangeStart', 'rangeEnd'].includes(field)) this.setData({ [field]: e.detail.value, rangeError: '' });
+  },
+  applyCustomRange() {
+    const { rangeStart, rangeEnd } = this.data;
+    if (!rangeStart || !rangeEnd) return this.setData({ rangeError: '请选择开始和结束月份。' });
+    if (rangeStart > rangeEnd) return this.setData({ rangeError: '开始月份不能晚于结束月份。' });
+    const list = this.resolveMonths(this.book, this.data.month, 'custom', rangeStart, rangeEnd, this.data.todayMonth);
+    if (!list.length || list.length > 60) return this.setData({ rangeError: '时间范围请控制在 5 年以内。' });
+    this.offset = 0;
+    this.setData({ periodKey: 'custom', month: rangeEnd, rangeOpen: false, customRangeOpen: false, rangeError: '' });
     this.paint(this.book);
   },
   switchTab(event) {

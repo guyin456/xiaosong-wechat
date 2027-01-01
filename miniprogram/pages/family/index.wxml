@@ -1,11 +1,37 @@
 <view class="page">
   <view class="row top">
-    <picker mode="date" fields="month" value="{{month + '-01'}}" disabled="{{!ready || busy || !!kind}}" bindchange="month">
-      <view class="month-button">{{monthLabel || month}} <view class="chevron"></view></view>
-    </picker>
+    <button class="month-button period-btn" disabled="{{!ready || busy || !!kind}}" bindtap="toggleRange">
+      {{periodLabel || monthLabel || month}} <view class="chevron {{rangeOpen ? 'open' : ''}}"></view>
+    </button>
     <button wx:if="{{archive}}" class="link" bindtap="refresh">返回当前账本</button>
     <button wx:elif="{{ready && !kind && remote}}" class="link" bindtap="openManage">管理 <view class="chevron"></view></button>
     <button wx:elif="{{ready && !kind && !showJoinCard}}" class="link" bindtap="toggle">{{manage ? '收起' : enabled ? '开启共享' : '管理'}} <view class="chevron"></view></button>
+  </view>
+  <view wx:if="{{rangeOpen && ready && !kind}}" class="sheet range-sheet">
+    <view class="row"><text class="section-title">选择统计时间</text><button class="link" bindtap="closeRange">收起</button></view>
+    <view class="hint range-tip">仅筛选下方收支、分类占比和明细；家庭总资产始终保持最新数据。</view>
+    <view class="range-grid">
+      <button class="{{periodKey==='month' && !customRangeOpen ? 'selected' : ''}}" data-key="month" bindtap="pickPeriod">本月</button>
+      <button class="{{periodKey==='last' && !customRangeOpen ? 'selected' : ''}}" data-key="last" bindtap="pickPeriod">上月</button>
+      <button class="{{periodKey==='three' && !customRangeOpen ? 'selected' : ''}}" data-key="three" bindtap="pickPeriod">近 3 月</button>
+      <button class="{{periodKey==='six' && !customRangeOpen ? 'selected' : ''}}" data-key="six" bindtap="pickPeriod">近 6 月</button>
+      <button class="{{periodKey==='year' && !customRangeOpen ? 'selected' : ''}}" data-key="year" bindtap="pickPeriod">今年</button>
+      <button class="{{periodKey==='all' && !customRangeOpen ? 'selected' : ''}}" data-key="all" bindtap="pickPeriod">全部</button>
+      <button class="{{customRangeOpen || periodKey==='custom' ? 'selected' : ''}}" data-key="custom" bindtap="pickPeriod">自定义</button>
+    </view>
+    <block wx:if="{{customRangeOpen}}">
+      <view class="row custom-months">
+        <picker mode="date" fields="month" value="{{rangeStart + '-01'}}" end="{{todayMonth + '-01'}}" data-field="rangeStart" bindchange="editRangeMonth">
+          <view class="month-pick-box"><view class="hint">开始月份</view><view class="pick-val">{{rangeStart}} <view class="chevron"/></view></view>
+        </picker>
+        <text class="hint">至</text>
+        <picker mode="date" fields="month" value="{{rangeEnd + '-01'}}" end="{{todayMonth + '-01'}}" data-field="rangeEnd" bindchange="editRangeMonth">
+          <view class="month-pick-box"><view class="hint">结束月份</view><view class="pick-val">{{rangeEnd}} <view class="chevron"/></view></view>
+        </picker>
+      </view>
+      <view wx:if="{{rangeError}}" class="warn">{{rangeError}}</view>
+      <button class="primary wide" bindtap="applyCustomRange">查看所选时段</button>
+    </block>
   </view>
   <view wx:if="{{error}}" class="warn">{{error}}
     <view class="row" wx:if="{{!ready}}">
@@ -117,7 +143,7 @@
         <block wx:if="{{liveFunds}}">
           <view class="live-head" bindtap="toggleLiveFunds" role="button">
             <view class="live-title-col">
-              <view class="hint">家庭总资产</view>
+              <view class="live-caption-row"><text class="hint">家庭总资产</text><text class="live-now-tag">最新</text></view>
               <view class="live-total">{{liveFunds.total}}</view>
             </view>
             <view class="live-toggle">{{showLiveFunds ? '收起' : '明细与占比'}} <view class="chevron {{showLiveFunds ? 'open' : ''}}"/></view>
@@ -194,26 +220,9 @@
       <view class="actions"><button class="secondary" bindtap="clearDraft" disabled="{{busy}}">取消</button><button class="primary" bindtap="save" loading="{{busy}}" disabled="{{busy}}">{{remote && fromBill ? '确认共享' : '保存'}}</button></view>
     </view>
     <block wx:if="{{!kind && !showJoinCard}}">
-    <view class="section"><text class="section-title">家庭收支</text><button class="link" bindtap="toggleSummary">{{showSummary?'收起':'月报与年报'}}</button></view>
-    <view wx:if="{{showSummary}}" class="sheet">
-      <view class="row"><text class="title">{{summaryAnnual?'全年':'当月'}}收支</text><button class="link" bindtap="toggleSummary" data-year="1">{{summaryAnnual?'看月报':'看全年'}}</button></view>
-      <view class="parts columns"><text>按付款人</text><text>{{selfName}}</text><text>{{partnerName}}</text><text>合计</text></view>
-      <view class="parts person" wx:for="{{insightsRows}}" wx:key="name"><text>{{item.name}}</text><text wx:for="{{item.nums}}" wx:for-item="num" wx:key="index">{{num}}</text></view>
-    </view>
-    <view class="sheet shared-funds" wx:if="{{showSummary && !summaryAnnual && (remote || archive)}}">
-      <view class="row"><text class="title">{{month}} · 资金渠道</text>
-        <button wx:if="{{!archive && canPublish}}" class="link" bindtap="shareFunds" disabled="{{busy}}">{{ownFunds?'更新我的汇总':'分享我的汇总'}}</button>
-      </view>
-      <view class="row-note">按成员主动分享时的余额展示，包含个人收支，不会重复计入家庭收支。变更后需重新分享。</view>
-      <view class="fund-side" wx:for="{{channelReports}}" wx:key="side">
-        <view class="row"><text>{{item.owner}} · {{item.day}}</text><text class="amount">{{item.total}}</text></view>
-        <view wx:for="{{item.rows}}" wx:for-item="fund" wx:key="name" class="fund-row">
-          <view class="row"><text>{{fund.name}}</text><text>{{fund.balance}}</text></view>
-          <view class="hint">收入 {{fund.income}} · 支出 {{fund.expense}} · 退款 {{fund.refund}}</view>
-          <view class="hint">转入 {{fund.incoming}} · 转出 {{fund.outgoing}}</view>
-        </view>
-      </view>
-      <button wx:if="{{ownFunds && !archive}}" class="link wide" bindtap="shareFunds" data-cancel="1" disabled="{{busy}}">撤回本月分享</button>
+    <view class="section">
+      <text class="section-title">家庭收支</text>
+      <text class="hint">{{periodSpan}}</text>
     </view>
     <view class="sheet" wx:if="{{!archive && (dupes.length || resolved.length)}}">
       <view class="title">{{dupes.length?'两人可能记了同一笔':'已核对的共同支出'}}</view>
@@ -225,13 +234,70 @@
       <view wx:for="{{resolved}}" wx:key="key" class="row"><text>{{item.name}} {{item.value}} · {{item.mode==='merge'?'已合并':'保留两笔'}}</text>
         <button class="link" data-ref="{{item.ref}}" data-other="{{item.other}}" data-mode="undo" bindtap="settleDuplicate">撤销</button></view>
     </view>
-    <view class="sheet flow">
-      <view class="parts columns"><text></text><text>收入</text><text>净支出</text><text>结余</text></view>
-      <view class="parts combined {{income.length>9 || paid.length>9 || net.length>9 ? 'dense' : ''}}"><text>合计</text><text>{{income}}</text><text>{{paid}}</text><text>{{net}}</text></view>
-      <view class="parts person {{item.received.length>9 || item.paid.length>9 || item.net.length>9 ? 'dense' : ''}}" wx:for="{{members}}" wx:key="side">
-        <text>{{item.name}}</text><text>{{item.received}}</text><text>{{item.paid}}</text><text>{{item.net}}</text>
+    <view class="sheet flow-card">
+      <view class="flow-total-bar">
+        <view class="flow-metric">
+          <view class="hint">合计净支出</view>
+          <view class="flow-big">{{paid}}</view>
+        </view>
+        <view class="flow-metric">
+          <view class="hint">合计收入</view>
+          <view class="flow-sub">{{income}}</view>
+        </view>
+        <view class="flow-metric">
+          <view class="hint">合计结余</view>
+          <view class="flow-sub primary">{{net}}</view>
+        </view>
+      </view>
+      <view class="member-flow-grid">
+        <view class="member-flow-card" wx:for="{{members}}" wx:key="side">
+          <view class="member-flow-head">
+            <view class="member-dot {{index === 0 ? 'self' : 'partner'}}"></view>
+            <text class="member-flow-name">{{item.name}}</text>
+          </view>
+          <view class="member-flow-line"><text class="hint">支出</text><text class="member-flow-amt">{{item.paid}}</text></view>
+          <view class="member-flow-line"><text class="hint">收入</text><text class="member-flow-amt">{{item.received}}</text></view>
+          <view class="member-flow-line"><text class="hint">结余</text><text class="member-flow-amt primary">{{item.net}}</text></view>
+        </view>
       </view>
       <view wx:if="{{hasHeld}}" class="row-note">另有 {{held}} 待付预留，暂未计入支出</view>
+    </view>
+
+    <view class="sheet spend-breakdown">
+      <view class="row spend-head">
+        <text class="section-title">支出分类占比</text>
+        <view class="switcher who-switch">
+          <button class="{{spendWho === 'all' ? 'selected' : ''}}" data-who="all" bindtap="pickSpendWho">合计</button>
+          <button class="{{spendWho === self ? 'selected' : ''}}" data-who="{{self}}" bindtap="pickSpendWho">{{selfName}}</button>
+          <button class="{{spendWho === partner ? 'selected' : ''}}" data-who="{{partner}}" bindtap="pickSpendWho">{{partnerName}}</button>
+        </view>
+      </view>
+      <block wx:if="{{spendPie && spendPie.slices.length}}">
+        <view class="family-chart spend-chart">
+          <view class="chart-body">
+            <canvas type="2d" id="familySpendPie" class="pie" aria-label="家庭支出分类占比饼状图"/>
+            <view class="chart-key">
+              <view class="key-row" wx:for="{{spendPie.slices}}" wx:key="name">
+                <view class="swatch" style="background:{{item.color}}"></view>
+                <view class="key-info">
+                  <view class="row key-line"><text class="key-name">{{item.name}}</text><text class="key-share">{{item.share}}</text></view>
+                  <view class="hint key-val">{{item.value}}</view>
+                </view>
+              </view>
+            </view>
+          </view>
+        </view>
+        <view class="spend-rank">
+          <view class="rank-row" wx:for="{{spendCategories}}" wx:key="name">
+            <view class="row rank-top">
+              <view class="rank-label"><view class="swatch" style="background:{{item.color}}"></view><text class="rank-name">{{item.name}}</text><text class="hint">{{item.share}}</text></view>
+              <text class="rank-val">{{item.value}}</text>
+            </view>
+            <view class="rank-track"><view class="rank-fill" style="width:{{item.width}}%;background:{{item.color}}"></view></view>
+          </view>
+        </view>
+      </block>
+      <view wx:else class="hint blank">所选时段内暂无支出记录</view>
     </view>
     <button wx:if="{{!archive}}" class="row family-jars" bindtap="openJars" disabled="{{busy}}">
       <image class="cat-icon" src="/assets/categories/jar.svg"/>
