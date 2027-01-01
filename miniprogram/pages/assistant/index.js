@@ -470,8 +470,8 @@ Page({
         if (preview && !reply.model && !billData) reply.reply = budgetView.localReply(budgetView.describe(state, text));
         if (reviewOnly && billData && !reply.model) {
           const top = billData.categories.filter(([,v])=>v>0).slice(0,3);
-          reply.reply = period+' 净支出 '+billData.net+'。'+(top.length ? '\n'+top.map(([label,n])=>label+' '+money(n)).join(' · ') : '') +
-            (billData.previous ? '\n前一个月净支出 '+billData.previous.net+'。' : '');
+          reply.reply = period+' 支出 '+billData.net+'。'+(top.length ? '\n'+top.map(([label,n])=>label+' '+money(n)).join(' · ') : '') +
+            (billData.previous ? '\n前一个月支出 '+billData.previous.net+'。' : '');
         }
       }
       const parsed = dialog.applyTurn(current.draft, reply, { newId: ui.id });

@@ -10,7 +10,7 @@
         <view class="hint">截至 {{fundReport.day}}，以下包含该账户的收支、手续费和资金周转。</view>
       </view>
     </block>
-    <view wx:elif="{{scope.kind !== 'review'}}" class="scope-total">{{scope.kind === 'income' ? '收入' : gross && scope.kind === 'category' ? '付款额' : '净支出'}} <text class="amount">{{scopeAmount}}</text></view>
+    <view wx:elif="{{scope.kind !== 'review'}}" class="scope-total">{{scope.kind === 'income' ? '收入' : gross && scope.kind === 'category' ? '付款额' : '支出'}} <text class="amount">{{scopeAmount}}</text></view>
     <view wx:if="{{subgroups.length}}" class="sheet split-total">
       <view class="row" wx:for="{{subgroups}}" wx:key="key"><category-icon class="cat-icon" value="{{item.icon}}" label="{{item.key}}"/><text class="sub-name">{{item.name}}</text><text class="amount">{{item.value}}</text></view>
     </view>
@@ -43,9 +43,9 @@
       <block wx:if="{{mode === '统计'}}">
         <view class="hero report-card">
           <image class="scene" src="/assets/pine/ridges.svg" aria-hidden="true"/>
-          <view class="row hero-caption"><text>净支出 · {{summary.count}} 笔收支</text><text>{{summary.comparison}}</text></view>
+          <view class="row hero-caption"><text>支出 · {{summary.count}} 笔收支</text><text>{{summary.comparison}}</text></view>
           <view class="hero-amount {{net.length > 11 ? 'compact' : ''}}">{{net}}</view>
-          <view class="hero-caption">支出 {{spent}}　退款 {{refunded}}</view>
+          <view class="hero-caption">付款 {{spent}}　退款 {{refunded}}</view>
           <view class="hero-footer">
             <view>收入<view class="amount">{{income}}</view></view>
             <view>结余<view class="amount">{{summary.balance}}</view></view>
@@ -54,9 +54,9 @@
       </block>
       <block wx:else>
       <view class="hero compact-summary">
-        <view bindtap="mode" data-mode="统计" role="button"><view class="hero-caption">净支出 <view class="chevron"></view></view><view class="amount">{{net}}</view></view>
+        <view bindtap="mode" data-mode="统计" role="button"><view class="hero-caption">支出 <view class="chevron"></view></view><view class="amount">{{net}}</view></view>
         <view><view class="hero-caption">收入</view><view class="amount">{{income}}</view></view>
-        <view wx:if="{{hasRefund && mode !== '对账'}}" class="hero-caption breakdown">支出 {{spent}} · 退款 {{refunded}}</view>
+        <view wx:if="{{hasRefund && mode !== '对账'}}" class="hero-caption breakdown">付款 {{spent}} · 退款 {{refunded}}</view>
         <view wx:if="{{mode === '对账'}}" class="hero-caption breakdown">已配对 {{check.matched}} 笔 · 待核对 {{check.pending}} 笔{{check.duplicates ? ' · 已排重 ' + check.duplicates + ' 笔' : ''}}</view>
       </view>
       </block>
@@ -87,7 +87,7 @@
           <view class="amount">{{funds.list.length?funds.total:'设置资金余额'}} <view class="chevron"/></view>
         </button>
         <button class="menu-row channel-total" wx:for="{{funds.list}}" wx:key="id" bindtap="drill" data-kind="fund" data-key="{{item.id}}">
-          <view>{{item.name}}<view class="hint">收入 {{item.income}} · 净支出 {{item.net}}</view></view>
+          <view>{{item.name}}<view class="hint">收入 {{item.income}} · 支出 {{item.net}}</view></view>
           <view class="amount">{{item.balance}} <view class="chevron"/></view>
         </button>
       </view>
@@ -99,7 +99,7 @@
             <button class="{{incomeStats ? 'selected' : ''}}" bindtap="statsKind" data-kind="income">收入</button>
           </view>
         </view>
-        <view wx:if="{{signedChart}}" class="hint">有分类退款多于本期支出，以下用正负金额展示净支出。</view>
+        <view wx:if="{{signedChart}}" class="hint">有分类退款多于本期付款，以下用正负金额展示支出。</view>
         <view wx:elif="{{legend.length}}" class="chart-body">
           <canvas type="2d" id="categoryPie" class="pie" bindtap="slice" aria-label="{{incomeStats ? '收入' : '支出'}}分类占比，点击扇区查看明细"/>
           <view class="chart-key">
@@ -110,14 +110,14 @@
             </button>
           </view>
         </view>
-        <view wx:else class="hint chart-empty">{{hasRefund&&!incomeStats?(gross?'本期没有付款':'退款抵扣后净支出为零'):'暂无收支记录'}}</view>
-        <button wx:if="{{!incomeStats && hasRefund}}" class="link" bindtap="toggleGross">{{gross?'正在看付款额 · 切换净支出':'已扣退款 · 查看付款额'}}</button>
+        <view wx:else class="hint chart-empty">{{hasRefund&&!incomeStats?(gross?'本期没有付款':'退款抵扣后支出为零'):'暂无收支记录'}}</view>
+        <button wx:if="{{!incomeStats && hasRefund}}" class="link" bindtap="toggleGross">{{gross?'正在看付款额 · 切换扣退款支出':'已扣退款 · 查看付款额'}}</button>
         <button wx:if="{{!dateRange && !annual && !incomeStats && legend.length}}" class="link wide ask-report" bindtap="askReport">
           <image src="/assets/pine/song.svg" mode="aspectFit" aria-hidden="true"/>让小松分析这个月 <view class="chevron"></view>
         </button>
       </view>
       <block wx:if="{{annual}}">
-        <view class="section"><text class="section-title">各月净支出</text><text class="hint">点月份看月报</text></view>
+        <view class="section"><text class="section-title">各月支出</text><text class="hint">点月份看月报</text></view>
         <view class="sheet month-grid">
           <button class="period-cell" wx:for="{{summary.months}}" wx:key="key" data-key="{{item.key}}" bindtap="monthReport">
             <view class="hint">{{item.label}}</view>
@@ -126,7 +126,7 @@
           </button>
         </view>
       </block>
-      <view wx:if="{{categories.length}}" class="section"><text class="section-title">{{incomeStats ? '分类收入' : gross?'分类付款额':'分类净支出'}}</text></view>
+      <view wx:if="{{categories.length}}" class="section"><text class="section-title">{{incomeStats ? '分类收入' : gross?'分类付款额':'分类支出'}}</text></view>
       <view wx:if="{{categories.length}}" class="sheet list-sheet">
         <button class="category-line" wx:for="{{categories}}" wx:key="key" bindtap="drill" data-kind="{{incomeStats ? 'income' : 'category'}}" data-key="{{item.key}}">
           <view class="row">
@@ -137,7 +137,7 @@
         </button>
       </view>
       <block wx:if="{{!dateRange && !annual}}">
-      <view class="section"><text class="section-title">每日净支出</text></view>
+      <view class="section"><text class="section-title">每日支出</text></view>
       <view class="sheet calendar">
       <view wx:for="{{weekdays}}" wx:key="*this" class="weekday">{{item}}</view>
       <block wx:for="{{calendar}}" wx:key="key">
@@ -173,6 +173,7 @@
           <category-icon class="cat-icon" value="{{item.icon}}" label="{{item.category}}"/>
           <view class="entry-text">
             <view class="entry-name">{{item.label}}</view>
+            <view wx:if="{{item.memo}}" class="row-note brief">{{item.memo}}</view>
             <view class="row-note brief">{{item.shortDate}} · {{item.source}}{{item.kind === '支出' ? '' : ' · ' + item.kind}}</view>
             <view wx:if="{{item.allocation}}" class="hint">{{item.allocation}}</view>
             <view wx:if="{{item.refundLabel}}" class="row-note credit">{{item.refundLabel}}</view>
@@ -180,7 +181,6 @@
           </view>
           <view class="entry-amount">
             <view class="amount {{item.credit ? 'credit' : ''}}">{{item.amount}}</view>
-            <view wx:if="{{item.category !== item.label && item.category !== '其他收入'}}" class="row-note brief">{{item.category}}</view>
           </view>
           </button>
           <button wx:if="{{!batch && !item.isMove}}" class="bill-more" aria-label="更多操作" bindtap="moreActions" data-key="{{item.key}}">•••</button>

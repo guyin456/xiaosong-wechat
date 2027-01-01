@@ -13,11 +13,11 @@
     <button class="link" data-to="{{job.state === 'done' ? 'imported' : 'account'}}" bindtap="navigate">{{job.title}} · {{job.done}} / {{job.total}} 笔 <view class="chevron"></view></button>
     <button wx:if="{{job.state === 'done'}}" class="link" bindtap="dismiss">收起</button>
   </view>
-  <view class="hero landscape" bindtap="navigate" data-to="summary" role="button" aria-disabled="{{locked}}" aria-label="{{locked ? (preview ? '净支出 ' + preview.netValue : '本月收支待同步') : '净支出 ' + net + '，查看月度和年度汇总'}}">
+  <view class="hero landscape" bindtap="navigate" data-to="summary" role="button" aria-disabled="{{locked}}" aria-label="{{locked ? (preview ? '支出 ' + preview.netValue : '本月收支待同步') : '支出 ' + net + '，查看月度和年度汇总'}}">
     <image class="scene" src="/assets/pine/valley.svg" aria-hidden="true"/>
     <image class="song" src="/assets/pine/song.svg" mode="aspectFit" aria-hidden="true"/>
     <view class="foreground {{locked && !preview ? 'waiting' : ''}}">
-      <view class="caption">{{isCurrent?'本月':'当月'}}净支出 <view wx:if="{{!locked}}" class="chevron"/></view>
+      <view class="caption">{{isCurrent?'本月':'当月'}}支出 <view wx:if="{{!locked}}" class="chevron"/></view>
       <view class="net {{netValue.length>12?'tiny':netValue.length>9?'compact':''}}"><text class="currency">¥</text>{{locked ? (preview.netValue || '––') : netValue}}</view>
       <view class="totals {{income.length>11 || balance.length>11?'stack':income.length+balance.length>15?'condensed':''}}">
         <view><view class="caption">收入</view><view class="figure">{{locked ? (preview.income || '––') : income}}</view></view>
@@ -96,7 +96,7 @@
     <view wx:else class="hint">近 3 天、7 天、30 天均含今天，仅筛选下方记录。</view>
   </view>
   <view wx:if="{{period.key!=='month'}}" class="row range-summary">
-    <text>{{rangeText}} · {{recentCount}} 笔</text><text wx:if="{{recentCount}}" class="amount">净支出 {{recentNet}}</text>
+    <text>{{rangeText}} · {{recentCount}} 笔</text><text wx:if="{{recentCount}}" class="amount">支出 {{recentNet}}</text>
   </view>
   <view wx:if="{{recent.length}}" class="sheet list-sheet">
     <button class="menu-row" wx:for="{{recent}}" wx:key="key" bindtap="navigate" data-to="day" data-id="{{item.editId}}" data-move="{{item.moveId}}" data-bill="{{item.key}}" data-day="{{item.date}}">

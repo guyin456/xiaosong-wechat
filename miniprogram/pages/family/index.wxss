@@ -67,18 +67,29 @@
 .family-chart .key-share { font-size: 25rpx; color: var(--primary); font-weight: 600; flex: none; }
 .family-chart .key-val { font-size: 22rpx; margin-top: 2rpx; }
 .cat-group { margin-top: 22rpx; padding-top: 18rpx; border-top: 1rpx solid var(--line); }
-.cat-group-head { margin-bottom: 10rpx; }
-.cat-group-title { display: flex; align-items: center; gap: 12rpx; font-size: 28rpx; font-weight: 620; color: var(--deep); }
+.cat-group-head { margin-bottom: 12rpx; }
+.cat-group-title { display: flex; align-items: center; gap: 10rpx; font-size: 28rpx; font-weight: 640; color: var(--deep); }
 .cat-group-title .swatch { width: 16rpx; height: 16rpx; border-radius: 50%; flex: none; }
-.cat-group-total { font-size: 28rpx; font-weight: 620; color: var(--deep); }
-.cat-item-row { display: flex; align-items: center; justify-content: space-between; gap: 14rpx; padding: 13rpx 0; border-top: 1rpx dashed var(--line); }
-.cat-item-row:first-of-type { border-top: none; }
-.cat-item-left { display: flex; align-items: center; gap: 10rpx; min-width: 0; flex: 1; flex-wrap: wrap; }
-.cat-item-name { font-size: 27rpx; color: var(--ink); }
-.owner-pill { font-size: 21rpx; padding: 3rpx 12rpx; border-radius: 999rpx; background: var(--mist); color: var(--muted); flex: none; }
+.cat-group-share { font-size: 22rpx; font-weight: 560; color: var(--primary); background: var(--soft); padding: 2rpx 12rpx; border-radius: 999rpx; }
+.cat-group-total { font-size: 28rpx; font-weight: 640; color: var(--deep); }
+.asset-tier-member { margin-top: 12rpx; padding: 14rpx 18rpx; background: var(--paper); border-radius: 18rpx; }
+.asset-member-head { gap: 12rpx; }
+.asset-member-left { display: flex; align-items: center; gap: 10rpx; min-width: 0; }
+.asset-member-total { font-size: 26rpx; font-weight: 620; color: var(--deep); flex: none; }
+.asset-member-total.owed { color: var(--danger); }
+.asset-member-items { margin-top: 10rpx; padding-left: 16rpx; border-left: 4rpx solid var(--line); }
+.asset-leaf-row { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; padding: 9rpx 0; border-top: 1rpx dashed var(--line); }
+.asset-leaf-row:first-child { border-top: none; padding-top: 4rpx; }
+.asset-leaf-row:last-child { padding-bottom: 2rpx; }
+.asset-leaf-left { display: flex; align-items: center; gap: 8rpx; min-width: 0; flex: 1; flex-wrap: wrap; }
+.asset-leaf-right { display: flex; align-items: baseline; gap: 10rpx; flex: none; }
+.leaf-tag { font-size: 20rpx; padding: 2rpx 10rpx; border-radius: 999rpx; background: var(--mist); color: var(--muted); }
+.leaf-share { font-size: 21rpx; color: var(--muted); min-width: 66rpx; text-align: right; }
+.cat-item-name { font-size: 25rpx; color: var(--ink); }
+.owner-pill { font-size: 22rpx; font-weight: 580; padding: 4rpx 14rpx; border-radius: 999rpx; background: var(--mist); color: var(--muted); flex: none; }
 .owner-pill.self { background: var(--mint-base); color: var(--mint-ink); }
 .owner-pill.partner { background: var(--rose-base); color: var(--rose-ink); }
-.cat-item-val { font-size: 27rpx; font-weight: 560; color: var(--deep); flex: none; }
+.cat-item-val { font-size: 25rpx; font-weight: 560; color: var(--deep); flex: none; }
 .cat-item-val.owed { color: var(--danger); }
 
 .period-btn { padding: 0; background: transparent; min-height: 76rpx; }
@@ -115,16 +126,33 @@
 
 .spend-breakdown { margin-top: 18rpx; padding: 24rpx 26rpx; }
 .spend-head { gap: 12rpx; flex-wrap: wrap; }
-.who-switch { margin: 0; min-width: 280rpx; }
+.flow-kind-switch { margin: 0; min-width: 190rpx; }
+.page .flow-kind-switch button { padding: 10rpx 16rpx; font-size: 24rpx; min-height: auto; }
+.who-switch { margin: 14rpx 0 0; }
 .page .who-switch button { padding: 10rpx 12rpx; font-size: 24rpx; min-height: auto; }
 .spend-chart { border-top: none; margin-top: 12rpx; padding-top: 8rpx; }
+.page .key-btn { width: 100%; background: transparent; padding: 4rpx 0; text-align: left; min-height: auto; border-radius: 10rpx; line-height: 1.3; }
 .spend-rank { margin-top: 18rpx; padding-top: 16rpx; border-top: 1rpx solid var(--line); }
-.rank-row { margin-bottom: 18rpx; }
-.rank-row:last-child { margin-bottom: 0; }
+.page .rank-btn { display: block; width: 100%; background: transparent; padding: 10rpx 4rpx 14rpx; margin-bottom: 6rpx; text-align: left; min-height: auto; border-radius: 12rpx; line-height: 1.35; }
+.page .rank-btn:last-child { margin-bottom: 0; }
 .rank-top { margin-bottom: 8rpx; }
 .rank-label { display: flex; align-items: center; gap: 10rpx; min-width: 0; flex: 1; }
 .rank-label .swatch { width: 14rpx; height: 14rpx; border-radius: 50%; flex: none; }
-.rank-name { font-size: 26rpx; font-weight: 560; color: var(--deep); }
-.rank-val { font-size: 26rpx; font-weight: 600; color: var(--deep); flex: none; }
+.rank-name { font-size: 26rpx; font-weight: 580; color: var(--deep); }
+.rank-right { display: flex; align-items: center; gap: 8rpx; flex: none; }
+.rank-val { font-size: 26rpx; font-weight: 600; color: var(--deep); }
 .rank-track { height: 10rpx; border-radius: 999rpx; background: var(--track); overflow: hidden; }
 .rank-fill { height: 100%; border-radius: inherit; }
+
+.sheet-shade { position: fixed; inset: 0; background: var(--scrim); z-index: 90; }
+.cat-detail-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 100; background: var(--surface); border-radius: 32rpx 32rpx 0 0; padding: 28rpx 28rpx calc(28rpx + env(safe-area-inset-bottom)); max-height: 76vh; display: flex; flex-direction: column; }
+.cat-detail-head { margin-bottom: 10rpx; }
+.cat-detail-title { display: flex; align-items: center; gap: 12rpx; min-width: 0; flex: 1; flex-wrap: wrap; }
+.cat-detail-title .swatch { width: 16rpx; height: 16rpx; border-radius: 50%; flex: none; }
+.cat-detail-summary { padding: 12rpx 0 14rpx; border-bottom: 1rpx solid var(--line); }
+.cat-detail-subs { display: flex; flex-wrap: wrap; gap: 10rpx; padding: 14rpx 0 8rpx; }
+.sub-chip { font-size: 22rpx; padding: 6rpx 14rpx; border-radius: 999rpx; background: var(--paper); color: var(--ink); }
+.cat-detail-scroll { max-height: 50vh; margin-top: 8rpx; }
+.cat-detail-item { padding: 16rpx 0; border-top: 1rpx solid var(--line); }
+.cat-detail-item:first-child { border-top: none; }
+.amount.credit { color: var(--primary); }

@@ -324,7 +324,7 @@ test('two cloud identities see roles, shared fee and explicit snapshots, never p
   assert.doesNotMatch(JSON.stringify(prior),/wallet|资金周转手续费/);
   assert.equal(prior.items.length,1);
   assert.equal(prior.items[0].cents,50);
-  assert.equal(prior.items[0].name,'手续费');
+  assert.equal(prior.items[0].name,'日常 / 手续费');
   assert.equal(prior.coop.live.a.list.find(x=>x.name==='工资卡').balance,89950);
   await home.refresh();
   home.toggleSummary(tap({}));
@@ -931,6 +931,15 @@ test('3-tier assets isolate daily accounts, savings/housing, and independent deb
   assert.equal(host.data.liveFunds.groups.find(g=>g.key==='daily').total,'¥16,000');
   assert.equal(host.data.liveFunds.groups.find(g=>g.key==='daily').rows.find(r=>r.name==='招商银行').badge,'老公');
   assert.equal(host.data.liveFunds.groups.find(g=>g.key==='daily').rows.find(r=>r.name==='老婆微信').badge,'老婆');
+  // 3-level hierarchy: Tier -> Member -> Accounts
+  const dailyMembers=host.data.liveFunds.groups.find(g=>g.key==='daily').members;
+  assert.equal(dailyMembers.length,2);
+  assert.equal(dailyMembers[0].owner,'老公');
+  assert.equal(dailyMembers[0].total,'¥15,000');
+  assert.equal(dailyMembers[0].items[0].name,'招商银行');
+  assert.equal(dailyMembers[1].owner,'老婆');
+  assert.equal(dailyMembers[1].total,'¥1,000');
+  assert.equal(dailyMembers[1].items[0].name,'老婆微信');
   assert.equal(host.data.liveFunds.groups.find(g=>g.key==='provident').total,'¥50,000');
   assert.equal(host.data.liveFunds.pie.slices.length,4);
   assert.equal(host.data.liveFunds.pie.slices[0].name,'公积金');
@@ -960,13 +969,27 @@ test('3-tier assets isolate daily accounts, savings/housing, and independent deb
   const partnerSummary=host.data.members.find(m=>m.side==='b');
   assert.equal(partnerSummary.paid,'¥1,000');
   assert.equal(partnerSummary.received,'¥5,000');
-  // Switch category pie to partner ('b'): 餐饮 600 (60%) + 交通出行 400 (40%)
+  // Switch category pie to partner ('b'): 餐饮 600 (60%) + 交通 400 (40%)
   host.pickSpendWho(tap({who:'b'}));
   assert.equal(host.data.spendCategories.length,2);
   assert.equal(host.data.spendCategories[0].name,'餐饮');
   assert.equal(host.data.spendCategories[0].share,'60%');
-  assert.equal(host.data.spendCategories[1].name,'交通出行');
+  assert.equal(host.data.spendCategories[1].name,'交通');
   assert.equal(host.data.spendCategories[1].share,'40%');
+  // Click into category breakdown opens detail items
+  host.openCategoryDetail(tap({name:'餐饮'}));
+  assert.equal(host.data.categoryDetail.name,'餐饮');
+  assert.equal(host.data.categoryDetail.count,1);
+  assert.equal(host.data.categoryDetail.total,'¥600');
+  host.closeCategoryDetail();
+  assert.equal(host.data.categoryDetail,null);
+  // Switch breakdown to income ('income'): 主业收入 5000 (100%)
+  host.pickFlowKind(tap({kind:'income'}));
+  assert.equal(host.data.spendCategories.length,1);
+  assert.equal(host.data.spendCategories[0].name,'主业收入');
+  assert.equal(host.data.spendCategories[0].share,'100%');
+  host.openCategoryDetail(tap({name:'主业收入'}));
+  assert.equal(host.data.categoryDetail.items[0].title,'主业收入 / 月薪');
   // Live funds remain latest even under custom historical range
   assert.equal(host.data.liveFunds.total,'¥77,500');
 });

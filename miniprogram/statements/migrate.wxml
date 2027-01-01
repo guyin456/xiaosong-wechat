@@ -82,7 +82,7 @@
     </view>
     <block wx:if="{{summary}}">
       <view class="hero preview">
-        <view class="hero-caption">预计新增 {{summary.count}} 笔 · 净支出</view>
+        <view class="hero-caption">预计新增 {{summary.count}} 笔 · 支出</view>
         <view class="hero-amount">{{summary.net}}</view>
         <view class="hero-caption">{{summary.range}}</view>
         <view class="totals row">

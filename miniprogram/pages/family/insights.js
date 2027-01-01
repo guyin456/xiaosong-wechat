@@ -41,31 +41,53 @@ function formatPeriodLabel(periodKey,months){
   if(periodKey==='year')return months[0].slice(0,4)+' 年至今';
   return months[0]+' ~ '+months[months.length-1];
 }
-function buildSpendBreakdown(expenses,who){
-  const map=new Map();
-  let total=0;
-  for(const r of expenses){
-    if(!r.payment)continue;
-    if(who!=='all'&&r.payment.payer!==who)continue;
-    const cat=r.kind==='fixed'?'固定开销':family.categoryOf(r);
-    map.set(cat,(map.get(cat)||0)+r.amount);
-    total+=r.amount;
+const fmtPct = (part, whole) => {
+  if (!(whole > 0) || !(part > 0)) return '';
+  const p = part * 100 / whole;
+  return p < 0.1 ? '<0.1%' : Number(p.toFixed(1)) + '%';
+};
+function buildFlowBreakdown(expenses, records, flowKind, who) {
+  const isIncome = flowKind === 'income';
+  const map = new Map();
+  const byCat = new Map();
+  let total = 0;
+  if (isIncome) {
+    for (const r of records || []) {
+      if (r.kind !== 'receipt') continue;
+      if (who !== 'all' && r.owner !== who) continue;
+      const cat = family.groupOf(r);
+      map.set(cat, (map.get(cat) || 0) + r.cents);
+      if (!byCat.has(cat)) byCat.set(cat, []);
+      byCat.get(cat).push(r);
+      total += r.cents;
+    }
+  } else {
+    for (const r of expenses || []) {
+      if (!r.payment) continue;
+      if (who !== 'all' && r.payment.payer !== who) continue;
+      const cat = family.groupOf(r);
+      map.set(cat, (map.get(cat) || 0) + r.amount);
+      if (!byCat.has(cat)) byCat.set(cat, []);
+      byCat.get(cat).push(r);
+      total += r.amount;
+    }
   }
-  const positive=[...map.entries()].filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]);
-  const posTotal=positive.reduce((n,[,v])=>n+v,0);
-  const rawItems=positive.map(([name,cents])=>({name,cents,tone:tone(name,'expense')}));
-  const pie=assetPie.buildSlices(rawItems);
-  const max=positive[0]?.[1]||1;
-  const rows=positive.map(([name,cents])=>{
-    const pct=posTotal?cents*100/posTotal:0;
-    const color=(tones[tone(name,'expense')]||tones.slate).mark;
+  const positive = [...map.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  const posTotal = positive.reduce((n, [, v]) => n + v, 0);
+  const iconKind = isIncome ? 'income' : 'expense';
+  const rawItems = positive.map(([name, cents]) => ({ name, cents, tone: tone(name, iconKind) }));
+  const pie = assetPie.buildSlices(rawItems);
+  const max = positive[0]?.[1] || 1;
+  const rows = positive.map(([name, cents]) => {
+    const color = (tones[tone(name, iconKind)] || tones.slate).mark;
+    const count = (byCat.get(name) || []).length;
     return {
-      name,cents,value:cash(cents),color,
-      share:pct<0.1?'<0.1%':Number(pct.toFixed(1))+'%',
-      width:Math.max(4,Math.round(cents*100/max)),
+      name, cents, value: cash(cents), color, count,
+      share: fmtPct(cents, posTotal) || '0%',
+      width: Math.max(4, Math.round(cents * 100 / max)),
     };
   });
-  return {total:cash(total),pie:pie.slices.length?pie:null,rows};
+  return { total: cash(total), pie: pie.slices.length ? pie : null, rows, byCat };
 }
 function summary(book,m,annual){
   const months=annual?Array.from({length:12},(_,i)=>m.slice(0,5)+String(i+1).padStart(2,'0')):[m];
@@ -76,20 +98,20 @@ function summary(book,m,annual){
     sides.forEach((s,i)=>{income[i]+=stats.receipts[s];income[2]+=stats.receipts[s]});
     for(const r of stats.expenses){
       if(!r.payment)continue;
-      const label=r.kind==='fixed'?'固定开销':family.categoryOf(r);
+      const label=family.groupOf(r);
       const sums=values.get(label)||[0,0,0],j=sides.indexOf(r.payment.payer);
       sums[j]+=r.amount;sums[2]+=r.amount;total[j]+=r.amount;total[2]+=r.amount;
       values.set(label,sums);
     }
   }
-  return [{name:'到账',nums:income.map(cash)}, {name:'净支出',nums:total.map(cash)},
+  return [{name:'到账',nums:income.map(cash)}, {name:'支出',nums:total.map(cash)},
     {name:'结余',nums:income.map((n,i)=>cash(n-total[i]))},
     ...[...values].sort((a,b)=>b[1][2]-a[1][2]).map(([name,sums])=>({name,nums:sums.map(cash)}))];
 }
 module.exports={
   resolveMonths,
   formatPeriodLabel,
-  insights(book,stats,budget,rangeExpenses){
+  insights(book,stats,budget,rangeExpenses,rangeRecords,isMultiMonth){
     const m=this.data.month;
     const {pending,decisions}=plan.matches(book,m);
     const view=x=>({...x,key:x.ref+'|'+x.other,value:cash(x.cents)});
@@ -104,10 +126,15 @@ module.exports={
     const sharedAssets=[side,partner].filter(k=>assets[k]).map(k=>({side:k,name:names[k],
       day:assets[k].day,value:cash(assets[k].cents)}));
     const who=['all',side,partner].includes(this.data.spendWho)?this.data.spendWho:'all';
-    const spendView=buildSpendBreakdown(rangeExpenses||stats.expenses,who);
-    this.spendPieSlices=spendView.pie?.slices||[];
+    const flowKind=this.data.flowKind==='income'?'income':'expense';
+    const flowView=buildFlowBreakdown(rangeExpenses||stats.expenses,rangeRecords||stats.records,flowKind,who);
+    this.spendPieSlices=flowView.pie?.slices||[];
+    this.flowCatItems=flowView.byCat;
+    this.flowCatRows=flowView.rows;
+    this.flowMeta={flowKind,who,names,isMultiMonth:!!isMultiMonth};
     const spendVersion=this.spendPieVersion=(this.spendPieVersion||0)+1;
-    const spendTitle=who==='all'?'合计支出':names[who]+'支出';
+    const kindWord=flowKind==='income'?'收入':'支出';
+    const spendTitle=who==='all'?'合计'+kindWord:names[who]+kindWord;
     this.spendPieTitle=spendTitle;
     const live = book.coop?.live || {};
     const tierOf = a => {
@@ -160,23 +187,62 @@ module.exports={
     const sum = arr => arr.reduce((n, x) => n + x.cents, 0);
     const savingsCents = sum(savingsRows), providentCents = sum(providentRows), dailyCents = sum(dailyRows);
     const liveTotal = savingsCents + providentCents + dailyCents + debtNet;
-    const groups = [
-      { key: 'savings', title: '储蓄', color: tones.blue.mark, cents: savingsCents, total: cash(savingsCents),
-        rows: savingsRows.map(x => ({ name: x.name, badge: x.owner, side: x.side, balance: x.balance, owed: x.cents < 0 })) },
-      { key: 'provident', title: '公积金', color: tones.apricot.mark, cents: providentCents, total: cash(providentCents),
-        rows: providentRows.map(x => ({ name: x.name, badge: x.owner, side: x.side, balance: x.balance, owed: x.cents < 0 })) },
-      { key: 'daily', title: '日常流动', color: tones.mint.mark, cents: dailyCents, total: cash(dailyCents),
-        rows: dailyRows.map(x => ({ name: x.name, badge: x.owner + (x.credit ? ' · 信用卡' : ''), side: x.side, balance: x.balance, owed: x.cents < 0 })) },
-      { key: 'debt', title: '外债', color: tones.violet.mark, cents: debtNet, total: cash(debtNet),
-        rows: debtRows.map(x => ({ name: x.name, badge: x.badge, side: x.side, balance: x.balance, owed: x.owed })) },
-    ].filter(g => g.rows.length > 0);
-    const hasLive = groups.length > 0;
     const pieItems = [
       { name: '储蓄', cents: savingsRows.reduce((n, x) => n + Math.max(0, x.cents), 0), tone: 'blue' },
       { name: '公积金', cents: providentRows.reduce((n, x) => n + Math.max(0, x.cents), 0), tone: 'apricot' },
       { name: '日常流动', cents: dailyRows.reduce((n, x) => n + Math.max(0, x.cents), 0), tone: 'mint' },
       { name: '外债（借出）', cents: lentCents, tone: 'violet' },
     ];
+    const posTotal = pieItems.reduce((n, x) => n + Math.max(0, x.cents), 0);
+    const buildMembers = (rowsList, isDebt = false) => {
+      const bySide = new Map();
+      for (const r of rowsList) {
+        const key = r.side + '|' + r.owner;
+        if (!bySide.has(key)) bySide.set(key, { side: r.side, owner: r.owner, list: [] });
+        bySide.get(key).list.push(r);
+      }
+      const groupPos = rowsList.reduce((n, x) => n + Math.max(0, x.cents), 0);
+      return [...bySide.values()].map(mEntry => {
+        const mCents = mEntry.list.reduce((n, x) => n + x.cents, 0);
+        const mPos = mEntry.list.reduce((n, x) => n + Math.max(0, x.cents), 0);
+        return {
+          side: mEntry.side,
+          owner: mEntry.owner,
+          cents: mCents,
+          total: cash(mCents),
+          owed: mCents < 0,
+          share: fmtPct(mPos, posTotal),
+          groupShare: fmtPct(mPos, groupPos),
+          items: mEntry.list.map(x => ({
+            name: x.name,
+            tag: isDebt ? (x.kind === 'lent' ? '借出' : '借入') : (x.credit ? '信用卡' : ''),
+            balance: x.balance,
+            cents: x.cents,
+            owed: isDebt ? x.owed : x.cents < 0,
+            share: fmtPct(Math.max(0, x.cents), mPos),
+          })),
+        };
+      });
+    };
+    const groups = [
+      { key: 'savings', title: '储蓄', color: tones.blue.mark, cents: savingsCents, total: cash(savingsCents),
+        share: fmtPct(savingsRows.reduce((n, x) => n + Math.max(0, x.cents), 0), posTotal),
+        members: buildMembers(savingsRows),
+        rows: savingsRows.map(x => ({ name: x.name, badge: x.owner, side: x.side, balance: x.balance, owed: x.cents < 0 })) },
+      { key: 'provident', title: '公积金', color: tones.apricot.mark, cents: providentCents, total: cash(providentCents),
+        share: fmtPct(providentRows.reduce((n, x) => n + Math.max(0, x.cents), 0), posTotal),
+        members: buildMembers(providentRows),
+        rows: providentRows.map(x => ({ name: x.name, badge: x.owner, side: x.side, balance: x.balance, owed: x.cents < 0 })) },
+      { key: 'daily', title: '日常流动', color: tones.mint.mark, cents: dailyCents, total: cash(dailyCents),
+        share: fmtPct(dailyRows.reduce((n, x) => n + Math.max(0, x.cents), 0), posTotal),
+        members: buildMembers(dailyRows),
+        rows: dailyRows.map(x => ({ name: x.name, badge: x.owner + (x.credit ? ' · 信用卡' : ''), side: x.side, balance: x.balance, owed: x.cents < 0 })) },
+      { key: 'debt', title: '外债', color: tones.violet.mark, cents: debtNet, total: cash(debtNet),
+        share: fmtPct(lentCents, posTotal),
+        members: buildMembers(debtRows, true),
+        rows: debtRows.map(x => ({ name: x.name, badge: x.badge, side: x.side, balance: x.balance, owed: x.owed })) },
+    ].filter(g => g.rows.length > 0);
+    const hasLive = groups.length > 0;
     const negAccounts = [...savingsRows, ...providentRows, ...dailyRows]
       .reduce((n, x) => n - Math.min(0, x.cents), 0);
     const totalDebt = negAccounts + owedCents;
@@ -185,7 +251,8 @@ module.exports={
     this.familyPieSlices = familyPie.slices;
     const pieVersion = this.familyPieVersion = (this.familyPieVersion || 0) + 1;
     this.setData({
-      spendWho:who,spendPie:spendView.pie,spendCategories:spendView.rows,spendTotal:spendView.total,
+      flowKind,spendWho:who,spendPie:flowView.pie,spendCategories:flowView.rows,spendTotal:flowView.total,
+      categoryDetail:null,
       liveFunds: hasLive ? {
         total: cash(liveTotal),
         summary: groups.map(g => g.title + ' ' + g.total).join(' · '),
@@ -223,14 +290,97 @@ module.exports={
     if(!wx.createSelectorQuery||!slices?.length||version!==this.spendPieVersion)return;
     wx.createSelectorQuery().in(this).select('#familySpendPie').fields({node:true,size:true},box=>{
       if(!box?.node||!box.width||version!==this.spendPieVersion)return;
-      assetPie.draw(box.node,box.width,wx.getWindowInfo?.().pixelRatio||2,slices,this.spendPieTitle||'支出占比',slices.length+' 类');
+      assetPie.draw(box.node,box.width,wx.getWindowInfo?.().pixelRatio||2,slices,this.spendPieTitle||'分类占比',slices.length+' 类');
     }).exec();
+  },
+  pickFlowKind(e){
+    const flowKind=e.currentTarget.dataset.kind;
+    if(!flowKind||flowKind===this.data.flowKind||!this.book)return;
+    this.setData({flowKind,categoryDetail:null});
+    this.paint(this.book);
   },
   pickSpendWho(e){
     const who=e.currentTarget.dataset.who;
     if(!who||who===this.data.spendWho||!this.book)return;
-    this.setData({spendWho:who});
+    this.setData({spendWho:who,categoryDetail:null});
     this.paint(this.book);
+  },
+  openCategoryDetail(e){
+    const name=e.currentTarget.dataset.name;
+    if(!name||!this.flowCatItems)return;
+    const list=this.flowCatItems.get(name)||[];
+    if(!list.length)return;
+    const {flowKind,who,names,isMultiMonth}=this.flowMeta||{flowKind:'expense',who:'all',names:{a:'我',b:'另一半'},isMultiMonth:false};
+    const isIncome=flowKind==='income';
+    const art=require('../../lib/icons');
+    const catalog=store.notebook()?.catalog;
+    const rowMeta=(this.flowCatRows||[]).find(r=>r.name===name);
+    const subMap=new Map();
+    let sum=0;
+    const items=list.slice().reverse().map(r=>{
+      const fullCat=family.displayCategory(r);
+      const sub=fullCat.includes(' / ')?fullCat.split(' / ')[1]:'';
+      const amt=isIncome?r.cents:r.amount;
+      sum+=amt;
+      if(sub){
+        const cur=subMap.get(sub)||{name:sub,cents:0,count:0};
+        cur.cents+=amt;cur.count+=1;
+        subMap.set(sub,cur);
+      }
+      const actor=isIncome?names[r.owner]:names[r.payment?.payer||r.payer];
+      const skipNames=new Set([fullCat,name,'共同开销','日常开销','实际收入','到手收入']);
+      const memo=r.name&&!skipNames.has(r.name)?r.name:'';
+      const tag=isIncome?'收入':r.kind==='refund'?'退款':'支出';
+      const monthTag=isMultiMonth&&r._month?r._month:'';
+      const credit=isIncome||r.kind==='refund';
+      return {
+        id:r.id,
+        title:fullCat,
+        icon:art.picture(fullCat,isIncome?'income':'expense',catalog),
+        note:[memo,monthTag,actor+' · '+tag].filter(Boolean).join(' · '),
+        value:(credit?'+':'−')+cash(Math.abs(amt)),
+        credit,
+      };
+    });
+    const subs=[...subMap.values()].sort((a,b)=>b.cents-a.cents)
+      .map(s=>({name:s.name,value:cash(s.cents),count:s.count}));
+    this.setData({
+      categoryDetail:{
+        name,
+        color:rowMeta?.color||(tones[tone(name,isIncome?'income':'expense')]||tones.slate).mark,
+        kindLabel:isIncome?'收入':'支出',
+        whoLabel:who==='all'?'合计':names[who],
+        total:cash(sum),
+        count:items.length,
+        subs,
+        items,
+      },
+    });
+  },
+  closeCategoryDetail(){
+    this.setData({categoryDetail:null});
+  },
+  inspectFromDetail(e){
+    const id=e.currentTarget.dataset.id;
+    this.setData({categoryDetail:null});
+    if(id)this.inspect({currentTarget:{dataset:{id}}});
+  },
+  tapFlowPie(e){
+    const point=e.changedTouches?.[0];
+    const slices=this.spendPieSlices;
+    if(!slices?.length||!wx.createSelectorQuery)return;
+    wx.createSelectorQuery().in(this).select('#familySpendPie').boundingClientRect(rect=>{
+      if(!rect?.width)return;
+      const left=point?.clientX!=null?point.clientX-rect.left:point?.x??(e.detail.x-rect.left);
+      const top=point?.clientY!=null?point.clientY-rect.top:point?.y??(e.detail.y-rect.top);
+      const x=left*2/rect.width-1;
+      const y=top*2/rect.height-1;
+      const r=Math.hypot(x,y);
+      if(r>1||r<0.5)return;
+      const turn=(Math.atan2(x,-y)/(Math.PI*2)+1)%1;
+      const hit=slices.find(s=>turn>=s.start&&turn<s.end);
+      if(hit&&this.flowCatItems?.has(hit.name))this.openCategoryDetail({currentTarget:{dataset:{name:hit.name}}});
+    }).exec();
   },
   paintFamilyPie(version){
     const slices=this.familyPieSlices;

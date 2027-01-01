@@ -122,7 +122,7 @@
         <image class="scene" src="/assets/pine/ridges.svg" aria-hidden="true"/>
         <view class="pair foreground">
           <view><view class="hero-caption">{{jars.visibleMonthly.length ? (jars.hasCycleJars ? '折合月均额度' : '钱罐总额度') : '账单收入'}}</view><view class="amount">{{jars.visibleMonthly.length ? jars.jarQuota : jars.hasBills ? jars.income : '—'}}</view></view>
-          <view><view class="hero-caption">账单净支出</view><view class="amount">{{jars.hasBills ? jars.spent : '—'}}</view></view>
+          <view><view class="hero-caption">账单支出</view><view class="amount">{{jars.hasBills ? jars.spent : '—'}}</view></view>
         </view>
         <view class="row hero-footer foreground" wx:if="{{jars.hasBills || jars.future}}">
           <text>{{jars.over ? jars.over + ' 个钱罐已超额' : jars.future ? '未来月份预览' : ''}}</text>
@@ -173,7 +173,7 @@
           <image class="scene" src="/assets/pine/ridges.svg" aria-hidden="true"/>
           <view class="pair foreground">
             <view><view class="hero-caption">共同钱罐额度</view><view class="amount">{{house.monthly.length ? house.allocation : '未设置'}}</view></view>
-            <view><view class="hero-caption">共同净支出</view><view class="amount">{{house.spent}}</view></view>
+            <view><view class="hero-caption">共同支出</view><view class="amount">{{house.spent}}</view></view>
           </view>
           <view class="hero-footer foreground">两人的同步支出按分类自动归入共同钱罐</view>
         </view>

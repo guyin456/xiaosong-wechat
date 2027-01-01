@@ -1,13 +1,63 @@
 const jarRules = require('./jar-rules');
+const { couple, fallback: coupleFallback } = require('./catalog');
+const coupleExpenseGroups = Object.keys(couple.expense);
+const coupleIncomeGroups = Object.keys(couple.income);
+const couplePreset = { preset: 'couple' };
+const validCategoryPath = (cat) => typeof cat === 'string' && cat.trim().length > 0 && cat.length <= 32 &&
+  !/[\u0000-\u001f\u007f]/.test(cat) && cat.split(' / ').length <= 2 &&
+  cat.split(' / ').every(s => s.trim().length > 0 && s === s.trim());
+
+function displayCategory(entry = {}) {
+  const isIncome = entry.kind === 'receipt' || entry.kind === 'income';
+  const raw = typeof entry.category === 'string' ? entry.category.trim() : '';
+  const name = typeof entry.name === 'string' ? entry.name.trim() : '';
+  if (isIncome) {
+    if (raw) {
+      const [g, sub] = raw.split(' / ');
+      const mapped = g === '工资' ? '主业收入' : g === '理财' ? '投资' : g === '人情' ? '转账' : g;
+      return sub ? mapped + ' / ' + sub : mapped;
+    }
+    if (name && name !== '实际收入' && name !== '到手收入') {
+      const [g] = name.split(' / ');
+      if (coupleIncomeGroups.includes(g)) return name;
+      for (const [grp, subs] of Object.entries(couple.income)) {
+        if (subs.includes(name)) return grp + ' / ' + name;
+      }
+    }
+    return '其他收入';
+  }
+  const src = raw || (name && name !== '共同开销' && name !== '日常开销' ? name : '');
+  if (src) {
+    const [g, sub] = src.split(' / ');
+    if (coupleExpenseGroups.includes(g)) return sub ? g + ' / ' + sub : g;
+    const legacy = new Map([['日用','购物'],['出行','交通'],['居家','住宿'],['手续费','日常 / 手续费']]).get(g);
+    if (legacy) return sub ? legacy.split(' / ')[0] + ' / ' + sub : legacy;
+    const mapped = coupleFallback(g, couplePreset);
+    if (mapped) return sub ? mapped.split(' / ')[0] + ' / ' + sub : mapped;
+    if (raw) return raw;
+    for (const [grp, subs] of Object.entries(couple.expense)) {
+      if (subs.includes(src)) return grp + ' / ' + src;
+    }
+  }
+  return '日常';
+}
+function groupOf(entry) {
+  return displayCategory(entry).split(' / ')[0];
+}
 function categoryOf(entry) {
   if (jarRules.sharedCategories.includes(entry.category)) return entry.category;
+  const disp = displayCategory(entry);
+  const root = disp.split(' / ')[0];
+  if (jarRules.sharedCategories.includes(root)) return root;
+  const toShared = { 购物:'日用购物', 交通:'交通出行', 住宿:'住房水电', 娱乐:'休闲娱乐', 医疗:'医疗健康', 人情:'人情往来', 会员租用:'通讯订阅', 日常:'日用购物' };
+  if (toShared[root]) return toShared[root];
   if (jarRules.sharedCategories.includes(entry.name)) return entry.name;
   return new Map([['日用','日用购物'],['出行','交通出行'],['居家','住房水电']]).get(entry.name) || '其他';
 }
 function setCategory(entry,category) {
   if (category == null || category === '') return;
-  if (!jarRules.sharedCategories.includes(category)) throw new Error('请选择家庭账本的支出分类。');
-  entry.category = category;
+  if (!validCategoryPath(category)) throw new Error('请选择家庭账本的分类。');
+  entry.category = category.trim();
 }
 const types = ['income', 'fixed', 'expense', 'payment', 'deposit', 'receipt', 'refund'];
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -28,7 +78,7 @@ function linkRefund(items,entry,id) {
   const parent=items.find(r=>r.id===id);
   if (!validKey(id) || !parent || !['expense','payment'].includes(parent.kind) || parent.month>entry.month)
     throw new Error('这笔退款需要关联当月或更早的家庭支出。');
-  Object.assign(entry,{refundOf:id,name:parent.name,owner:parent.owner,payer:parent.payer,category:categoryOf(parent)});
+  Object.assign(entry,{refundOf:id,name:parent.name,owner:parent.owner,payer:parent.payer,category:parent.category || displayCategory(parent)});
 }
 function change(book, action, self, paired) {
   const name = action.name;
@@ -50,7 +100,7 @@ function change(book, action, self, paired) {
       throw new Error('请让记录这笔账的人操作。');
     if (!validMoney(cents)) throw new Error('请检查金额。');
     const next = {...item,cents};
-    if (['expense','refund'].includes(item.kind)) setCategory(next,action.category);
+    if (['expense','refund','receipt','income'].includes(item.kind)) setCategory(next,action.category);
     if (item.kind === 'expense' || item.kind === 'payment') {
       if (!['a','b'].includes(action.payer)) throw new Error('请选择付款人。');
       next.payer = action.payer;
@@ -87,7 +137,7 @@ function change(book, action, self, paired) {
   if (!['a', 'b', 'joint'].includes(owner) || !['a', 'b'].includes(payer))
     throw new Error('请选择开销归属和付款人。');
   const entry = { id, kind, month, cents, owner, payer, author: self };
-  if (['expense','refund'].includes(kind)) setCategory(entry,action.category);
+  if (['expense','refund','receipt','income'].includes(kind)) setCategory(entry,action.category);
   if (kind === 'payment') {
     const fixed = items.find((row) => row.id === action.fixedId && row.kind === 'fixed' && active(row, month));
     if (!fixed) throw new Error('这个月没有这项固定开销。');
@@ -147,7 +197,7 @@ function report(book, month) {
     if (row.kind === 'refund') {
       const parent = purchases.get(row.refundOf);
       const refund = parent ? {...row,owner:parent.owner,payer:parent.payer,name:parent.name,
-        category:categoryOf(parent),fixedRefund:parent.kind==='payment',originalMonth:parent.month} : row;
+        category:parent.category || displayCategory(parent),fixedRefund:parent.kind==='payment',originalMonth:parent.month} : row;
       paidBy[refund.payer] -= row.cents;
       groups[refund.owner || 'joint'] -= row.cents;
       expenses.push({ ...refund, amount:-row.cents, payment:refund });
@@ -173,4 +223,4 @@ function report(book, month) {
   };
 }
 
-module.exports = { refunded, categoryOf, empty, change, report, other, recurring };
+module.exports = { refunded, categoryOf, displayCategory, groupOf, coupleExpenseGroups, coupleIncomeGroups, empty, change, report, other, recurring };

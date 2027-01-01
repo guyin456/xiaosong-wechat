@@ -108,7 +108,7 @@ test('home and statement totals agree on income, net expenses and refunds and ex
   assert.equal(dashboard.data.pending,1);
   assert.equal(dashboard.data.recent.length,3);
   assert.ok(dashboard.data.recent.every(row=>row.date.startsWith(date.slice(0,7))));
-  assert.equal(dashboard.data.recent.filter(e=>e.label==='午餐').length,1);
+  assert.equal(dashboard.data.recent.filter(e=>e.memo==='午餐'&&e.label.startsWith('餐饮')).length,1);
   dashboard.navigate(tap({to:'day',day:date}));
   assert.equal(followLink().data.scopeAmount,'¥32');
   dashboard.navigate(tap({to:'check'}));

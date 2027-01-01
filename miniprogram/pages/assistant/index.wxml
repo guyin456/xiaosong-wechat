@@ -45,7 +45,7 @@
       <button wx:if="{{undoable}}" class="link" bindtap="undo" disabled="{{busy}}">撤销最近修改</button>
       <view wx:if="{{busy}}" class="turn mine"><view class="bubble message-text">{{text}}</view></view>
       <view wx:if="{{busy && billPreview}}" class="sheet summary-wait">
-        <view class="row"><text>{{billPreview.month}} 净支出</text><text class="amount">{{billPreview.net}}</text></view>
+        <view class="row"><text>{{billPreview.month}} 支出</text><text class="amount">{{billPreview.net}}</text></view>
         <view wx:if="{{billPreview.previous}}" class="row-note">前一个月 {{billPreview.previous}}</view>
       </view>
       <view wx:if="{{stage}}" class="stage">{{stage}}</view>

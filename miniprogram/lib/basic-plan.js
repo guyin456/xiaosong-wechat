@@ -31,7 +31,7 @@ function interpret(body) {
   if (/家庭|一起攒|共同开销|另一半|夫妻|老婆|老公/.test(text))
     return answer('在首页点「家庭账本」记共同开销或存钱。个人对话不会自动共享。');
   if (/[?？]|假如|如果|假设|举例|试算|能不能|能存|多久|合适|多少|不想|不要|取消|删除|不是|不再/.test(text)) {
-    if (body.bills && /账单|开销|消费|支出/.test(text)) return answer(body.bills.month + ' 的净支出是 ' + body.bills.net + '。');
+    if (body.bills && /账单|开销|消费|支出/.test(text)) return answer(body.bills.month + ' 的支出是 ' + body.bills.net + '。');
     return answer(body.scenario || (body.summary?.monthly ? '当前建议每月先存 ' + body.summary.monthly + '。' :
       '可以先告诉我每月到手工资、存款和生活费，例如「每月到手 12000，存款 3 万，生活费 4500」。'));
   }

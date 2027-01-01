@@ -33,7 +33,7 @@ function calendar(month, days, rows) {
       intensity: Math.round(magnitude / peak * 100),
       refund: net < 0,
       value: active ? short : '',
-      label: active ? key + ' 净支出 ' + money(net) : key,
+      label: active ? key + ' 支出 ' + money(net) : key,
     });
   }
   return cells;

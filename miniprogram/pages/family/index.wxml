@@ -172,15 +172,33 @@
             </view>
             <view class="cat-group" wx:for="{{liveFunds.groups}}" wx:key="key">
               <view class="row cat-group-head">
-                <view class="cat-group-title"><view class="swatch" style="background:{{item.color}}"></view><text>{{item.title}}</text></view>
+                <view class="cat-group-title">
+                  <view class="swatch" style="background:{{item.color}}"></view>
+                  <text>{{item.title}}</text>
+                  <text wx:if="{{item.share}}" class="cat-group-share">{{item.share}}</text>
+                </view>
                 <text class="cat-group-total">{{item.total}}</text>
               </view>
-              <view class="cat-item-row" wx:for="{{item.rows}}" wx:for-item="row" wx:key="index">
-                <view class="cat-item-left">
-                  <text class="cat-item-name">{{row.name}}</text>
-                  <text class="owner-pill {{row.side}}">{{row.badge}}</text>
+              <view class="asset-tier-member" wx:for="{{item.members}}" wx:for-item="mem" wx:key="owner">
+                <view class="row asset-member-head">
+                  <view class="asset-member-left">
+                    <text class="owner-pill {{mem.side}}">{{mem.owner}}</text>
+                    <text wx:if="{{mem.groupShare}}" class="hint">占本类 {{mem.groupShare}}</text>
+                  </view>
+                  <text class="asset-member-total {{mem.owed ? 'owed' : ''}}">{{mem.total}}</text>
                 </view>
-                <text class="cat-item-val {{row.owed ? 'owed' : ''}}">{{row.balance}}</text>
+                <view class="asset-member-items">
+                  <view class="asset-leaf-row" wx:for="{{mem.items}}" wx:for-item="leaf" wx:key="index">
+                    <view class="asset-leaf-left">
+                      <text class="cat-item-name">{{leaf.name}}</text>
+                      <text wx:if="{{leaf.tag}}" class="leaf-tag">{{leaf.tag}}</text>
+                    </view>
+                    <view class="asset-leaf-right">
+                      <text class="cat-item-val {{leaf.owed ? 'owed' : ''}}">{{leaf.balance}}</text>
+                      <text wx:if="{{leaf.share}}" class="leaf-share">{{leaf.share}}</text>
+                    </view>
+                  </view>
+                </view>
               </view>
             </view>
           </block>
@@ -205,8 +223,8 @@
       <picker wx:if="{{refundMonth}}" mode="date" fields="month" value="{{refundMonth}}" start="{{refundStart}}" end="{{today}}" data-field="refundMonth" bindchange="type">
         <view class="row category-pick"><text>退款到账月份</text><view>{{refundMonth}} <view class="chevron"/></view></view>
       </picker>
-      <picker wx:elif="{{kind==='expense' || (kind==='refund' && !editing)}}" range="{{categories}}" bindchange="pickCategory">
-        <view class="row category-pick"><text>家庭分类</text><view>{{category || '按名称匹配'}} <view class="chevron"/></view></view>
+      <picker wx:elif="{{kind==='expense' || kind==='receipt' || kind==='income' || (kind==='refund' && !editing)}}" range="{{kind==='receipt' || kind==='income' ? incomeCategories : categories}}" bindchange="pickCategory">
+        <view class="row category-pick"><text>分类</text><view>{{category || '按名称匹配'}} <view class="chevron"/></view></view>
       </picker>
       <view class="hint">{{fromBill ? (remote ? '仅共享名称、月份、金额、付款人和关联标识，私人备注保留在个人账本。' : '私人备注保留在个人账本。') : hint}}</view>
       <view wx:if="{{!editing && (kind === 'fixed' || (!paired && (kind === 'income' || kind === 'deposit')))}}" class="switcher">
@@ -237,7 +255,7 @@
     <view class="sheet flow-card">
       <view class="flow-total-bar">
         <view class="flow-metric">
-          <view class="hint">合计净支出</view>
+          <view class="hint">合计支出</view>
           <view class="flow-big">{{paid}}</view>
         </view>
         <view class="flow-metric">
@@ -265,39 +283,43 @@
 
     <view class="sheet spend-breakdown">
       <view class="row spend-head">
-        <text class="section-title">支出分类占比</text>
-        <view class="switcher who-switch">
-          <button class="{{spendWho === 'all' ? 'selected' : ''}}" data-who="all" bindtap="pickSpendWho">合计</button>
-          <button class="{{spendWho === self ? 'selected' : ''}}" data-who="{{self}}" bindtap="pickSpendWho">{{selfName}}</button>
-          <button class="{{spendWho === partner ? 'selected' : ''}}" data-who="{{partner}}" bindtap="pickSpendWho">{{partnerName}}</button>
+        <text class="section-title">收支分类占比</text>
+        <view class="switcher flow-kind-switch">
+          <button class="{{flowKind === 'expense' ? 'selected' : ''}}" data-kind="expense" bindtap="pickFlowKind">支出</button>
+          <button class="{{flowKind === 'income' ? 'selected' : ''}}" data-kind="income" bindtap="pickFlowKind">收入</button>
         </view>
+      </view>
+      <view class="switcher who-switch full-who">
+        <button class="{{spendWho === 'all' ? 'selected' : ''}}" data-who="all" bindtap="pickSpendWho">合计</button>
+        <button class="{{spendWho === self ? 'selected' : ''}}" data-who="{{self}}" bindtap="pickSpendWho">{{selfName}}</button>
+        <button class="{{spendWho === partner ? 'selected' : ''}}" data-who="{{partner}}" bindtap="pickSpendWho">{{partnerName}}</button>
       </view>
       <block wx:if="{{spendPie && spendPie.slices.length}}">
         <view class="family-chart spend-chart">
           <view class="chart-body">
-            <canvas type="2d" id="familySpendPie" class="pie" aria-label="家庭支出分类占比饼状图"/>
+            <canvas type="2d" id="familySpendPie" class="pie" bindtap="tapFlowPie" aria-label="家庭收支分类占比饼状图，点击查看明细"/>
             <view class="chart-key">
-              <view class="key-row" wx:for="{{spendPie.slices}}" wx:key="name">
+              <button class="key-row key-btn" wx:for="{{spendPie.slices}}" wx:key="name" data-name="{{item.name}}" bindtap="openCategoryDetail">
                 <view class="swatch" style="background:{{item.color}}"></view>
                 <view class="key-info">
                   <view class="row key-line"><text class="key-name">{{item.name}}</text><text class="key-share">{{item.share}}</text></view>
                   <view class="hint key-val">{{item.value}}</view>
                 </view>
-              </view>
+              </button>
             </view>
           </view>
         </view>
         <view class="spend-rank">
-          <view class="rank-row" wx:for="{{spendCategories}}" wx:key="name">
+          <button class="rank-row rank-btn" wx:for="{{spendCategories}}" wx:key="name" data-name="{{item.name}}" bindtap="openCategoryDetail">
             <view class="row rank-top">
-              <view class="rank-label"><view class="swatch" style="background:{{item.color}}"></view><text class="rank-name">{{item.name}}</text><text class="hint">{{item.share}}</text></view>
-              <text class="rank-val">{{item.value}}</text>
+              <view class="rank-label"><view class="swatch" style="background:{{item.color}}"></view><text class="rank-name">{{item.name}}</text><text class="hint">{{item.share}} · {{item.count}} 笔</text></view>
+              <view class="rank-right"><text class="rank-val">{{item.value}}</text><view class="chevron"/></view>
             </view>
             <view class="rank-track"><view class="rank-fill" style="width:{{item.width}}%;background:{{item.color}}"></view></view>
-          </view>
+          </button>
         </view>
       </block>
-      <view wx:else class="hint blank">所选时段内暂无支出记录</view>
+      <view wx:else class="hint blank">所选时段内暂无{{flowKind === 'income' ? '收入' : '支出'}}记录</view>
     </view>
     <button wx:if="{{!archive}}" class="row family-jars" bindtap="openJars" disabled="{{busy}}">
       <image class="cat-icon" src="/assets/categories/jar.svg"/>
@@ -307,14 +329,14 @@
     <view class="section"><text class="section-title">收支明细</text></view>
     <view id="details" class="switcher">
       <button class="{{tab === 'expenses' ? 'selected' : ''}}" data-tab="expenses" bindtap="switchTab">支出</button>
-      <button class="{{tab === 'deposits' ? 'selected' : ''}}" data-tab="deposits" bindtap="switchTab">收入与历史存入</button>
+      <button class="{{tab === 'deposits' ? 'selected' : ''}}" data-tab="deposits" bindtap="switchTab">收入</button>
     </view>
     <view class="sheet list-sheet">
-      <view class="hint blank" wx:if="{{tab === 'expenses' ? !rows.length : !records.length}}">{{tab === 'expenses' ? '本月暂无开销' : '本月暂无收入或历史存入'}}</view>
+      <view class="hint blank" wx:if="{{tab === 'expenses' ? !rows.length : !records.length}}">{{tab === 'expenses' ? '所选时段暂无支出' : '所选时段暂无收入'}}</view>
       <button class="menu-row" wx:for="{{tab === 'expenses' ? rows : records}}" wx:key="id" data-id="{{item.id}}" bindtap="inspect">
         <category-icon class="cat-icon" value="{{item.icon}}" label="{{item.name}}"/>
         <view class="line-name">{{item.name}}<view class="row-note">{{item.note}}</view><view wx:if="{{item.route && !archive}}" class="route" data-jar="{{item.jar}}" catchtap="openJars">{{item.route}} <view class="chevron"/></view></view>
-        <text class="amount">{{item.value}}</text><view class="chevron" wx:if="{{!archive}}"></view>
+        <text class="amount {{item.credit ? 'credit' : ''}}">{{item.value}}</text><view class="chevron" wx:if="{{!archive}}"></view>
       </button>
     </view>
     <view wx:if="{{hasPrev || (tab === 'expenses' ? hasExpenses : hasRecords)}}" class="row">
@@ -322,6 +344,34 @@
       <text class="hint">第 {{first}} 笔起 · 共 {{tab === 'expenses' ? rowCount : recordCount}} 笔</text>
       <button class="link" bindtap="flip" data-step="50" disabled="{{tab === 'expenses' ? !hasExpenses : !hasRecords}}">下一页</button>
     </view>
+    <block wx:if="{{categoryDetail}}">
+      <view class="sheet-shade" bindtap="closeCategoryDetail"></view>
+      <view class="cat-detail-sheet">
+        <view class="row cat-detail-head">
+          <view class="cat-detail-title">
+            <view class="swatch" style="background:{{categoryDetail.color}}"></view>
+            <text class="section-title">{{categoryDetail.name}}</text>
+            <text class="hint">{{categoryDetail.whoLabel}} · {{categoryDetail.kindLabel}}</text>
+          </view>
+          <button class="link" bindtap="closeCategoryDetail">关闭</button>
+        </view>
+        <view class="row cat-detail-summary">
+          <text class="hint">共 {{categoryDetail.count}} 笔</text>
+          <text class="amount">{{categoryDetail.total}}</text>
+        </view>
+        <view wx:if="{{categoryDetail.subs.length}}" class="cat-detail-subs">
+          <view class="sub-chip" wx:for="{{categoryDetail.subs}}" wx:key="name">{{item.name}} · {{item.value}}</view>
+        </view>
+        <scroll-view scroll-y class="cat-detail-scroll">
+          <button class="menu-row cat-detail-item" wx:for="{{categoryDetail.items}}" wx:key="id" data-id="{{item.id}}" bindtap="inspectFromDetail">
+            <category-icon class="cat-icon" value="{{item.icon}}" label="{{item.title}}"/>
+            <view class="line-name">{{item.title}}<view class="row-note">{{item.note}}</view></view>
+            <text class="amount {{item.credit ? 'credit' : ''}}">{{item.value}}</text>
+            <view class="chevron" wx:if="{{!archive}}"></view>
+          </button>
+        </scroll-view>
+      </view>
+    </block>
 
     </block>
     </block>

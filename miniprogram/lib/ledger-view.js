@@ -18,10 +18,11 @@ function line(row) {
   const credit = kind === 'refund' || kind === 'income';
   const manual = row.source === 'manual';
   const category = row.categoryPath || row.reportCategory;
-  const label = row.overrideNote || row.manualNote || (manual ? row.note : row.merchant || row.description) ||
-    (category !== '待分类' && category) || labels[kind];
+  const rawMemo = row.overrideNote || row.manualNote || (manual ? row.note : row.merchant || row.description) || '';
+  const label = (category && category !== '待分类') ? category : (rawMemo || labels[kind]);
+  const memo = rawMemo && rawMemo !== label ? rawMemo : '';
   return {
-    key:row.key, date:row.date, label, icon:row.icon || require('./icons').picture(category,kind),
+    key:row.key, date:row.date, label, memo, icon:row.icon || require('./icons').picture(category,kind),
     refundLabel:row.smartRefund ? '已智能关联原订单' : row.refundSuggestions ? '有候选原单，点此选择' :
       row.refundOf ? '已关联原订单' : row.refundIssue ? '请核对退款' :
       row.returnedCents ? (row.returnedCents === row.cents ? '已全退' : '已退 ' + cash(row.returnedCents)) : '',
@@ -79,7 +80,7 @@ function recentPage(rows,today,range,page=0,tools=null) {
     const item=line(row);
     const day=row.date===today?'今天':row.date.startsWith(today.slice(0,4))?row.date.slice(5):row.date;
     return {...item,editId:row.source==='manual'?row.manualId:'',
-      note:[day,item.source,item.credit?item.kind:''].filter(Boolean).join(' · ')};
+      note:[item.memo,day,item.source,item.credit?item.kind:''].filter(Boolean).join(' · ')};
   });
   const showDate=d=>(d.startsWith(today.slice(0,4))?d.slice(5):d).replace(/-/g,'/');
   return {recent,period:range,rangeText:showDate(range.start)+(range.start===range.end?'':' – '+showDate(range.end)),

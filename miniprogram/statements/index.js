@@ -135,7 +135,7 @@ Page({
     const byCategory = new Map(slices.map(s=>[s.key,s]));
     const categories = stats ? breakdown(breakdownRows,null,this.data.incomeStats).map(item=>({...item,
       color:byCategory.get(item.key)?.color || theme.edge,
-      share:byCategory.get(item.key)?.share || (item.refund?'退款超出支出':item.width?'净支出':'净额为零'),
+      share:byCategory.get(item.key)?.share || (item.refund?'退款超出支出':item.width?'支出':'金额为零'),
       icon:require('../lib/icons').picture(item.key,this.data.incomeStats ? 'income':'expense',book.catalog)})) : [];
     const today=require('../lib/engine').CashPlan.today();
     const balances=(stats||scope?.kind==='fund')&&!annual&&!dateRange&&month<=today.slice(0,7)?

@@ -76,7 +76,8 @@ test('add two levels during entry, remember and hide them without changing old t
   edit.setData({amount:'26',note:'绣球花'});
   await edit.save();
   assert.equal(store.checkedLedger().rows[0].categoryPath,row.categoryPath);
-  assert.equal(open('statements').data.details[0].label,'绣球花');
+  assert.equal(open('statements').data.details[0].label,'小花园 / 花肥');
+  assert.equal(open('statements').data.details[0].memo,'绣球花');
   const backup = plan.backup({version:1,settings:null,records:[],bills:{entries:[],files:[]},journal:store.notebook()});
   store.clearLocal();
   await store.mergeJournal(backup.journal);

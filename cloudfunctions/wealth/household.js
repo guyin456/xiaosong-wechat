@@ -73,12 +73,21 @@ async function syncNote(tx, scope, target, previous, next, AppError) {
         throw new AppError('对应流水已入家庭账本，请取消同步后保存。');
       const month = row.date.slice(0,7);
       const fee=Object.values(next.tools?.moves||{}).some(m=>m.feeId===row.id);
-      const name = fee?'手续费':row.kind === 'income' ? '实际收入' : row.category === '待分类' ? '日常开销' : row.category;
+      const tag = next.catalog?.tags?.['manual:' + row.id] || '';
+      const tagPath = tag && (tag.startsWith('e:') || tag.startsWith('i:')) ? tag.slice(2) : '';
+      const displayPath = fee ? '日常 / 手续费'
+        : tagPath
+        || (row.kind === 'income' ? '其他收入'
+          : row.category === '待分类' ? '日常'
+          : family.displayCategory({ kind: row.kind, category: row.category, name: row.category }));
+      const trimmedPath = displayPath.slice(0, 32);
+      const name = trimmedPath;
       const kind = row.kind === 'income' ? 'receipt' : row.kind;
       // A single matching rent/utilities rule can be settled without a second expense.
       parts.init();
       const fixed = kind === 'expense' ? book.rules.filter(r => r.kind === 'fixed' &&
-        r.name === name && (r.owner === side || r.owner === 'joint') &&
+        (r.name === name || r.name === row.category || name.endsWith(' / ' + r.name)) &&
+        (r.owner === side || r.owner === 'joint') &&
         r.month <= month && (!r.until || r.until > month)) : [];
       if (fixed.length > 1) throw new AppError('同名固定开销有多项，请取消同步后在家庭账本选一项记实付。');
       // Only a note already synced by this member can become a shared parent.
@@ -88,7 +97,7 @@ async function syncNote(tx, scope, target, previous, next, AppError) {
       if(refundOf&&book.coop?.decisions?.some(d=>d.mode==='merge'&&d.ref===refundOf))
         throw new AppError('这笔原单已在家庭合并。请先撤销合并，保留收到退款的一笔。');
       if(target.requireParent&&!refundOf)throw new AppError('原订单已停止共享，请刷新。','CONFLICT');
-      await apply({type:editInPlace ? 'edit' : 'add',id,source,month,name,cents:row.cents,owner:side,payer:side,refundOf,
+      await apply({type:editInPlace ? 'edit' : 'add',id,source,month,name,category:trimmedPath,cents:row.cents,owner:side,payer:side,refundOf,
         kind:fixed.length ? 'payment' : kind,fixedId:fixed[0]?.id});
       linked.add(row.id);
     }

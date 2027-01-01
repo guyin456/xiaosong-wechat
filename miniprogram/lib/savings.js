@@ -60,7 +60,7 @@ function view(goal,month,today,context,extra=0) {
   const {free,done,gap,need,caption,missing,eta,months,selected}=chart;
   const current=month===today;
   const title=current?'本月':Number(month.slice(5))+' 月';
-  const fields=[['coin','已到账收入',b.income],['basket','净支出（已扣退款）',-b.net],['basket','试算开销',-extra],
+  const fields=[['coin','已到账收入',b.income],['basket','支出（已扣退款）',-b.net],['basket','试算开销',-extra],
     ['home','未付固定开销',-b.held],['jar',title+'还需预留',-b.reserve],
     ['wallet','剩余日常预算',-b.daily],['jar','使用前期预留',b.release]];
   const lines=fields.filter(([,label,n],i)=>i<2||n).map(([icon,label,n])=>({

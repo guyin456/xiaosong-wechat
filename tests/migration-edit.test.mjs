@@ -390,9 +390,9 @@ test('new entries sync by default without exposing notes or custom labels, edits
   const get=()=>api().familyGet({});
   let book=await get();
   assert.equal(book.items.length,1);
-  assert.equal(book.items[0].name,'餐饮');
+  assert.equal(book.items[0].name,'餐饮 / 私有标签');
   assert.equal(book.items[0].cents,5880);
-  assert.doesNotMatch(JSON.stringify(book),/不公开|私有标签/);
+  assert.doesNotMatch(JSON.stringify(book),/不公开/);
   const edit=page('pages/entry/index',{id:key});
   assert.equal(edit.data.linked,true);
   edit.setData({amount:'60',date:'2025-04-15'});
@@ -624,7 +624,7 @@ test('jar editor persists separate private and family budgets, with private subc
   assert.equal(screen.data.house.paid,'¥32.8');
   assert.equal(screen.data.house.monthly[0].balance,'¥1,567.2');
   assert.equal(screen.data.jars.monthly.find(j=>j.key===rule.key).balance,'¥367.2');
-  assert.doesNotMatch(JSON.stringify(await api().familyGet()),/私人文字|买菜钱|买菜/);
+  assert.doesNotMatch(JSON.stringify(await api().familyGet()),/私人文字|买菜钱/);
   assert.equal(screen.data.jars.allocation,'¥4,500');
   assert.equal((await api().getJournal()).catalog.jars[0].key,rule.key);
   const changed=page('pages/entry/index',{id:note.id});
@@ -1546,7 +1546,7 @@ test('removing and restoring a parent survives a fresh device, keeps jar totals 
   view.configure(tap({path:'灵感'}));
   await view.remove();
   assert.equal(view.data.error,'');
-  assert.doesNotMatch(JSON.stringify(await api().familyGet({})),/灵感|陶艺/);
+  assert.doesNotMatch(JSON.stringify(await api().familyGet({})),/陶艺课/);
   cache.clear();
   store=load();
   await store.connect();

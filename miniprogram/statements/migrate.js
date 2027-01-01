@@ -62,7 +62,7 @@ Page({
       const merged=next.journal?require('../lib/journal').merge(previous,next.journal):previous;
       const after=require('../lib/reconcile').reconcile([...all.values()],merged).rows;
       const dates=after.map(x=>x.date).sort();
-      const preview=dates.length?'合并后 '+dates[0]+' 至 '+dates[dates.length-1]+'，净支出 '+require('../lib/ledger-view').totals(after).net+'。':'';
+      const preview=dates.length?'合并后 '+dates[0]+' 至 '+dates[dates.length-1]+'，支出 '+require('../lib/ledger-view').totals(after).net+'。':'';
       if (next.starter && store.status().profile) throw new Error('当前已有完整规划，无法用基础收支资料覆盖。');
       if (!next.profile && !next.starter && !next.entries.length && !next.journal?.rows.length && !next.journal?.tools && !next.journal?.catalog && !next.journal?.saving) throw new Error('备份中没有规划或流水。');
       if (
@@ -229,7 +229,7 @@ Page({
     this.setData({ busy:true, error:'' });
     try {
       const message = [summary.range, '新增 ' + entries.length + ' 笔，跳过 ' + summary.skipped + ' 行。',
-        '收入 ' + summary.income + '，净支出 ' + summary.net + '。',
+        '收入 ' + summary.income + '，支出 ' + summary.net + '。',
         '不改变期初余额、规划或家庭账本。已绑定渠道的账户会更新余额。'].join('\n');
       if (!await ui.confirm('导入' + target + '？', message, '确认导入') || !this.alive) return;
       if (this.token !== store.importToken()) return this.reset('账本有更新，请重新选择文件。');

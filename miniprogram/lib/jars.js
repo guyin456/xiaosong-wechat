@@ -258,7 +258,7 @@ function display(settings, month, rows, overrides, catalog) {
       target: asMoney(item.target),
       due: item.due ? Number(item.due.slice(5, 7)) + ' 月 ' + Number(item.due.slice(8)) + ' 日' : '',
       dueYear: item.due && item.due.slice(0, 4) !== month.slice(0, 4) ? item.due.slice(0, 4) + '年' : '',
-      earlier: !isCustomCycle && item.cycleSpent !== item.spent ? '前期净支出 ' + asMoney(item.cycleSpent - item.spent) : '',
+      earlier: !isCustomCycle && item.cycleSpent !== item.spent ? '前期支出 ' + asMoney(item.cycleSpent - item.spent) : '',
       cadence: item.cadence || '',
       cadenceKey: item.cadenceKey || 'month',
       cadenceTag: item.cadenceShort || '',

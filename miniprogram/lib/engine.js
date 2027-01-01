@@ -913,7 +913,7 @@ const hasOwn = (obj,key) => Object.prototype.hasOwnProperty.call(obj,key);
     if (result.kind === 'outside') return '这个月份超出了当前资金预测范围。可以更新余额日期，或换一个未来三年内的月份再算。';
     if (result.kind === 'spending') {
       if (!result.months.length) return '近期账本里还没有可汇总的记录。可以在「账单」导入招行、微信和支付宝流水，我会按已导入范围查看支出。';
-      const lines = result.months.map((row) => monthText(row.month) + '已导入净支出 ' + cash(row.net) + '，' +
+      const lines = result.months.map((row) => monthText(row.month) + '已导入支出 ' + cash(row.net) + '，' +
         row.daysCovered.join(' 至 ') + '，' + row.review + ' 笔待核对。');
       return [...lines, '这是已导入记录的合计。月底预算需要结合文件覆盖范围和待核对流水。'].join('\n\n');
     }

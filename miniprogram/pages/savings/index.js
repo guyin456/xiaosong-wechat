@@ -112,7 +112,7 @@ Page({
     this.chart=chart;
     const max=Math.max(1000,Math.min(10000000,Math.ceil(Math.max(chart.free+extra*100,chart.need)/50000)*1000));
     const b=this.ctx.budget;
-    const breakdown='到账 '+cash(b.income)+' − 净支出 '+cash(b.net)+' − 待付 '+cash(b.held)+' − 周期预留 '+cash(b.reserve)+' + 抵回 '+cash(b.release)+' − 剩余预算 '+cash(b.daily);
+    const breakdown='到账 '+cash(b.income)+' − 支出 '+cash(b.net)+' − 待付 '+cash(b.held)+' − 周期预留 '+cash(b.reserve)+' + 抵回 '+cash(b.release)+' − 剩余预算 '+cash(b.daily);
     const before=this.goal?.snapshots?.[month];
     this.setData({recheck:before!=null&&before!==budget.available(b),breakdown,info,extra,sliderMax:max,sliderStep:max>10000?100:max>2000?50:10});
     this.draw();

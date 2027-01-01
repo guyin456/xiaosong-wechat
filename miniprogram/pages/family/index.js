@@ -32,9 +32,10 @@ Page({
     autoFunds: true, showLiveFunds: false, signedOut: false,
     periodKey: 'month', rangeOpen: false, customRangeOpen: false, rangeStart: '', rangeEnd: '', rangeError: '',
     periodLabel: '', periodSpan: '', isMultiMonth: false, todayMonth: '',
-    spendWho: 'all', spendPie: null, spendCategories: [], spendTotal: '',
-    categories:require('../../lib/jar-rules').sharedCategories,
-    itemName:'', shortcuts:['餐饮','日用','出行','居家'],
+    flowKind: 'expense', spendWho: 'all', spendPie: null, spendCategories: [], spendTotal: '', categoryDetail: null,
+    categories: family.coupleExpenseGroups,
+    incomeCategories: family.coupleIncomeGroups,
+    itemName:'', shortcuts:['餐饮','购物','交通','住宿'],
   },
   onLoad(options={}) {
     this.scope = store.agentScope();
@@ -193,16 +194,28 @@ Page({
     const {summary,routes,routeKeys}=allocation;
     const historic=!!book.archived && !goal?.reviews;
     const budget=require('../../lib/saving-budget').familyBudget(book,this.data.month,today,singleStats,allocation);
-    this.insights(book,singleStats,budget,agg.expenses);
+    this.insights(book,singleStats,budget,agg.expenses,agg.records,isMultiMonth);
     const curve=this.curve=historic?savings.series(book,this.data.month,today)
       :savings.progress(goal,this.data.month,today,{budget});
     const received=agg.receipts.a+agg.receipts.b;
-    const rows = agg.expenses.map((item) => ({
-      id:item.id, name:item.name, icon:art.picture(item.name,'expense'), route:routes.get(item.id)||'',jar:routeKeys.get(item.id)||'', value:currency(item.amount), paid: !!item.payment,
-      note: (isMultiMonth ? item._month + ' · ' : '') + labels[item.owner] + (item.kind === 'fixed' ? ' · 每月固定' : item.kind === 'refund' ? ' · 退款' : ' · 日常') +
-        (item.payment ? ' · ' + labels[item.payment.payer] + (item.kind === 'refund' ? '收到' : '支付') : ' · 已预留') +
-        (item.originalMonth ? ' · 原单 '+item.originalMonth : item.returned ? ' · 已退 '+currency(item.returned) : ''),
-    })).reverse();
+    const personalCatalog=store.notebook()?.catalog;
+    const rows = agg.expenses.map((item) => {
+      const cat=family.displayCategory(item);
+      const grp=family.groupOf(item);
+      const skip=new Set([cat,grp,'共同开销','日常开销']);
+      const memo=item.name&&!skip.has(item.name)?item.name:'';
+      const credit=item.kind==='refund';
+      return {
+        id:item.id, name:cat, icon:art.picture(cat,'expense',personalCatalog), route:routes.get(item.id)||'',jar:routeKeys.get(item.id)||'',
+        value:credit?'+'+currency(Math.abs(item.amount)):currency(item.amount), credit, paid: !!item.payment,
+        note: [
+          memo,
+          isMultiMonth ? item._month : '',
+          item.payment ? labels[item.payment.payer] + (credit ? '收到退款' : '支出') : labels[item.owner] + ' · 待付预留',
+          item.originalMonth ? '原单 ' + item.originalMonth : item.returned ? '已退 ' + currency(item.returned) : '',
+        ].filter(Boolean).join(' · '),
+      };
+    }).reverse();
     const start = this.offset || 0;
     const periodLabel = this.formatPeriodLabel(this.data.periodKey, months);
     const periodSpan = months.length > 1 ? months[0] + ' ~ ' + months[months.length - 1] + ' · 共 ' + months.length + ' 个月' : periodLabel;
@@ -235,10 +248,19 @@ Page({
       openFixed: singleStats.expenses.filter(item => !item.payment).reverse().map(item => ({
         id:item.id, name:item.name, amount:String(item.amount / 100),
       })),
-      rows: rows.slice(start, start + 50), records: agg.records.map((item) => ({
-        id: item.id, name: item.name, value: currency(item.cents), icon:art.picture('收入','income'),
-        note: (isMultiMonth ? item._month + ' · ' : '') + labels[item.owner] + (item.kind === 'income' ? ' · 月收入计划' : item.kind === 'receipt' ? ' · 实际到账' : ' · 实际存入'),
-      })).reverse().slice(start, start + 50),
+      rows: rows.slice(start, start + 50), records: agg.records.map((item) => {
+        const isInc = item.kind === 'receipt' || item.kind === 'income';
+        const cat = isInc ? family.displayCategory(item) : (item.name || '历史存入');
+        const grp = isInc ? family.groupOf(item) : '';
+        const skip = new Set([cat, grp, '实际收入', '到手收入', '历史存入']);
+        const memo = isInc && item.name && !skip.has(item.name) ? item.name : '';
+        return {
+          id: item.id, name: cat, value: '+' + currency(item.cents), credit: true,
+          icon: art.picture(cat, isInc ? 'income' : 'expense', personalCatalog),
+          note: [memo, isMultiMonth ? item._month : '', labels[item.owner],
+            item.kind === 'income' ? '月收入计划' : item.kind === 'receipt' ? '收入' : '历史存入'].filter(Boolean).join(' · '),
+        };
+      }).reverse().slice(start, start + 50),
     });
     this.drawCurve();
   },
@@ -292,9 +314,12 @@ Page({
   },
   chooseName(e) {
     const name=e.currentTarget.dataset.name;
-    this.setData({itemName:name,category:family.categoryOf({name})});
+    this.setData({itemName:name,category:family.displayCategory({kind:this.data.kind||'expense',name})});
   },
-  pickCategory(e) { this.setData({category:this.data.categories[Number(e.detail.value)]}); },
+  pickCategory(e) {
+    const list=['receipt','income'].includes(this.data.kind)?this.data.incomeCategories:this.data.categories;
+    this.setData({category:list[Number(e.detail.value)]});
+  },
   connectPersonal() { wx.navigateTo({url:'/pages/account/index'}); },
   month(event) {
     if (!this.data.ready || this.data.busy || this.data.kind) return;
@@ -396,8 +421,8 @@ Page({
     const today=CashPlan.today().slice(0,7);
     this.compose('refund',remaining>0?String(remaining/100):'',null,item.name);
     this.refundParent=item;
-    this.setData({category:family.categoryOf(item),payer:item.payer,refundStart:item.month,refundMonth:today,
-      today,title:'退款 · '+item.name,
+    this.setData({category:family.displayCategory(item),payer:item.payer,refundStart:item.month,refundMonth:today,
+      today,title:'退款 · '+family.displayCategory(item),
       hint:item.month+' 原单 '+currency(item.cents)+(returned>0?'，已退 '+currency(returned):'')+'（支持超过原金额）'});
   },
   changeEntry(item) {
@@ -405,7 +430,7 @@ Page({
     this.editing = {item,revision:this.book.revision};
     if (item.refundOf) this.refundParent=this.book.items.find(r=>r.id===item.refundOf);
     this.setData({title:item.kind === 'payment' ? '修改本月实付' : '修改记录',
-      editing:true,owner:item.owner,payer:item.payer,category:family.categoryOf(item),
+      editing:true,owner:item.owner,payer:item.payer,category:family.displayCategory(item),
       hint:family.recurring(item) ? '修改整项计划，从 ' + item.month + ' 起生效，已记实付不变。' : '仅更新家庭账本，个人账单不变。'});
   },
   save() {
@@ -413,8 +438,8 @@ Page({
     return this.run(async () => {
       const { kind, owner, payer, draft, month } = this.data;
       const values = parse(draft, this.data.itemName, kind);
-      if (['expense','refund'].includes(kind)) {
-        values.category=this.data.category || family.categoryOf(values);
+      if (['expense','refund','receipt','income'].includes(kind)) {
+        values.category=this.data.category || family.displayCategory({kind,name:values.name});
         if (!this.data.itemName.trim() && this.data.category) values.name=values.category;
       }
       if (this.editing) {
