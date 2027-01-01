@@ -3,115 +3,124 @@
   <view wx:if="{{!ready}}" class="hint">正在读取收入设置…</view>
   <block wx:if="{{ready}}">
     <view class="hero income-hero">
-      <view class="hero-caption">{{year}} 年预估税后月均{{hasBonus ? '（含年终奖摊月）' : ''}}</view>
-      <view class="hero-amount">{{preview ? preview.avgMonthlyNet : '¥0'}}</view>
-      <view wx:if="{{preview}}" class="hero-metrics">
+      <image class="scene" src="/assets/pine/ridges.svg" aria-hidden="true"/>
+      <view class="foreground">
+        <view class="hero-top">
+          <text class="hero-caption">{{year}} 年预估月均到手</text>
+          <text wx:if="{{preview && hasBonus}}" class="hero-badge">平时约 {{preview.avgWageNet}}/月</text>
+        </view>
+        <view class="hero-amount">{{preview ? preview.avgMonthlyNet : '¥0'}}</view>
+        <view wx:if="{{preview}}" class="hero-metrics">
+          <view class="metric-item">
+            <view class="metric-label">全年税后</view>
+            <view class="metric-val">{{preview.annualNet}}</view>
+          </view>
+          <view class="metric-item">
+            <view class="metric-label">全年个税</view>
+            <view class="metric-val">{{preview.annualTax}}</view>
+          </view>
+          <view class="metric-item">
+            <view class="metric-label">全年公积金</view>
+            <view class="metric-val">{{preview.annualProvident}}</view>
+          </view>
+        </view>
+        <view wx:else class="hero-empty">填好税前月薪和五险一金比例，自动算每月税后收入</view>
+      </view>
+    </view>
+
+    <view class="sheet card">
+      <view class="field-block">
+        <view class="field-label">税前月薪（Base）</view>
+        <view class="big-input-row">
+          <text class="yen">¥</text>
+          <input class="big-input" type="digit" data-field="base" value="{{base}}" placeholder="如 25000" bindinput="input"/>
+          <text class="unit">/月</text>
+        </view>
+      </view>
+
+      <view class="compact-grid">
+        <view class="compact-cell">
+          <view class="field-label">每月补贴（选填）</view>
+          <view class="mini-input-row">
+            <input type="digit" data-field="housing" value="{{housing}}" placeholder="0" bindinput="input"/>
+            <text class="unit">元</text>
+          </view>
+        </view>
+        <view class="compact-cell">
+          <view class="field-label">年终奖（月数）</view>
+          <view class="mini-input-row">
+            <input type="digit" data-field="bonusMonths" value="{{bonusMonths}}" placeholder="如 3" bindinput="input"/>
+            <text class="unit">个月</text>
+          </view>
+        </view>
+      </view>
+
+      <view wx:if="{{hasBonus && preview}}" class="bonus-strip">
+        <view class="row">
+          <text class="bonus-text">年终奖税前 {{preview.bonusGross}} → 预计到手 {{preview.bonusNet}}</text>
+          <picker range="{{monthNames}}" value="{{bonusMonthIndex}}" bindchange="pickBonusMonth">
+            <view class="bonus-month">{{monthNames[bonusMonthIndex]}}发 <view class="chevron"/></view>
+          </picker>
+        </view>
+        <view class="hint">已自动优选「{{preview.modeLabel}}」</view>
+      </view>
+
+      <view class="rate-section">
+        <view class="row rate-head">
+          <text class="field-label">五险一金比例</text>
+          <view class="city-chips">
+            <button wx:for="{{cities}}" wx:key="key" class="city-chip {{cityKey === item.key ? 'active' : ''}}" data-key="{{item.key}}" bindtap="pickCity">{{item.label}}</button>
+          </view>
+        </view>
+        <view class="compact-grid">
+          <view class="compact-cell">
+            <view class="field-label">个人社保</view>
+            <view class="mini-input-row">
+              <input type="digit" data-field="socialRate" value="{{socialRate}}" placeholder="10.5" bindinput="input"/>
+              <text class="unit">%</text>
+            </view>
+          </view>
+          <view class="compact-cell">
+            <view class="field-label">公积金（双边同比例）</view>
+            <view class="mini-input-row">
+              <input type="digit" data-field="providentRate" value="{{providentRate}}" placeholder="7" bindinput="input"/>
+              <text class="unit">%</text>
+            </view>
+          </view>
+        </view>
+        <view class="cap-row">
+          <text class="cap-label">缴费基数上限（选填）</text>
+          <input class="cap-input" type="digit" data-field="capBase" value="{{capBase}}" placeholder="留空按 Base 算" bindinput="input"/>
+        </view>
+        <view wx:if="{{preview}}" class="deduct-summary">
+          每月扣社保 {{preview.social}} · 公积金个人 {{preview.provident}} + 公司 {{preview.companyProvident}}
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{preview}}" class="sheet schedule-card">
+      <button class="row sched-toggle" bindtap="toggleSchedule">
         <view>
-          <view class="metric-label">全年税后</view>
-          <view class="metric-val">{{preview.annualNet}}</view>
+          <view class="sched-title">{{year}} 年逐月税后明细</view>
+          <view class="hint">累计预扣法自动算税（起征点 ¥5,000/月）</view>
         </view>
-        <view>
-          <view class="metric-label">全年预估个税</view>
-          <view class="metric-val">{{preview.annualTax}}</view>
-        </view>
-        <view wx:if="{{preview.annualProvidentCents}}">
-          <view class="metric-label">全年双边公积金</view>
-          <view class="metric-val">{{preview.annualProvident}}</view>
-        </view>
-        <view wx:elif="{{hasBonus}}">
-          <view class="metric-label">平时月均到手</view>
-          <view class="metric-val">{{preview.avgWageNet}}</view>
-        </view>
-      </view>
-      <view wx:else class="hero-footer">填写税前月薪后，按现行累计预扣法实时预估每月到手金额</view>
-    </view>
-
-    <view class="section"><text class="section-title">税前工资与扣除（元/月）</text></view>
-    <view class="sheet form-sheet">
-      <view class="row form-row">
-        <text>税前月薪</text>
-        <input type="digit" data-field="base" value="{{base}}" placeholder="必填，如 25000" bindinput="input"/>
-      </view>
-      <view class="row form-row">
-        <text>每月应税补贴</text>
-        <input type="digit" data-field="housing" value="{{housing}}" placeholder="选填，如房补/餐补" bindinput="input"/>
-      </view>
-      <view class="row form-row">
-        <text>个人社保（养老/医疗/失业）</text>
-        <input type="digit" data-field="social" value="{{social}}" placeholder="个人月扣额，如 2600" bindinput="input"/>
-      </view>
-      <view class="row form-row">
-        <text>个人公积金</text>
-        <input type="digit" data-field="provident" value="{{provident}}" placeholder="个人月扣额，如 3000" bindinput="input"/>
-      </view>
-      <view class="row form-row">
-        <text>公司缴纳公积金</text>
-        <input type="digit" data-field="companyProvident" value="{{companyProvident}}" placeholder="默认同个人，用于估算公积金增长" bindinput="input"/>
-      </view>
-      <view class="row form-row">
-        <text>专项附加扣除</text>
-        <input type="digit" data-field="additional" value="{{additional}}" placeholder="0" bindinput="input"/>
-      </view>
-      <view class="deduct-presets">
-        <view class="hint preset-note">快捷点选常用专项附加扣除（可多选累加，起征点 ¥5,000/月已自动扣除）：</view>
-        <view class="chip-grid">
-          <button wx:for="{{presets}}" wx:key="key" class="chip {{item.active ? 'active' : ''}}" data-key="{{item.key}}" bindtap="togglePreset">
-            {{item.label}} ¥{{item.amount}}
-          </button>
+        <view class="toggle-pill">{{showSchedule ? '收起' : '展开 12 个月'}} <view class="chevron {{showSchedule ? 'open' : ''}}"/></view>
+      </button>
+      <view wx:if="{{showSchedule}}" class="sched-list">
+        <view class="sched-row" wx:for="{{preview.months}}" wx:key="month">
+          <view class="sched-left">
+            <view class="sched-month">
+              <text>{{item.label}}</text>
+              <text wx:if="{{item.hasBonus}}" class="bonus-tag">含年终</text>
+            </view>
+            <view class="hint sched-sub">个税 {{item.tax}} · 五险一金 {{item.insurance}}</view>
+          </view>
+          <view class="sched-net">{{item.net}}</view>
         </view>
       </view>
     </view>
 
-    <view class="section"><text class="section-title">年终奖与其他收入（选填）</text></view>
-    <view class="sheet form-sheet">
-      <view class="row form-row">
-        <text>税前年终奖</text>
-        <input type="digit" data-field="bonus" value="{{bonus}}" placeholder="0" bindinput="input"/>
-      </view>
-      <block wx:if="{{hasBonus}}">
-        <picker range="{{monthNames}}" value="{{bonusMonthIndex}}" bindchange="pickBonusMonth">
-          <view class="row form-row"><text>发放月份</text><text class="pick-val">{{monthNames[bonusMonthIndex]}} <view class="chevron"/></text></view>
-        </picker>
-        <view class="bonus-mode">
-          <view class="switcher">
-            <button class="{{mode === 'separate' ? 'selected' : ''}}" data-mode="separate" bindtap="pickMode">单独计税</button>
-            <button class="{{mode === 'combined' ? 'selected' : ''}}" data-mode="combined" bindtap="pickMode">并入综合所得</button>
-          </view>
-          <view wx:if="{{preview && preview.bonusCompare}}" class="compare-tip">
-            {{preview.bonusCompare.note}}
-          </view>
-        </view>
-      </block>
-      <view class="row form-row">
-        <text>其他税后月收入</text>
-        <input type="digit" data-field="extra" value="{{extra}}" placeholder="选填，如副业/房租" bindinput="input"/>
-      </view>
-    </view>
-
-    <block wx:if="{{preview}}">
-      <view class="section">
-        <text class="section-title">{{year}} 年逐月税后预估</text>
-        <button class="link" bindtap="toggleSchedule">{{showSchedule ? '收起' : '展开 12 个月'}}</button>
-      </view>
-      <view class="sheet schedule-sheet">
-        <view class="hint schedule-note">按现行个人所得税「累计预扣法」计算（月起征点 ¥5,000，7 级超额累进税率 3%~45%）。高收入下半年跨档后个税会递增。</view>
-        <view class="sched-head">
-          <text>月份</text><text>个税</text><text>三险一金</text><text>税后到手</text>
-        </view>
-        <view class="sched-row" wx:for="{{showSchedule ? preview.months : preview.monthsPreview}}" wx:key="month">
-          <view class="sched-month">
-            <text>{{item.label}}</text>
-            <text wx:if="{{item.hasBonus}}" class="bonus-tag">含年终</text>
-          </view>
-          <text class="sched-muted">{{item.tax}}</text>
-          <text class="sched-muted">{{item.insurance}}</text>
-          <text class="sched-net">{{item.net}}</text>
-        </view>
-        <button wx:if="{{!showSchedule}}" class="link wide more-months" bindtap="toggleSchedule">查看全年 12 个月明细</button>
-      </view>
-    </block>
-
-    <button class="primary wide save-btn" bindtap="save" loading="{{busy}}" disabled="{{busy}}">保存我的收入设置</button>
+    <button class="primary wide save-btn" bindtap="save" loading="{{busy}}" disabled="{{busy}}">保存我的收入</button>
     <button wx:if="{{saved}}" class="link wide clear-btn" bindtap="clear" disabled="{{busy}}">清空收入设置</button>
   </block>
 </view>

@@ -1,30 +1,45 @@
 const store = require('../../lib/store');
 const ui = require('../../lib/ui');
 const { CashPlan } = require('../../lib/engine');
-const { DEDUCTION_PRESETS, estimate } = require('../../lib/income-tax');
+const { CITY_PRESETS, fromRates, estimate } = require('../../lib/income-tax');
 
-const monthNames = Array.from({ length: 12 }, (_, i) => (i + 1) + ' 月');
+const monthNames = Array.from({ length: 12 }, (_, i) => (i + 1) + '月');
 function parseYuan(raw) {
   const s = String(raw ?? '').trim();
   if (!s) return 0;
   if (!/^\d{1,8}(\.\d{1,2})?$/.test(s)) return null;
   return Math.round(Number(s) * 100);
 }
+function parsePercent(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return 0;
+  if (!/^\d{1,2}(\.\d{1,2})?$/.test(s) || Number(s) > 50) return null;
+  return Math.round(Number(s) * 100);
+}
+function parseMonths(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return 0;
+  if (!/^\d{1,2}(\.\d)?$/.test(s) || Number(s) > 36) return null;
+  return Math.round(Number(s) * 10);
+}
 const showYuan = cents => (cents ? String(cents / 100) : '');
+const showRate = bp => String(Number((bp / 100).toFixed(2)));
+const showMonths = tenths => (tenths ? String(Number((tenths / 10).toFixed(1))) : '');
+function matchCity(sr, pr) {
+  return CITY_PRESETS.find(c => c.socialRate === sr && c.providentRate === pr)?.key || '';
+}
 
 Page({
   data: {
     ready: false, busy: false, error: '', saved: false,
     year: Number(CashPlan.today().slice(0, 4)),
-    base: '', housing: '', social: '', provident: '', companyProvident: '',
-    additional: '', bonus: '', bonusMonthIndex: 0, mode: 'separate', extra: '',
-    monthNames, hasBonus: false, showSchedule: false,
-    presets: DEDUCTION_PRESETS.map(p => ({ ...p, active: false })),
-    preview: null,
+    base: '', housing: '', bonusMonths: '', bonusMonthIndex: 0,
+    socialRate: '10.5', providentRate: '7', capBase: '',
+    cityKey: 'sh', cities: CITY_PRESETS, monthNames,
+    hasBonus: false, showSchedule: false, preview: null,
   },
   async onLoad() {
     this.scope = store.agentScope();
-    this.companyTouched = false;
     try {
       await store.ensureOnline();
       if (this.scope !== store.agentScope()) throw new Error('账本已切换，请重新打开。');
@@ -33,19 +48,19 @@ Page({
       const saved = book.tools?.income || null;
       const year = Number(CashPlan.today().slice(0, 4));
       if (saved) {
-        this.companyTouched = saved.companyProvident !== saved.provident;
+        const sr = saved.socialRate ?? (saved.base > 0 ? Math.round((saved.social || 0) * 10000 / saved.base) : 1050);
+        const pr = saved.providentRate ?? (saved.base > 0 ? Math.round((saved.provident || 0) * 10000 / saved.base) : 700);
+        const bm = saved.bonusMonths ?? (saved.base > 0 && saved.bonus > 0 ? Math.round(saved.bonus * 10 / saved.base) : 0);
         this.setData({
           ready: true, saved: true, year,
           base: showYuan(saved.base),
           housing: showYuan(saved.housing),
-          social: showYuan(saved.social),
-          provident: showYuan(saved.provident),
-          companyProvident: showYuan(saved.companyProvident),
-          additional: showYuan(saved.additional),
-          bonus: showYuan(saved.bonus),
+          bonusMonths: showMonths(bm),
           bonusMonthIndex: Math.max(0, Math.min(11, (saved.bonusMonth || 1) - 1)),
-          mode: saved.mode === 'combined' ? 'combined' : 'separate',
-          extra: showYuan(saved.extra),
+          socialRate: showRate(sr),
+          providentRate: showRate(pr),
+          capBase: showYuan(saved.capBase || 0),
+          cityKey: matchCity(sr, pr),
         });
       } else {
         this.setData({ ready: true, saved: false, year });
@@ -56,57 +71,57 @@ Page({
     }
   },
   buildDraft(strict = false) {
-    const fields = [
-      ['base', '税前月薪'], ['housing', '每月补贴'], ['social', '个人社保'],
-      ['provident', '个人公积金'], ['companyProvident', '公司公积金'],
-      ['additional', '专项附加扣除'], ['bonus', '税前年终奖'], ['extra', '其他税后月收入'],
-    ];
-    const out = {
-      year: this.data.year,
+    const base = parseYuan(this.data.base);
+    if (base === null) { if (strict) throw new Error('请核对税前月薪，最多两位小数。'); return null; }
+    const housing = parseYuan(this.data.housing);
+    if (housing === null) { if (strict) throw new Error('请核对每月补贴。'); return null; }
+    const capBase = parseYuan(this.data.capBase);
+    if (capBase === null) { if (strict) throw new Error('请核对缴费基数上限。'); return null; }
+    const socialRate = parsePercent(this.data.socialRate);
+    if (socialRate === null) { if (strict) throw new Error('社保比例请填 0~50 之间的数字。'); return null; }
+    const providentRate = parsePercent(this.data.providentRate);
+    if (providentRate === null) { if (strict) throw new Error('公积金比例请填 0~50 之间的数字。'); return null; }
+    const bonusMonths = parseMonths(this.data.bonusMonths);
+    if (bonusMonths === null) { if (strict) throw new Error('年终奖月数请填 0~36 之间的数字（如 3 或 2.5）。'); return null; }
+    return fromRates({
+      base, housing, socialRate, providentRate, capBase, bonusMonths,
       bonusMonth: this.data.bonusMonthIndex + 1,
-      mode: this.data.mode,
-    };
-    for (const [k, label] of fields) {
-      const val = parseYuan(this.data[k]);
-      if (val === null) {
-        if (strict) throw new Error('请核对' + label + '，最多两位小数。');
-        return null;
-      }
-      out[k] = val;
-    }
-    return out;
+      year: this.data.year,
+    });
   },
   recompute() {
     const draft = this.buildDraft(false);
-    const hasBonus = !!(draft && draft.bonus > 0);
-    if (!draft) return this.setData({ hasBonus: false, preview: null });
-    const est = estimate(draft, this.data.year);
-    const preview = est ? { ...est, monthsPreview: est.months.slice(0, 4) } : null;
-    this.setData({ hasBonus, preview });
+    if (!draft || (!draft.base && !draft.housing)) {
+      return this.setData({ hasBonus: false, preview: null });
+    }
+    const preview = estimate(draft, this.data.year);
+    this.setData({ hasBonus: draft.bonus > 0, preview });
   },
   input(e) {
     const field = e.currentTarget.dataset.field;
     const value = e.detail.value;
     const patch = { [field]: value, error: '' };
-    if (field === 'companyProvident') this.companyTouched = true;
-    if (field === 'provident' && !this.companyTouched) patch.companyProvident = value;
-    if (field === 'additional') patch.presets = this.data.presets.map(p => ({ ...p, active: false }));
+    if (field === 'socialRate' || field === 'providentRate') {
+      const sr = parsePercent(field === 'socialRate' ? value : this.data.socialRate);
+      const pr = parsePercent(field === 'providentRate' ? value : this.data.providentRate);
+      patch.cityKey = sr != null && pr != null ? matchCity(sr, pr) : '';
+    }
     this.setData(patch);
     this.recompute();
   },
-  togglePreset(e) {
-    const key = e.currentTarget.dataset.key;
-    const presets = this.data.presets.map(p => p.key === key ? { ...p, active: !p.active } : p);
-    const total = presets.filter(p => p.active).reduce((n, p) => n + p.amount, 0);
-    this.setData({ presets, additional: total ? String(total) : '', error: '' });
+  pickCity(e) {
+    const city = CITY_PRESETS.find(c => c.key === e.currentTarget.dataset.key);
+    if (!city) return;
+    this.setData({
+      cityKey: city.key,
+      socialRate: showRate(city.socialRate),
+      providentRate: showRate(city.providentRate),
+      error: '',
+    });
     this.recompute();
   },
   pickBonusMonth(e) {
     this.setData({ bonusMonthIndex: Number(e.detail.value), error: '' });
-    this.recompute();
-  },
-  pickMode(e) {
-    this.setData({ mode: e.currentTarget.dataset.mode, error: '' });
     this.recompute();
   },
   toggleSchedule() {
@@ -117,9 +132,7 @@ Page({
     let draft;
     try {
       draft = this.buildDraft(true);
-      if (!draft.base && !draft.housing && !draft.bonus && !draft.extra) {
-        throw new Error('请至少填写税前月薪或其他收入金额。');
-      }
+      if (!draft.base && !draft.housing) throw new Error('请填写税前月薪（Base）。');
     } catch (e) {
       return this.setData({ error: e.message });
     }
@@ -140,19 +153,17 @@ Page({
   },
   async clear() {
     if (this.data.busy || !this.data.saved) return;
-    if (!await ui.confirm('清空收入设置？', '仅清除预估用的税前工资与个税参数，不影响任何已记账流水和资金余额。', '清空')) return;
+    if (!await ui.confirm('清空收入设置？', '仅清除预估用的税前工资与比例，不影响任何已记账流水和资金余额。', '清空')) return;
     this.setData({ busy: true, error: '' });
     try {
       await store.updateJournal(book => {
         if (book.tools) delete book.tools.income;
       }, this.revision, this.scope);
       this.revision = store.notebook().revision;
-      this.companyTouched = false;
       this.setData({
-        saved: false, base: '', housing: '', social: '', provident: '', companyProvident: '',
-        additional: '', bonus: '', bonusMonthIndex: 0, mode: 'separate', extra: '',
-        hasBonus: false, preview: null,
-        presets: DEDUCTION_PRESETS.map(p => ({ ...p, active: false })),
+        saved: false, base: '', housing: '', bonusMonths: '', bonusMonthIndex: 0,
+        socialRate: '10.5', providentRate: '7', capBase: '', cityKey: 'sh',
+        hasBonus: false, showSchedule: false, preview: null,
       });
       ui.toast('已清空');
     } catch (e) {

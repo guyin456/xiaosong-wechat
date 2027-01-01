@@ -1,16 +1,35 @@
 const { PayrollTax, CashPlan } = require('./engine');
 const { cash } = require('./ledger-view');
 
-const DEDUCTION_PRESETS = [
-  { key: 'rent', label: '租房（一线）', amount: 1500 },
-  { key: 'mortgage', label: '房贷利息', amount: 1000 },
-  { key: 'parents', label: '赡养老人', amount: 3000 },
-  { key: 'child', label: '子女教育', amount: 2000 },
-  { key: 'infant', label: '婴幼儿照护', amount: 2000 },
-  { key: 'edu', label: '继续教育', amount: 400 },
+// City standard presets: rates in basis points (1050 = 10.5%, 700 = 7%, 1200 = 12%)
+const CITY_PRESETS = [
+  { key: 'sh', label: '上海标准', socialRate: 1050, providentRate: 700, desc: '社保 10.5% · 公积金 7%' },
+  { key: 'bj', label: '北京标准', socialRate: 1050, providentRate: 1200, desc: '社保 10.5% · 公积金 12%' },
+  { key: 'sh_plus', label: '上海+补充', socialRate: 1050, providentRate: 1200, desc: '社保 10.5% · 公积金 12%' },
 ];
 
 const toCents = yuan => Math.round((Number(yuan) || 0) * 100);
+
+function fromRates({ base = 0, housing = 0, socialRate = 1050, providentRate = 700, capBase = 0, bonusMonths = 0, bonusMonth = 1, year }) {
+  const contribBase = capBase > 0 ? Math.min(base, capBase) : base;
+  const social = Math.round(contribBase * socialRate / 10000);
+  const provident = Math.round(contribBase * providentRate / 10000);
+  const companyProvident = provident;
+  const bonus = Math.round(base * bonusMonths / 10);
+  const basePayload = {
+    base, housing, social, provident, companyProvident,
+    additional: 0, bonus, bonusMonth, extra: 0,
+    socialRate, providentRate, capBase, bonusMonths,
+    year: year || Number(CashPlan.today().slice(0, 4)),
+  };
+  let mode = 'separate';
+  if (bonus > 0) {
+    const sep = estimate({ ...basePayload, mode: 'separate' });
+    const comb = estimate({ ...basePayload, mode: 'combined' });
+    if (comb && sep && comb.annualNetCents > sep.annualNetCents) mode = 'combined';
+  }
+  return { ...basePayload, mode };
+}
 
 function estimate(income, yearOverride) {
   if (!income || (!income.base && !income.housing && !income.bonus && !income.extra)) return null;
@@ -31,16 +50,16 @@ function estimate(income, yearOverride) {
   const calc = PayrollTax.calculate(settings, { year, withBonus: true, mode: settings.mode, assumeExtension: true });
   const extraMonth = income.extra || 0;
   const monthlyProvident = (income.provident || 0) + (income.companyProvident || 0);
+  const insuranceCents = (income.social || 0) + (income.provident || 0);
   const months = calc.months.map(m => {
     const grossCents = toCents(m.wages + m.bonus) + extraMonth;
-    const insuranceCents = (income.social || 0) + (income.provident || 0);
     const taxCents = toCents(m.tax);
     const wageNetCents = toCents(m.wageCash) + extraMonth;
     const bonusNetCents = toCents(m.bonusCash);
     const netCents = toCents(m.net) + extraMonth;
     return {
       month: m.month,
-      label: Number(m.month.slice(5)) + ' 月',
+      label: Number(m.month.slice(5)) + '月',
       hasBonus: m.bonus > 0,
       grossCents, gross: cash(grossCents),
       insuranceCents, insurance: cash(insuranceCents),
@@ -53,33 +72,25 @@ function estimate(income, yearOverride) {
   const annualNetCents = months.reduce((n, m) => n + m.netCents, 0);
   const annualTaxCents = months.reduce((n, m) => n + m.taxCents, 0);
   const annualWageNetCents = months.reduce((n, m) => n + m.wageNetCents, 0);
+  const annualBonusNetCents = months.reduce((n, m) => n + m.bonusNetCents, 0);
   const annualProvidentCents = monthlyProvident * 12;
   const avgMonthlyNetCents = Math.round(annualNetCents / 12);
   const avgWageNetCents = Math.round(annualWageNetCents / 12);
-  let bonusCompare = null;
-  if (income.bonus > 0) {
-    const sep = PayrollTax.calculate(settings, { year, withBonus: true, mode: 'separate', assumeExtension: true });
-    const comb = PayrollTax.calculate(settings, { year, withBonus: true, mode: 'combined', assumeExtension: true });
-    const sepNet = toCents(sep.net) + extraMonth * 12;
-    const combNet = toCents(comb.net) + extraMonth * 12;
-    const diff = sepNet - combNet;
-    bonusCompare = {
-      separateNet: cash(sepNet),
-      combinedNet: cash(combNet),
-      better: diff > 0 ? 'separate' : diff < 0 ? 'combined' : 'equal',
-      diffCents: Math.abs(diff),
-      diff: cash(Math.abs(diff)),
-      note: diff > 0
-        ? '「单独计税」全年多到手 ' + cash(diff) + '（2027年底前适用）'
-        : diff < 0
-          ? '「并入综合所得」全年多到手 ' + cash(-diff)
-          : '两种计税方式全年到手金额相同',
-    };
-  }
   return {
     year,
     mode: settings.mode,
+    modeLabel: settings.mode === 'separate' ? '年终奖单独计税' : '年终奖并入综合所得',
     months,
+    socialCents: income.social || 0,
+    social: cash(income.social || 0),
+    providentCents: income.provident || 0,
+    provident: cash(income.provident || 0),
+    companyProvidentCents: income.companyProvident || 0,
+    companyProvident: cash(income.companyProvident || 0),
+    bonusGrossCents: income.bonus || 0,
+    bonusGross: cash(income.bonus || 0),
+    bonusNetCents: annualBonusNetCents,
+    bonusNet: cash(annualBonusNetCents),
     avgMonthlyNetCents,
     avgMonthlyNet: cash(avgMonthlyNetCents),
     avgWageNetCents,
@@ -92,8 +103,7 @@ function estimate(income, yearOverride) {
     monthlyProvident: cash(monthlyProvident),
     annualProvidentCents,
     annualProvident: cash(annualProvidentCents),
-    bonusCompare,
   };
 }
 
-module.exports = { DEDUCTION_PRESETS, estimate };
+module.exports = { CITY_PRESETS, fromRates, estimate };

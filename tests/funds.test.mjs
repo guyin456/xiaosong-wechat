@@ -971,38 +971,39 @@ test('3-tier assets isolate daily accounts, savings/housing, and independent deb
   assert.equal(host.data.liveFunds.total,'¥77,500');
 });
 
-test('my income page estimates monthly China IIT progressively, compares bonus modes, and persists to cloud', async t => {
+test('my income page calculates progressive China IIT from base, allowance, rates and bonus months', async t => {
   const {launch,page}=fixture(t);
   const store=launch();
   await store.connect(true);
   const inc=await page('pages/account/income',{});
   assert.equal(inc.data.ready,true);
   inc.input({currentTarget:{dataset:{field:'base'}},detail:{value:'30000'}});
-  inc.input({currentTarget:{dataset:{field:'social'}},detail:{value:'2500'}});
-  inc.input({currentTarget:{dataset:{field:'provident'}},detail:{value:'3000'}});
-  assert.equal(inc.data.companyProvident,'3000');
-  inc.togglePreset(tap({key:'rent'}));
-  inc.togglePreset(tap({key:'parents'}));
-  assert.equal(inc.data.additional,'4500');
-  inc.input({currentTarget:{dataset:{field:'bonus'}},detail:{value:'60000'}});
+  inc.input({currentTarget:{dataset:{field:'housing'}},detail:{value:'1500'}});
+  inc.pickCity(tap({key:'bj'})); // 社保 10.5% (3150), 公积金 12% (3600)
+  assert.equal(inc.data.socialRate,'10.5');
+  assert.equal(inc.data.providentRate,'12');
+  inc.input({currentTarget:{dataset:{field:'bonusMonths'}},detail:{value:'3'}}); // 3 * 30000 = 90000
   assert.equal(inc.data.hasBonus,true);
   assert.ok(inc.data.preview);
   assert.equal(inc.data.preview.months.length,12);
-  // Cumulative withholding: later month tax is higher than Jan wage tax
+  assert.equal(inc.data.preview.social,'¥3,150');
+  assert.equal(inc.data.preview.provident,'¥3,600');
+  assert.equal(inc.data.preview.annualProvident,'¥86,400'); // (3600 + 3600) * 12
+  assert.equal(inc.data.preview.bonusGross,'¥90,000');
+  // Cumulative withholding: later month tax is higher than early month wage tax
   assert.ok(inc.data.preview.months[11].taxCents > inc.data.preview.months[1].taxCents);
-  assert.equal(inc.data.preview.annualProvident,'¥72,000');
-  assert.ok(inc.data.preview.bonusCompare);
-  assert.match(inc.data.preview.bonusCompare.note,/单独计税|并入综合所得/);
   await inc.save();
   assert.equal(inc.data.error,'');
   assert.equal(inc.data.saved,true);
   // Account page displays live income summary
   const acc=await page('pages/account/index',{});
   assert.match(acc.data.incomeSummary,/^月均税后 ¥/);
-  // Reload income page restores saved settings
+  // Reload income page restores saved rates & bonus months cleanly
   const inc2=await page('pages/account/income',{});
   assert.equal(inc2.data.base,'30000');
-  assert.equal(inc2.data.additional,'4500');
+  assert.equal(inc2.data.housing,'1500');
+  assert.equal(inc2.data.bonusMonths,'3');
+  assert.equal(inc2.data.providentRate,'12');
   await inc2.clear();
   assert.equal(inc2.data.saved,false);
   assert.equal(store.notebook().tools?.income,undefined);
