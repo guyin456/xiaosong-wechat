@@ -34,7 +34,7 @@ function cents(raw,optional=false){
 Page({
   data:{channelNames:['不自动匹配','微信','支付宝','银行卡','现金'],kindNames:accountKinds.map(k=>k.label),kindIndex:0,nameHint:accountKinds[0].hint,
     busy:false,error:'',mode:'',parts:[],selected:0,joint:false,hasFamily:false,
-    assetPie:null,assetPieNote:'',
+    assetPie:null,assetPieNote:'',balanceHint:'',
     dailyAccounts:[],savingsAccounts:[],providentAccounts:[],dailyTotal:'',savingsTotal:'',providentTotal:'',
     activeDebts:[],settledDebts:[],showSettledDebts:false,lentTotal:'',owedTotal:'',hasDebts:false,
     debtId:'',debtKind:'lent',debtName:'',debtAmount:'',debtNote:'',debtJoint:true,debtDay:'',
@@ -220,7 +220,6 @@ Page({
   add(e){
     const ds=e?.currentTarget?.dataset||{};
     const a=this.accounts.find(x=>x.id===ds.id);
-    const opposite=!!a&&a.opening*(a.credit?-1:1)<0;
     const hasCheck=a?.check!=null;
     let kindIndex;
     if(a){
@@ -238,15 +237,33 @@ Page({
     const kind=accountKinds[kindIndex];
     const current=a?finance.balances(store.notebook().tools,store.checkedLedger().rows,this.data.today)
       .list.find(x=>x.id===a.id)?.balance:null;
+    const isCredit=a?!!a.credit:!!kind.credit;
+    const opposite=a?current*(isCredit?-1:1)<0:false;
+    this.editBaseBalance=current;
     this.setData({mode:'account',holding:!!a?.holding,detach:false,id:a?.id||'',
       kindIndex,nameHint:kind.hint,joint:a?!!a.joint:!!kind.joint,
-      currentValue:current==null?'':cash(current),
-      name:a?a.name:kind.preset,day:a?.day||this.data.dayEnd||this.data.today,
-      currentMode:false,opposite,opening:a?String(Math.abs(a.opening)/100):'',
-      type:a?(a.credit?1:0):(kind.credit?1:0),
+      currentValue:current==null?'':cash(current),balanceHint:'',
+      name:a?a.name:kind.preset,day:a?.day||'2000-01-01',
+      currentMode:true,opposite,opening:a?String(Math.abs(current)/100):'',
+      type:isCredit?1:0,
       channel:a?channels.indexOf(a.channel):channels.indexOf(kind.channel),
       asOf:a?.asOf||this.data.today,statement:hasCheck?String(Math.abs(a.check)/100):'',
-      showMore:opposite||hasCheck||!!a?.holding,error:''});
+      showMore:false,error:''});
+  },
+  balanceInput(e){
+    const raw=e.detail.value;
+    let balanceHint='';
+    if(this.data.id&&this.editBaseBalance!=null){
+      try{
+        const sign=this.data.type?-1:1;
+        const target=sign*cents(raw,true);
+        const delta=target-this.editBaseBalance;
+        if(delta!==0){
+          balanceHint=(delta>0?'比账本计算多出 ':'比账本计算少了 ')+cash(Math.abs(delta))+'，保存后将直接对齐为 '+cash(target)+'（不计入收支）';
+        }
+      }catch{balanceHint='请输入有效金额，最多两位小数';}
+    }
+    this.setData({opening:raw,opposite:false,balanceHint,error:''});
   },
   // ---- Debt (外债 / 借还) ----
   addDebt(e){
@@ -479,7 +496,6 @@ Page({
         if(affected)throw Error('起算日之后才能关联流水或记录，请先核对较早的记录。');
       }
       const sign=type?-1:1;
-      if(this.data.currentMode&&!String(opening).trim())throw Error('请填写当前金额，余额为零时填 0。');
       const amount=sign*(this.data.opposite?-1:1)*cents(opening,true);
       const holding=!this.data.detach&&book.tools?.accounts?.[id]?.holding;
       if(holding&&!!type!==!!book.tools.accounts[id].credit)throw Error('更换账户类型前请先解除家庭资产关联。');
@@ -488,7 +504,8 @@ Page({
         ...(this.data.joint&&{joint:true}),...(group&&{group}),day,
         ...(statement!==''&&{check:sign*cents(statement,true),asOf})};
       finance.set(book,'accounts',id,account);
-      // Back out only posted activity for this account, including transfers, fees and debt events.
+      // Back out all posted activity so today's balance equals the entered real balance,
+      // and any future new or edited bills calculate automatically on top of it.
       if(this.data.currentMode){
         const report=finance.balances(book.tools,store.checkedLedger().rows,today);
         account.opening+=amount-report.list.find(x=>x.id===id).balance;

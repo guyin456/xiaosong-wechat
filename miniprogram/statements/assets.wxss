@@ -35,3 +35,4 @@
 .wallets .key-name{font-size:25rpx;color:var(--deep);font-weight:540;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
 .wallets .key-share{font-size:25rpx;color:var(--primary);font-weight:600;flex:none}
 .wallets .key-val{font-size:22rpx;margin-top:2rpx}
+.wallets .balance-hint{padding:8rpx 0 14rpx}

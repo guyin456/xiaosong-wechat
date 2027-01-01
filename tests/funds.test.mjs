@@ -427,14 +427,13 @@ test('entering today’s holdings excludes posted activity from opening and leav
   });
   const assets=await page('statements/assets',{month});
   assets.add(tap({}));
-  assets.toggleBasis();
   assets.setData({name:'工资卡',channel:3,day,opening:'500'});
   await assets.saveAccount();
   assert.equal(assets.data.error,'');
   assert.equal(assets.data.total,'¥500');
   assert.equal(assets.accounts[0].opening,-30000);
   assets.add(tap({id:assets.accounts[0].id}));
-  assert.ok(assets.data.opposite);
+  assert.equal(assets.data.opening,'500');
   await assets.saveAccount();
   assert.equal(assets.data.total,'¥500');
   const engine=require('../miniprogram/lib/engine');
@@ -1087,4 +1086,47 @@ test('custom jars support monthly, quarterly and yearly cycles across personal a
   const famApr=jars.household(familyBook,'2027-04');
   assert.equal(famApr.summary.monthly[0].spent,'¥0');
   assert.equal(famApr.summary.monthly[1].spent,'¥5,000');
+});
+
+test('simplified current-balance setup auto-anchors existing bills, updates on new/edited bills, and edits cleanly', async t => {
+  const {launch,page}=fixture(t);
+  const store=launch();
+  await store.connect(true);
+  const today=require('../miniprogram/lib/engine').CashPlan.today();
+  const curMonth=today.slice(0,7);
+  // 1) User already recorded lunch (-30) and coffee (-20) on WeChat BEFORE setting up their WeChat balance
+  await store.updateJournal(book=>{
+    book.rows.push(
+      {id:'mlunch1',date:today,channel:'wechat',kind:'expense',category:'餐饮',cents:3000,note:'午餐'},
+      {id:'mcoffee1',date:today,channel:'wechat',kind:'expense',category:'餐饮',cents:2000,note:'咖啡'},
+    );
+  });
+  // 2) User simply enters current WeChat balance = 500 (no start date or reverse-calc toggle needed!)
+  const assets=await page('statements/assets',{month:curMonth});
+  assets.add(tap({})); // defaults to 微信
+  assets.balanceInput(change('500'));
+  await assets.saveAccount();
+  assert.equal(assets.data.error,'');
+  assert.equal(assets.data.dailyAccounts[0].value,'¥500');
+  // 3) User records a new dinner (-40) -> balance becomes ¥460
+  const entry=await page('pages/entry/index',{date:today});
+  entry.setData({note:'晚餐',amount:'40'});
+  await entry.save();
+  assert.equal(entry.data.error,'');
+  const afterNew=await page('statements/assets',{month:curMonth});
+  assert.equal(afterNew.data.dailyAccounts[0].value,'¥460');
+  // 4) User edits the earlier lunch (-30 -> -50, diff -20) -> balance automatically recalculates to ¥440
+  await store.updateJournal(book=>{
+    book.rows.find(r=>r.id==='mlunch1').cents=5000;
+  });
+  const afterEdit=await page('statements/assets',{month:curMonth});
+  assert.equal(afterEdit.data.dailyAccounts[0].value,'¥440');
+  // 5) User opens WeChat account, sees current balance 440, edits directly to 435 -> aligns in 1 tap!
+  afterEdit.add(tap({id:afterEdit.accounts[0].id}));
+  assert.equal(afterEdit.data.opening,'440');
+  afterEdit.balanceInput(change('435'));
+  assert.match(afterEdit.data.balanceHint,/少了 ¥5/);
+  await afterEdit.saveAccount();
+  assert.equal(afterEdit.data.error,'');
+  assert.equal(afterEdit.data.dailyAccounts[0].value,'¥435');
 });
