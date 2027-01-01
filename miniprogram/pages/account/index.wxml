@@ -45,10 +45,6 @@
         <button wx:else class="link" bindtap="toggleAI" data-key="chat" disabled="{{busy}}">关闭</button>
       </view>
       <block wx:if="{{ai.chat}}">
-        <button class="menu-row" bindtap="toggleAI" data-key="planning" role="switch" aria-checked="{{ai.planning}}" disabled="{{busy || aiBusy || locked}}">
-          <view>参考我的收支<view class="row-note">账单汇总与分类明细</view></view>
-          <view class="ai-switch {{ai.planning ? 'on' : ''}}">{{ai.planning ? '已开' : '已关'}}</view>
-        </button>
         <button class="menu-row" bindtap="toggleAI" data-key="memory" role="switch" aria-checked="{{ai.memory}}" disabled="{{busy || aiBusy || locked}}">
           <view>连续对话<view class="row-note">引用最近 4 轮问答</view></view>
           <view class="ai-switch {{ai.memory ? 'on' : ''}}">{{ai.memory ? '已开' : '已关'}}</view>
@@ -58,19 +54,6 @@
         <view>账单智能分类<view class="row-note">仅处理新导入的待分类交易</view></view>
         <view class="ai-switch {{ai.classify ? 'on' : ''}}">{{ai.classify ? '已开' : '已关'}}</view>
       </button>
-    </view>
-    <view wx:if="{{!locked && (planningView || canSaveDraft)}}" class="sheet list-sheet group">
-      <button class="menu-row" bindtap="showPlan" aria-expanded="{{expandedPlan}}">我的收支资料<text class="hint">{{expandedPlan ? '收起' : '查看'}}</text></button>
-      <view wx:if="{{expandedPlan}}" class="plan-detail">
-        <block wx:if="{{planningView}}">
-          <view class="row"><text class="hint">{{planningView.month}} · {{planningView.title}}</text><text class="amount">{{planningView.value}}</text></view>
-          <view class="row detail-line" wx:for="{{planningView.rows}}" wx:key="name"><text>{{item.name}}</text><text class="amount">{{item.value}}</text></view>
-          <view class="hint" wx:for="{{planningView.details}}" wx:key="index">{{item}}</view>
-          <view class="row-note">{{planningView.note}}</view>
-          <button wx:if="{{partial}}" class="link" bindtap="forgetStarter" disabled="{{busy}}">删除收支资料</button>
-        </block>
-        <button wx:elif="{{canSaveDraft}}" class="link" bindtap="saveDraftFacts" disabled="{{busy}}">核对草稿里的收支</button>
-      </view>
     </view>
     <button class="link wide" bindtap="policy">复制 DeepSeek 隐私政策链接</button>
   </block>
