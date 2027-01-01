@@ -9,8 +9,20 @@ const CITY_PRESETS = [
 ];
 
 const toCents = yuan => Math.round((Number(yuan) || 0) * 100);
+// China IIT annual comprehensive tax brackets applied standalone to listed-company equity incentives (valid through 2027-12-31)
+const EQUITY_BRACKETS = [
+  [36000, 0.03, 0], [144000, 0.10, 2520], [300000, 0.20, 16920], [420000, 0.25, 31920],
+  [660000, 0.30, 52920], [960000, 0.35, 85920], [Infinity, 0.45, 181920],
+];
 
-function fromRates({ base = 0, housing = 0, socialRate = 1050, providentRate = 700, capBase = 0, bonusMonths = 0, bonusMonth = 1, year }) {
+function equityTaxCents(stockCents) {
+  if (!stockCents || stockCents <= 0) return 0;
+  const yuan = stockCents / 100;
+  const [, rate, deduction] = EQUITY_BRACKETS.find(([ceiling]) => yuan <= ceiling);
+  return Math.max(0, Math.round((yuan * rate - deduction) * 100));
+}
+
+function fromRates({ base = 0, housing = 0, socialRate = 1050, providentRate = 700, capBase = 0, bonusMonths = 0, bonusMonth = 1, stock = 0, year }) {
   const contribBase = capBase > 0 ? Math.min(base, capBase) : base;
   const social = Math.round(contribBase * socialRate / 10000);
   const provident = Math.round(contribBase * providentRate / 10000);
@@ -18,7 +30,7 @@ function fromRates({ base = 0, housing = 0, socialRate = 1050, providentRate = 7
   const bonus = Math.round(base * bonusMonths / 10);
   const basePayload = {
     base, housing, social, provident, companyProvident,
-    additional: 0, bonus, bonusMonth, extra: 0,
+    additional: 0, bonus, bonusMonth, extra: 0, stock,
     socialRate, providentRate, capBase, bonusMonths,
     year: year || Number(CashPlan.today().slice(0, 4)),
   };
@@ -32,7 +44,7 @@ function fromRates({ base = 0, housing = 0, socialRate = 1050, providentRate = 7
 }
 
 function estimate(income, yearOverride) {
-  if (!income || (!income.base && !income.housing && !income.bonus && !income.extra)) return null;
+  if (!income || (!income.base && !income.housing && !income.bonus && !income.extra && !income.stock)) return null;
   const year = yearOverride || income.year || Number(CashPlan.today().slice(0, 4));
   const bonusMonth = year + '-' + String(income.bonusMonth || 1).padStart(2, '0');
   const insurance = ((income.social || 0) + (income.provident || 0)) / 100;
@@ -69,10 +81,14 @@ function estimate(income, yearOverride) {
       netCents, net: cash(netCents),
     };
   });
-  const annualNetCents = months.reduce((n, m) => n + m.netCents, 0);
-  const annualTaxCents = months.reduce((n, m) => n + m.taxCents, 0);
+  const stockGrossCents = income.stock || 0;
+  const stockTaxCents = equityTaxCents(stockGrossCents);
+  const stockNetCents = Math.max(0, stockGrossCents - stockTaxCents);
   const annualWageNetCents = months.reduce((n, m) => n + m.wageNetCents, 0);
   const annualBonusNetCents = months.reduce((n, m) => n + m.bonusNetCents, 0);
+  const bonusTaxCents = Math.max(0, (income.bonus || 0) - annualBonusNetCents);
+  const annualNetCents = months.reduce((n, m) => n + m.netCents, 0) + stockNetCents;
+  const annualTaxCents = months.reduce((n, m) => n + m.taxCents, 0) + stockTaxCents;
   const annualProvidentCents = monthlyProvident * 12;
   const avgMonthlyNetCents = Math.round(annualNetCents / 12);
   const avgWageNetCents = Math.round(annualWageNetCents / 12);
@@ -89,8 +105,16 @@ function estimate(income, yearOverride) {
     companyProvident: cash(income.companyProvident || 0),
     bonusGrossCents: income.bonus || 0,
     bonusGross: cash(income.bonus || 0),
+    bonusTaxCents,
+    bonusTax: cash(bonusTaxCents),
     bonusNetCents: annualBonusNetCents,
     bonusNet: cash(annualBonusNetCents),
+    stockGrossCents,
+    stockGross: cash(stockGrossCents),
+    stockTaxCents,
+    stockTax: cash(stockTaxCents),
+    stockNetCents,
+    stockNet: cash(stockNetCents),
     avgMonthlyNetCents,
     avgMonthlyNet: cash(avgMonthlyNetCents),
     avgWageNetCents,
@@ -106,4 +130,4 @@ function estimate(income, yearOverride) {
   };
 }
 
-module.exports = { CITY_PRESETS, fromRates, estimate };
+module.exports = { CITY_PRESETS, fromRates, estimate, equityTaxCents };

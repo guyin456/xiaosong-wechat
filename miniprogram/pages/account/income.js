@@ -33,10 +33,10 @@ Page({
   data: {
     ready: false, busy: false, error: '', saved: false,
     year: Number(CashPlan.today().slice(0, 4)),
-    base: '', housing: '', bonusMonths: '', bonusMonthIndex: 0,
+    base: '', housing: '', bonusMonths: '', bonusMonthIndex: 0, stock: '',
     socialRate: '10.5', providentRate: '7', capBase: '',
     cityKey: 'sh', cities: CITY_PRESETS, monthNames,
-    hasBonus: false, showSchedule: false, preview: null,
+    hasBonus: false, hasStock: false, showSchedule: false, preview: null,
   },
   async onLoad() {
     this.scope = store.agentScope();
@@ -57,6 +57,7 @@ Page({
           housing: showYuan(saved.housing),
           bonusMonths: showMonths(bm),
           bonusMonthIndex: Math.max(0, Math.min(11, (saved.bonusMonth || 1) - 1)),
+          stock: showYuan(saved.stock || 0),
           socialRate: showRate(sr),
           providentRate: showRate(pr),
           capBase: showYuan(saved.capBase || 0),
@@ -83,19 +84,21 @@ Page({
     if (providentRate === null) { if (strict) throw new Error('公积金比例请填 0~50 之间的数字。'); return null; }
     const bonusMonths = parseMonths(this.data.bonusMonths);
     if (bonusMonths === null) { if (strict) throw new Error('年终奖月数请填 0~36 之间的数字（如 3 或 2.5）。'); return null; }
+    const stock = parseYuan(this.data.stock);
+    if (stock === null) { if (strict) throw new Error('请核对全年税前股票金额。'); return null; }
     return fromRates({
-      base, housing, socialRate, providentRate, capBase, bonusMonths,
+      base, housing, socialRate, providentRate, capBase, bonusMonths, stock,
       bonusMonth: this.data.bonusMonthIndex + 1,
       year: this.data.year,
     });
   },
   recompute() {
     const draft = this.buildDraft(false);
-    if (!draft || (!draft.base && !draft.housing)) {
-      return this.setData({ hasBonus: false, preview: null });
+    if (!draft || (!draft.base && !draft.housing && !draft.stock)) {
+      return this.setData({ hasBonus: false, hasStock: false, preview: null });
     }
     const preview = estimate(draft, this.data.year);
-    this.setData({ hasBonus: draft.bonus > 0, preview });
+    this.setData({ hasBonus: draft.bonus > 0, hasStock: draft.stock > 0, preview });
   },
   input(e) {
     const field = e.currentTarget.dataset.field;
@@ -132,7 +135,7 @@ Page({
     let draft;
     try {
       draft = this.buildDraft(true);
-      if (!draft.base && !draft.housing) throw new Error('请填写税前月薪（Base）。');
+      if (!draft.base && !draft.housing && !draft.stock) throw new Error('请填写税前月薪（Base）或股票金额。');
     } catch (e) {
       return this.setData({ error: e.message });
     }
@@ -161,9 +164,9 @@ Page({
       }, this.revision, this.scope);
       this.revision = store.notebook().revision;
       this.setData({
-        saved: false, base: '', housing: '', bonusMonths: '', bonusMonthIndex: 0,
+        saved: false, base: '', housing: '', bonusMonths: '', bonusMonthIndex: 0, stock: '',
         socialRate: '10.5', providentRate: '7', capBase: '', cityKey: 'sh',
-        hasBonus: false, showSchedule: false, preview: null,
+        hasBonus: false, hasStock: false, showSchedule: false, preview: null,
       });
       ui.toast('已清空');
     } catch (e) {

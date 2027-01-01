@@ -983,13 +983,21 @@ test('my income page calculates progressive China IIT from base, allowance, rate
   assert.equal(inc.data.socialRate,'10.5');
   assert.equal(inc.data.providentRate,'12');
   inc.input({currentTarget:{dataset:{field:'bonusMonths'}},detail:{value:'3'}}); // 3 * 30000 = 90000
+  inc.input({currentTarget:{dataset:{field:'stock'}},detail:{value:'200000'}}); // ¥200,000 equity -> tax 200000*20% - 16920 = 23080, net 176920
   assert.equal(inc.data.hasBonus,true);
+  assert.equal(inc.data.hasStock,true);
   assert.ok(inc.data.preview);
   assert.equal(inc.data.preview.months.length,12);
   assert.equal(inc.data.preview.social,'¥3,150');
   assert.equal(inc.data.preview.provident,'¥3,600');
   assert.equal(inc.data.preview.annualProvident,'¥86,400'); // (3600 + 3600) * 12
   assert.equal(inc.data.preview.bonusGross,'¥90,000');
+  assert.equal(inc.data.preview.mode,'separate'); // bonus standalone tax is better for ¥90k on ¥30k base
+  assert.equal(inc.data.preview.bonusTax,'¥8,790'); // 90000 * 10% - 210
+  assert.equal(inc.data.preview.bonusNet,'¥81,210');
+  assert.equal(inc.data.preview.stockGross,'¥200,000');
+  assert.equal(inc.data.preview.stockTax,'¥23,080');
+  assert.equal(inc.data.preview.stockNet,'¥176,920');
   // Cumulative withholding: later month tax is higher than early month wage tax
   assert.ok(inc.data.preview.months[11].taxCents > inc.data.preview.months[1].taxCents);
   await inc.save();
@@ -998,11 +1006,12 @@ test('my income page calculates progressive China IIT from base, allowance, rate
   // Account page displays live income summary
   const acc=await page('pages/account/index',{});
   assert.match(acc.data.incomeSummary,/^月均税后 ¥/);
-  // Reload income page restores saved rates & bonus months cleanly
+  // Reload income page restores saved rates, bonus months & stock cleanly
   const inc2=await page('pages/account/income',{});
   assert.equal(inc2.data.base,'30000');
   assert.equal(inc2.data.housing,'1500');
   assert.equal(inc2.data.bonusMonths,'3');
+  assert.equal(inc2.data.stock,'200000');
   assert.equal(inc2.data.providentRate,'12');
   await inc2.clear();
   assert.equal(inc2.data.saved,false);

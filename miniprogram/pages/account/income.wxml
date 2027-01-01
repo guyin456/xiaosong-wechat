@@ -7,7 +7,7 @@
       <view class="foreground">
         <view class="hero-top">
           <text class="hero-caption">{{year}} 年预估月均到手</text>
-          <text wx:if="{{preview && hasBonus}}" class="hero-badge">平时约 {{preview.avgWageNet}}/月</text>
+          <text wx:if="{{preview && (hasBonus || hasStock)}}" class="hero-badge">平时约 {{preview.avgWageNet}}/月</text>
         </view>
         <view class="hero-amount">{{preview ? preview.avgMonthlyNet : '¥0'}}</view>
         <view wx:if="{{preview}}" class="hero-metrics">
@@ -57,12 +57,24 @@
 
       <view wx:if="{{hasBonus && preview}}" class="bonus-strip">
         <view class="row">
-          <text class="bonus-text">年终奖税前 {{preview.bonusGross}} → 预计到手 {{preview.bonusNet}}</text>
+          <text class="bonus-text">年终奖 {{preview.bonusGross}} · 扣税 {{preview.bonusTax}} → 到手 {{preview.bonusNet}}</text>
           <picker range="{{monthNames}}" value="{{bonusMonthIndex}}" bindchange="pickBonusMonth">
             <view class="bonus-month">{{monthNames[bonusMonthIndex]}}发 <view class="chevron"/></view>
           </picker>
         </view>
-        <view class="hint">已自动优选「{{preview.modeLabel}}」</view>
+        <view class="hint">已自动优选「{{preview.modeLabel}}」（2027 年底前支持单独计税）</view>
+      </view>
+
+      <view class="stock-cell">
+        <view class="field-label">全年税前股票 / 股权激励（选填）</view>
+        <view class="mini-input-row">
+          <input type="digit" data-field="stock" value="{{stock}}" placeholder="如 200000" bindinput="input"/>
+          <text class="unit">元/年</text>
+        </view>
+      </view>
+      <view wx:if="{{hasStock && preview}}" class="bonus-strip">
+        <view class="bonus-text">股票税前 {{preview.stockGross}} · 扣税 {{preview.stockTax}} → 预计到手 {{preview.stockNet}}</view>
+        <view class="hint">按上市公司股权激励全年全额单独适用综合所得税率表（3%~45%）</view>
       </view>
 
       <view class="rate-section">

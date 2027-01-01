@@ -71,11 +71,11 @@ function validate(data,path){
     assert(data.income&&typeof data.income==='object'&&!Array.isArray(data.income));
     const {
       base=0,housing=0,social=0,provident=0,companyProvident=0,
-      additional=0,bonus=0,bonusMonth=1,mode='separate',extra=0,
+      additional=0,bonus=0,bonusMonth=1,mode='separate',extra=0,stock=0,
       socialRate,providentRate,capBase=0,bonusMonths=0,
       year=Number(CashPlan.today().slice(0,4)),
     }=data.income;
-    assert([base,housing,social,provident,companyProvident,additional,bonus,extra,capBase].every(v=>money(v)&&v>=0));
+    assert([base,housing,social,provident,companyProvident,additional,bonus,extra,capBase,stock].every(v=>money(v)&&v>=0));
     assert(socialRate==null||(Number.isSafeInteger(socialRate)&&socialRate>=0&&socialRate<=5000));
     assert(providentRate==null||(Number.isSafeInteger(providentRate)&&providentRate>=0&&providentRate<=5000));
     assert(Number.isSafeInteger(bonusMonths)&&bonusMonths>=0&&bonusMonths<=360);
@@ -83,6 +83,7 @@ function validate(data,path){
     assert(Number.isInteger(year)&&year>=2023&&year<=2099);
     assert(['separate','combined'].includes(mode));
     out.income={base,housing,social,provident,companyProvident,additional,bonus,bonusMonth,mode,extra,year,
+      ...(stock>0&&{stock}),
       ...(socialRate!=null&&{socialRate}),...(providentRate!=null&&{providentRate}),
       ...(capBase>0&&{capBase}),...(bonusMonths>0&&{bonusMonths})};
   }
