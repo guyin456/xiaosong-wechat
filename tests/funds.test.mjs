@@ -777,7 +777,7 @@ test('balance calibration aligns current balance silently or via record without 
   assert.equal(store.checkedLedger().rows[0].cents,1550);
 });
 
-test('direct share invite joins in one click and live family funds auto-aggregate without double counting joint accounts',async t=>{
+test('direct share invite joins in one click and live family funds auto-aggregate cleanly by member',async t=>{
   const {launch,page,api}=fixture(t);
   const store=launch();
   await store.connect(true);
@@ -792,27 +792,26 @@ test('direct share invite joins in one click and live family funds auto-aggregat
   const joined=await partnerApi.familyJoin({code:host.data.invite,direct:true});
   assert.equal(joined.joined,true);
   assert.equal(joined.paired,true);
-  // Both spouses sync funds including a shared joint account '余额宝'
+  // Each spouse records the accounts under their name (no shared/joint toggle needed)
   const today=require('../miniprogram/lib/engine').CashPlan.today();
   await partnerApi.familySyncFunds({id:joined.id,day:today,list:[
-    {name:'余额宝',balance:100000,joint:true},
-    {name:'老婆微信',balance:25000},
+    {name:'小荷包',balance:50000,tier:'savings'},
+    {name:'老婆微信',balance:25000,tier:'daily'},
   ]});
   await store.updateJournal(b=>{
     b.tools={accounts:{
-      yeb:{name:'余额宝',opening:100000,day:'2025-12-01',channel:'',credit:false,joint:true},
+      yeb:{name:'余额宝',opening:100000,day:'2025-12-01',channel:'',credit:false},
       wx:{name:'老公微信',opening:15000,day:'2025-12-01',channel:'wechat',credit:false},
     }};
   });
   await host.refresh();
-  // Joint account 1000 + 老婆微信 250 + 老公微信 150 = 1400 (余额宝 counted ONCE!)
-  assert.equal(host.data.liveFunds.total,'¥1,400');
-  assert.equal(host.data.liveFunds.jointRows.length,1);
+  // 余额宝 1000 + 小荷包 500 + 老婆微信 250 + 老公微信 150 = 1900
+  assert.equal(host.data.liveFunds.total,'¥1,900');
   assert.equal(host.data.liveFunds.members.length,2);
   // Toggling autoFunds off removes host's live balances
   await host.toggleAutoFunds();
   assert.equal(host.data.autoFunds,false);
-  assert.equal(host.data.liveFunds.total,'¥1,250');
+  assert.equal(host.data.liveFunds.total,'¥750');
 });
 
 test('3-tier assets isolate daily accounts, savings/housing, and independent debt lifecycle with family sync',async t=>{
@@ -905,11 +904,10 @@ test('3-tier assets isolate daily accounts, savings/housing, and independent deb
   await partner.session();
   const joined=await partner.familyJoin({code:host.data.invite,direct:true});
   await partner.familySyncFunds({id:joined.id,day:today,list:[
-    {name:'北京部分',balance:2000000,joint:false,group:'provident',tier:'provident'},
-    {name:'老婆微信',balance:100000,joint:false,tier:'daily'},
+    {name:'北京部分',balance:2000000,group:'provident',tier:'provident'},
+    {name:'老婆微信',balance:100000,tier:'daily'},
   ],debts:[
-    {name:'示例好友B',kind:'lent',balance:200000,joint:true},
-    {name:'欠款人C',kind:'owed',balance:50000,joint:false},
+    {name:'欠款人C',kind:'owed',balance:50000},
   ]});
   // Standalone family manage page: creator is admin, can set own and partner nicknames
   const manage=await page('pages/family/manage',{});

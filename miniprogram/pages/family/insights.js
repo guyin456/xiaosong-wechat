@@ -117,58 +117,41 @@ module.exports={
       return 'savings';
     };
     const buckets = { savings: [], provident: [], daily: [] };
-    const jointSeen = { savings: new Map(), provident: new Map(), daily: new Map() };
-    const debtSeen = new Map(), personalDebts = [];
-    const jointLegacy = new Map(), memberLegacy = [];
+    const allDebts = [], memberLegacy = [];
     for (const k of [side, partner]) {
       const entry = live[k];
       if (!entry) continue;
+      const isSelf = k === side;
       const personal = [];
       for (const a of entry.list || []) {
         const tier = tierOf(a);
         const item = { name: a.name, cents: a.balance, balance: cash(a.balance), day: entry.day,
-          owner: a.joint ? '共同' : names[k], joint: !!a.joint, credit: !!a.credit,
-          order: a.joint ? 0 : k === side ? 1 : 2 };
-        if (a.joint) {
-          const prev = jointSeen[tier].get(a.name);
-          if (!prev || entry.day >= prev.day) jointSeen[tier].set(a.name, item);
-          if (tier !== 'provident') {
-            const p = jointLegacy.get(a.name);
-            if (!p || entry.day >= p.day) jointLegacy.set(a.name, item);
-          }
-        } else {
-          buckets[tier].push(item);
-          if (tier !== 'provident') personal.push(item);
-        }
+          owner: names[k], side: isSelf ? 'self' : 'partner', credit: !!a.credit,
+          order: isSelf ? 0 : 1 };
+        buckets[tier].push(item);
+        personal.push(item);
       }
       if (personal.length) {
         memberLegacy.push({ side: k, owner: names[k], day: entry.day,
           total: cash(personal.reduce((n, x) => n + x.cents, 0)), rows: personal });
       }
       for (const d of entry.debts || []) {
-        if (d.joint) {
-          const key = d.kind + '|' + d.name;
-          const prev = debtSeen.get(key);
-          if (!prev || entry.day >= prev.day) debtSeen.set(key, { ...d, day: entry.day, owner: '共同', order: 0 });
-        } else {
-          personalDebts.push({ ...d, day: entry.day, owner: names[k], order: k === side ? 1 : 2 });
-        }
+        allDebts.push({ ...d, day: entry.day, owner: names[k], side: isSelf ? 'self' : 'partner', order: isSelf ? 0 : 1 });
       }
     }
-    const assemble = tier => [...jointSeen[tier].values(), ...buckets[tier]]
-      .sort((a, b) => a.order - b.order || b.cents - a.cents);
+    const assemble = tier => buckets[tier].slice().sort((a, b) => a.order - b.order || b.cents - a.cents);
     const savingsRows = assemble('savings');
     const providentRows = assemble('provident');
     const dailyRows = assemble('daily');
     let lentCents = 0, owedCents = 0, debtNet = 0;
-    const debtRows = [...debtSeen.values(), ...personalDebts]
+    const debtRows = allDebts
       .sort((a, b) => a.order - b.order || b.balance - a.balance)
       .map(d => {
         const signed = d.kind === 'lent' ? d.balance : -d.balance;
         if (d.kind === 'lent') lentCents += d.balance;
         else owedCents += d.balance;
         debtNet += signed;
-        return { name: d.name, kind: d.kind, owner: d.owner,
+        return { name: d.name, kind: d.kind, owner: d.owner, side: d.side,
           badge: (d.kind === 'lent' ? '借出' : '借入') + ' · ' + d.owner,
           tag: (d.kind === 'lent' ? '借出' : '借入') + ' · ' + d.owner,
           owed: d.kind === 'owed', cents: signed,
@@ -179,13 +162,13 @@ module.exports={
     const liveTotal = savingsCents + providentCents + dailyCents + debtNet;
     const groups = [
       { key: 'savings', title: '储蓄', color: tones.blue.mark, cents: savingsCents, total: cash(savingsCents),
-        rows: savingsRows.map(x => ({ name: x.name, badge: x.owner, balance: x.balance, owed: x.cents < 0 })) },
+        rows: savingsRows.map(x => ({ name: x.name, badge: x.owner, side: x.side, balance: x.balance, owed: x.cents < 0 })) },
       { key: 'provident', title: '公积金', color: tones.apricot.mark, cents: providentCents, total: cash(providentCents),
-        rows: providentRows.map(x => ({ name: x.name, badge: x.owner, balance: x.balance, owed: x.cents < 0 })) },
+        rows: providentRows.map(x => ({ name: x.name, badge: x.owner, side: x.side, balance: x.balance, owed: x.cents < 0 })) },
       { key: 'daily', title: '日常流动', color: tones.mint.mark, cents: dailyCents, total: cash(dailyCents),
-        rows: dailyRows.map(x => ({ name: x.name, badge: x.owner + (x.credit ? ' · 信用卡' : ''), balance: x.balance, owed: x.cents < 0 })) },
+        rows: dailyRows.map(x => ({ name: x.name, badge: x.owner + (x.credit ? ' · 信用卡' : ''), side: x.side, balance: x.balance, owed: x.cents < 0 })) },
       { key: 'debt', title: '外债', color: tones.violet.mark, cents: debtNet, total: cash(debtNet),
-        rows: debtRows.map(x => ({ name: x.name, badge: x.badge, balance: x.balance, owed: x.owed })) },
+        rows: debtRows.map(x => ({ name: x.name, badge: x.badge, side: x.side, balance: x.balance, owed: x.owed })) },
     ].filter(g => g.rows.length > 0);
     const hasLive = groups.length > 0;
     const pieItems = [
@@ -201,15 +184,12 @@ module.exports={
     const pieNote = familyPie.slices.length && totalDebt ? '按正资产 ' + familyPie.totalText + ' 计算占比，另含负债 ' + cash(totalDebt) : '';
     this.familyPieSlices = familyPie.slices;
     const pieVersion = this.familyPieVersion = (this.familyPieVersion || 0) + 1;
-    const jointRows = [...jointLegacy.values()];
-    const jointCents = sum(jointRows);
     this.setData({
       spendWho:who,spendPie:spendView.pie,spendCategories:spendView.rows,spendTotal:spendView.total,
       liveFunds: hasLive ? {
         total: cash(liveTotal),
         summary: groups.map(g => g.title + ' ' + g.total).join(' · '),
         groups,
-        jointTotal: cash(jointCents), jointRows,
         providentTotal: cash(providentCents), providentRows,
         members: memberLegacy,
         debtTotal: cash(debtNet), debtRows,

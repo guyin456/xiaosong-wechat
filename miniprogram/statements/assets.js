@@ -7,10 +7,10 @@ const accountKinds=[
   {label:'支付宝',channel:'alipay',credit:false,preset:'支付宝',hint:'支付宝',joint:false},
   {label:'储蓄卡',channel:'bank',credit:false,preset:'',hint:'如招商银行、工资卡',joint:false},
   {label:'信用卡',channel:'bank',credit:true,preset:'',hint:'如招行信用卡',joint:false},
-  {label:'余额宝',channel:'',credit:false,preset:'余额宝',hint:'余额宝',joint:true},
-  {label:'小荷包',channel:'',credit:false,preset:'小荷包',hint:'如小荷包、共同存款',joint:true},
+  {label:'余额宝',channel:'',credit:false,preset:'余额宝',hint:'余额宝',joint:false},
+  {label:'小荷包',channel:'',credit:false,preset:'小荷包',hint:'如小荷包、共同存款',joint:false},
   {label:'现金',channel:'cash',credit:false,preset:'现金',hint:'现金',joint:false},
-  {label:'公积金',channel:'',credit:false,preset:'公积金',hint:'如上海公积金、北京公积金',joint:true,group:'provident'},
+  {label:'公积金',channel:'',credit:false,preset:'公积金',hint:'如上海公积金、北京公积金',joint:false,group:'provident'},
   {label:'其他账户',channel:'',credit:false,preset:'',hint:'如券商、定期存款',joint:false},
 ];
 function inferKind(a){
@@ -80,7 +80,6 @@ Page({
     const names=list.map(x=>x.name);
     const accounts=list.map(a=>{
       const parts=[accountKinds[inferKind(a)].label];
-      if(a.joint)parts.push('共同');
       const netOut=a.expense-a.refund;
       if(a.income)parts.push('收 '+cash(a.income));
       if(netOut>0)parts.push('支 '+cash(netOut));
@@ -99,9 +98,8 @@ Page({
     const providentSum=providentAccounts.reduce((n,a)=>n+a.cents,0);
     const formatDebt=d=>{
       const tags=[d.kind==='lent'?'借出待收':'借入待还'];
-      if(d.joint)tags.push('共同');
       if(d.note)tags.push(d.note);
-      return {id:d.id,name:d.name,kind:d.kind,joint:!!d.joint,note:d.note||'',
+      return {id:d.id,name:d.name,kind:d.kind,joint:false,note:d.note||'',
         balance:d.balance,value:(d.kind==='owed'&&d.balance>0?'−':'')+cash(d.balance),
         meta:tags.join(' · '),settled:d.balance===0};
     };
@@ -272,7 +270,7 @@ Page({
     this.setData({
       mode:'debt',debtId:d?.id||'',debtKind:d?.kind||'lent',
       debtName:d?.name||'',debtAmount:d?String(d.opening/100):'',
-      debtNote:d?.note||'',debtJoint:d?!!d.joint:true,
+      debtNote:d?.note||'',debtJoint:false,
       debtDay:d?.day||this.data.today,
       error:'',
     });
@@ -319,10 +317,10 @@ Page({
         const net=(existing.events||[]).reduce((n,ev)=>n+(ev.kind==='more'?ev.cents:-ev.cents),0);
         if(amountCents+net<0)throw Error('初始金额不能小于已还款差额。');
         record={...existing,name,kind:existing.events?.length?existing.kind:debtKind,opening:amountCents,
-          note:debtNote.trim(),...(debtJoint?{joint:true}:{joint:false})};
-        if(!debtJoint)delete record.joint;
+          note:debtNote.trim()};
+        delete record.joint;
       }else{
-        record={name,kind:debtKind,opening:amountCents,day:debtDay,...(debtJoint&&{joint:true}),note:debtNote.trim()};
+        record={name,kind:debtKind,opening:amountCents,day:debtDay,note:debtNote.trim()};
       }
       finance.set(book,'debts',id,record);
     },undefined,()=>ui.toast(debtId?'已保存修改':'已记录外债'));
@@ -501,7 +499,7 @@ Page({
       if(holding&&!!type!==!!book.tools.accounts[id].credit)throw Error('更换账户类型前请先解除家庭资产关联。');
       const group=accountKinds[this.data.kindIndex]?.group||'';
       const account={...(holding&&{holding}),name,opening:amount,channel:channels[channel],credit:!!type,
-        ...(this.data.joint&&{joint:true}),...(group&&{group}),day,
+        ...(group&&{group}),day,
         ...(statement!==''&&{check:sign*cents(statement,true),asOf})};
       finance.set(book,'accounts',id,account);
       // Back out all posted activity so today's balance equals the entered real balance,

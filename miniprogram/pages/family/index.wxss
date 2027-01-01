@@ -76,7 +76,8 @@
 .cat-item-left { display: flex; align-items: center; gap: 10rpx; min-width: 0; flex: 1; flex-wrap: wrap; }
 .cat-item-name { font-size: 27rpx; color: var(--ink); }
 .owner-pill { font-size: 21rpx; padding: 3rpx 12rpx; border-radius: 999rpx; background: var(--mist); color: var(--muted); flex: none; }
-.owner-pill.joint { background: var(--soft); color: var(--primary); }
+.owner-pill.self { background: var(--mint-base); color: var(--mint-ink); }
+.owner-pill.partner { background: var(--rose-base); color: var(--rose-ink); }
 .cat-item-val { font-size: 27rpx; font-weight: 560; color: var(--deep); flex: none; }
 .cat-item-val.owed { color: var(--danger); }
 

@@ -178,7 +178,7 @@
               <view class="cat-item-row" wx:for="{{item.rows}}" wx:for-item="row" wx:key="index">
                 <view class="cat-item-left">
                   <text class="cat-item-name">{{row.name}}</text>
-                  <text class="owner-pill {{row.badge === '共同' ? 'joint' : ''}}">{{row.badge}}</text>
+                  <text class="owner-pill {{row.side}}">{{row.badge}}</text>
                 </view>
                 <text class="cat-item-val {{row.owed ? 'owed' : ''}}">{{row.balance}}</text>
               </view>

@@ -151,7 +151,7 @@
     <button class="link" bindtap="editDebt" disabled="{{busy}}">编辑信息</button>
    </view>
    <view class="hero">
-    <view class="hero-caption">{{debtDetail.kind==='lent'?'借出待收回':'借入待偿还'}} · {{debtDetail.name}}{{debtDetail.joint?' · 共同':''}}</view>
+    <view class="hero-caption">{{debtDetail.kind==='lent'?'借出待收回':'借入待偿还'}} · {{debtDetail.name}}</view>
     <view class="hero-amount">{{debtDetail.settled?'已结清':debtDetail.value}}</view>
     <view class="hero-footer">{{debtDetail.note || (debtDetail.day + ' 登记')}}{{debtDetail.opening?' · 初始 '+debtDetail.opening:''}}</view>
    </view>
@@ -186,10 +186,6 @@
     <view class="row">对方姓名<input placeholder="如张三、李四" maxlength="32" data-field="debtName" value="{{debtName}}" bindinput="field"/></view>
     <view class="row">{{debtId?'初始金额':'金额（元）'}}<input type="digit" placeholder="0.00" data-field="debtAmount" value="{{debtAmount}}" bindinput="field"/></view>
     <view class="row">备注<input placeholder="选填，如买房周转" maxlength="60" data-field="debtNote" value="{{debtNote}}" bindinput="field"/></view>
-    <button wx:if="{{hasFamily}}" class="menu-row" bindtap="toggleDebtJoint" role="switch" aria-checked="{{debtJoint}}">
-      <view>共同外债<view class="hint">家庭汇总时归入共同资产且自动去重</view></view>
-      <text class="hint">{{debtJoint?'已开启':'已关闭'}}</text>
-    </button>
     <view class="hint">单独记录外债，不计入消费支出，自动计入净资产；后续可在外债详情里记还款。</view>
    </view>
    <view class="actions">
@@ -230,10 +226,6 @@
       <input type="digit" data-field="opening" value="{{opening}}" placeholder="0.00" bindinput="balanceInput"/>
     </view>
     <view class="hint balance-hint">{{balanceHint || (type?'填此刻实际欠款；后续新增或修改账单都会自动联动计算。':'填此刻真实余额；后续新增或修改账单都会在此基础上自动计算。')}}</view>
-    <button wx:if="{{hasFamily}}" class="menu-row" bindtap="toggleJoint" role="switch" aria-checked="{{joint}}">
-      <view>共同账户<view class="hint">家庭汇总时归入共同资产，避免重复计算</view></view>
-      <text class="hint">{{joint?'已开启':'已关闭'}}</text>
-    </button>
     <button wx:if="{{holding}}" class="menu-row" bindtap="detach"><view>关联家庭资产<view class="hint">修改后点保存，已共享盘点保留。</view></view><text class="hint">{{detach?'待解除 · 撤销':'解除关联'}}</text></button>
    </view>
    <button wx:if="{{id}}" class="link wide remove-btn" bindtap="remove" data-field="accounts" data-id="{{id}}">移除账户</button>
