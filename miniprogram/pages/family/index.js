@@ -282,6 +282,7 @@ Page({
     wx.pageScrollTo?.({ selector: '#details', duration: 120 });
   },
   events(){this.setData({showEvents:!this.data.showEvents})},
+  openManage(){wx.navigateTo({url:'/pages/family/manage'})},
   toggle() { this.setData({ manage: !this.data.manage }); },
   clearDraft() {
     this.source = '';

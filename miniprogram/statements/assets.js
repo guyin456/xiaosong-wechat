@@ -34,7 +34,7 @@ function cents(raw,optional=false){
 Page({
   data:{channelNames:['不自动匹配','微信','支付宝','银行卡','现金'],kindNames:accountKinds.map(k=>k.label),kindIndex:0,nameHint:accountKinds[0].hint,
     busy:false,error:'',mode:'',parts:[],selected:0,joint:false,hasFamily:false,
-    chartMode:'group',assetPie:null,assetPieNote:'',
+    assetPie:null,assetPieNote:'',
     dailyAccounts:[],savingsAccounts:[],providentAccounts:[],dailyTotal:'',savingsTotal:'',providentTotal:'',
     activeDebts:[],settledDebts:[],showSettledDebts:false,lentTotal:'',owedTotal:'',hasDebts:false,
     debtId:'',debtKind:'lent',debtName:'',debtAmount:'',debtNote:'',debtJoint:true,debtDay:'',
@@ -57,12 +57,6 @@ Page({
     if(this.data.ready&&!this.data.mode&&!this.data.busy&&this.scope===store.agentScope())this.render();
   },
   onHide(){this.chartVersion=(this.chartVersion||0)+1;},
-  switchChartMode(e){
-    const chartMode=e.currentTarget.dataset.mode;
-    if(!['group','item'].includes(chartMode)||chartMode===this.data.chartMode)return;
-    this.setData({chartMode});
-    this.render();
-  },
   paintAssetPie(version){
     const slices=this.pieSlices;
     if(!wx.createSelectorQuery||!slices?.length||version!==this.chartVersion)return;
@@ -119,13 +113,12 @@ Page({
     if(providentAccounts.length)summaryParts.push('公积金 '+cash(providentSum));
     if(lent)summaryParts.push('借出 '+cash(lent));
     if(debt)summaryParts.push('负债 '+cash(debt));
-    const chartRaw=this.data.chartMode==='item'
-      ?[...accounts.filter(a=>a.cents>0).map(a=>({name:a.name,cents:a.cents,tone:a.daily?'mint':a.provident?'apricot':'blue'})),
-        ...activeDebts.filter(d=>d.kind==='lent'&&d.balance>0).map(d=>({name:d.name+'（借出）',cents:d.balance,tone:'violet'}))]
-      :[{name:'日常流动',cents:dailyAccounts.reduce((n,a)=>n+Math.max(0,a.cents),0),tone:'mint'},
-        {name:'储蓄与理财',cents:savingsAccounts.reduce((n,a)=>n+Math.max(0,a.cents),0),tone:'blue'},
-        {name:'公积金',cents:providentAccounts.reduce((n,a)=>n+Math.max(0,a.cents),0),tone:'apricot'},
-        {name:'借出待收',cents:lent,tone:'violet'}];
+    const chartRaw=[
+      {name:'储蓄',cents:savingsAccounts.reduce((n,a)=>n+Math.max(0,a.cents),0),tone:'blue'},
+      {name:'公积金',cents:providentAccounts.reduce((n,a)=>n+Math.max(0,a.cents),0),tone:'apricot'},
+      {name:'日常流动',cents:dailyAccounts.reduce((n,a)=>n+Math.max(0,a.cents),0),tone:'mint'},
+      {name:'外债（借出）',cents:lent,tone:'violet'},
+    ];
     const pie=assetPie.buildSlices(chartRaw);
     this.pieSlices=pie.slices;
     const chartVersion=this.chartVersion=(this.chartVersion||0)+1;

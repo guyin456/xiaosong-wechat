@@ -11,7 +11,8 @@
     "pages/account/index",
     "pages/privacy/index",
     "pages/worth/index",
-    "pages/family/index"
+    "pages/family/index",
+    "pages/family/manage"
   ],
   "subpackages": [
     {

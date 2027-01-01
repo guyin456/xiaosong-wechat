@@ -1,0 +1,108 @@
+<view class="page family-manage">
+  <view wx:if="{{error}}" class="warn" role="alert">{{error}}</view>
+  <view wx:if="{{!ready && busy}}" class="hint">正在读取家庭账本…</view>
+  <block wx:if="{{ready && remote}}">
+    <view class="sheet manage-hero">
+      <view class="row hero-top">
+        <view>
+          <view class="hero-title">家庭共享账本</view>
+          <view class="row-note">创建者为管理员 · 个人备注仅自己可见</view>
+        </view>
+        <view class="status-pill {{paired ? 'paired' : 'waiting'}}">{{paired ? '已配对 · 2人' : '待加入 · 1人'}}</view>
+      </view>
+    </view>
+
+    <view class="section"><text class="section-title">家庭成员</text><text class="hint">{{isAdmin ? '你是管理员' : '成员身份'}}</text></view>
+    <view class="sheet list-sheet member-list">
+      <view class="member-row" wx:for="{{memberCards}}" wx:key="side">
+        <view class="avatar {{item.tone}}">{{item.initial}}</view>
+        <view class="member-info">
+          <view class="member-name-line">
+            <text class="member-name">{{item.name}}</text>
+            <text wx:if="{{item.isSelf}}" class="self-tag">我</text>
+            <text class="role-badge {{item.isAdmin ? 'admin' : ''}}">{{item.isAdmin ? '管理员' : '成员'}}</text>
+          </view>
+          <view class="hint">{{item.subtitle}}</view>
+        </view>
+        <button wx:if="{{item.canEdit}}" class="link edit-nick" data-side="{{item.side}}" bindtap="startEdit" disabled="{{busy}}">改昵称</button>
+      </view>
+
+      <view wx:if="{{!paired}}" class="invite-box">
+        <block wx:if="{{pending}}">
+          <view class="pass">{{pending}}</view>
+          <view class="hint">有人申请加入，请与另一半核对以上安全码。</view>
+          <view class="actions">
+            <button class="secondary" bindtap="cancelInvite" disabled="{{busy}}">拒绝</button>
+            <button class="primary" bindtap="approve" disabled="{{busy}}">核对后加入</button>
+          </view>
+        </block>
+        <block wx:elif="{{invite}}">
+          <button class="primary wide" open-type="share" disabled="{{busy}}">微信发给另一半（点开即加入）</button>
+          <view class="hint invite-hint">邀请 24 小时内有效，对方点开微信卡片即可一键加入。</view>
+          <view class="row invite-links">
+            <button class="link" bindtap="copyInvite">复制邀请码 {{invite}}</button>
+            <button class="link" bindtap="cancelInvite" disabled="{{busy}}">作废</button>
+          </view>
+        </block>
+        <button wx:else class="primary wide" bindtap="generateInvite" loading="{{busy}}" disabled="{{busy}}">生成微信邀请链接</button>
+      </view>
+    </view>
+
+    <view wx:if="{{editingSide}}" class="sheet nick-editor">
+      <view class="row">
+        <text class="section-title">设置{{editingTitle}}的昵称</text>
+        <button class="link" bindtap="cancelEdit">取消</button>
+      </view>
+      <view class="preset-chips">
+        <button wx:for="{{presets}}" wx:key="*this" class="chip {{nickDraft === item ? 'active' : ''}}" data-role="{{item}}" bindtap="pickPreset" disabled="{{busy}}">{{item}}</button>
+      </view>
+      <input class="entry" value="{{nickDraft}}" bindinput="nickInput" maxlength="8" placeholder="自定义昵称，最多 8 个字"/>
+      <view class="actions">
+        <button class="secondary" bindtap="clearNick" disabled="{{busy}}">恢复默认</button>
+        <button class="primary" bindtap="saveNick" loading="{{busy}}" disabled="{{busy}}">保存昵称</button>
+      </view>
+    </view>
+
+    <view class="section"><text class="section-title">同步设置</text></view>
+    <view class="sheet list-sheet">
+      <block wx:if="{{personalCloud}}">
+        <button class="menu-row" bindtap="toggleAutoSync" disabled="{{busy}}" role="switch" aria-checked="{{autoSync}}">
+          <view>新账单默认同步<view class="row-note">只同步新记的账，可逐笔取消，历史流水不自动共享</view></view>
+          <text class="sync-state {{autoSync ? 'enabled' : ''}}">{{autoSync ? '已开' : '已关'}}</text>
+        </button>
+        <button class="menu-row" bindtap="toggleAutoFunds" disabled="{{busy}}" role="switch" aria-checked="{{autoFunds}}">
+          <view>自动汇总我的资金余额<view class="row-note">记账、周转或校准余额后自动更新到家庭总资产</view></view>
+          <text class="sync-state {{autoFunds ? 'enabled' : ''}}">{{autoFunds ? '已开' : '已关'}}</text>
+        </button>
+      </block>
+      <button wx:else class="menu-row" bindtap="connectPersonal">
+        <view>连接个人账本以开启同步</view><view class="chevron"/>
+      </button>
+    </view>
+
+    <view class="section"><text class="section-title">更多管理</text></view>
+    <view class="sheet list-sheet">
+      <button wx:if="{{events.length}}" class="menu-row" bindtap="toggleEvents">
+        <view>最近家庭操作<view class="row-note">最近 {{events.length}} 条变动记录</view></view>
+        <text class="hint">{{showEvents ? '收起' : '查看'}} <view class="chevron"/></text>
+      </button>
+      <view wx:if="{{showEvents && events.length}}" class="events-panel">
+        <view class="row event-row" wx:for="{{events}}" wx:key="index">
+          <text>{{item.who}} · {{item.what}}</text>
+          <text class="hint">{{item.note}}</text>
+        </view>
+      </view>
+      <button class="menu-row" bindtap="backup" disabled="{{busy}}">
+        <view>导出家庭备份<view class="row-note">导出合并后的家庭收支明细 JSON 文件</view></view>
+        <view class="chevron"/>
+      </button>
+    </view>
+
+    <button class="link wide leave-btn" bindtap="leave" disabled="{{busy}}">停止共享并退出家庭账本</button>
+  </block>
+  <view wx:elif="{{ready && !remote}}" class="sheet empty-card">
+    <view class="section-title">暂未加入家庭账本</view>
+    <view class="row-note">返回家庭账本页即可创建或通过微信链接加入。</view>
+    <button class="primary wide" bindtap="goBack">返回家庭账本</button>
+  </view>
+</view>

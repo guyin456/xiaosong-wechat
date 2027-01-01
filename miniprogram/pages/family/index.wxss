@@ -40,16 +40,42 @@
 .fund-side{margin-top:26rpx;padding:22rpx;background:var(--mist);border-radius:24rpx;font-size:27rpx}
 .fund-row{border-top:1rpx solid var(--line);margin-top:14rpx;padding-top:14rpx}
 .fund-row .hint{margin-top:6rpx}
-.live-funds .worth-link{border-top:1rpx solid var(--line);margin-top:12rpx;padding-top:14rpx}
-.family-chart{margin-top:18rpx;padding-top:16rpx;border-top:1rpx solid var(--line)}
-.family-chart .chart-body{display:flex;align-items:center;gap:26rpx;margin:8rpx 0}
-.family-chart .pie{width:236rpx;height:236rpx;flex:none}
-.family-chart .chart-key{flex:1;min-width:0}
-.family-chart .key-row{display:flex;align-items:flex-start;gap:12rpx;margin-bottom:12rpx}
-.family-chart .key-row:last-child{margin-bottom:0}
-.family-chart .swatch{width:16rpx;height:16rpx;border-radius:50%;flex:none;margin-top:10rpx}
-.family-chart .key-info{flex:1;min-width:0}
-.family-chart .key-line{gap:8rpx}
-.family-chart .key-name{font-size:25rpx;color:var(--deep);font-weight:540;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
-.family-chart .key-share{font-size:25rpx;color:var(--primary);font-weight:600;flex:none}
-.family-chart .key-val{font-size:22rpx;margin-top:2rpx}
+.live-funds { padding: 26rpx 28rpx; }
+.invite-banner { padding: 22rpx 26rpx; margin-bottom: 18rpx; }
+.invite-banner .banner-title { font-size: 29rpx; font-weight: 600; color: var(--deep); margin-bottom: 4rpx; }
+.live-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16rpx; }
+.live-title-col { min-width: 0; flex: 1; }
+.live-total { font-size: 46rpx; font-weight: 650; color: var(--deep); letter-spacing: -1rpx; margin-top: 4rpx; overflow-wrap: anywhere; }
+.live-toggle { display: flex; align-items: center; gap: 8rpx; padding: 10rpx 18rpx; border-radius: 999rpx; background: var(--soft); color: var(--primary); font-size: 23rpx; font-weight: 580; flex: none; margin-top: 6rpx; }
+.live-toggle .chevron { width: 11rpx; height: 11rpx; transform: rotate(135deg); margin-top: -4rpx; }
+.live-toggle .chevron.open { transform: rotate(-45deg); margin-top: 4rpx; }
+.funds-overview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14rpx; margin-top: 22rpx; }
+.overview-tile { background: var(--paper); border-radius: 18rpx; padding: 16rpx 18rpx; }
+.tile-label { display: flex; align-items: center; gap: 10rpx; font-size: 23rpx; color: var(--muted); }
+.tile-label .swatch { width: 14rpx; height: 14rpx; border-radius: 50%; flex: none; }
+.tile-val { font-size: 29rpx; font-weight: 620; color: var(--deep); margin-top: 6rpx; overflow-wrap: anywhere; }
+.family-chart { margin-top: 22rpx; padding-top: 20rpx; border-top: 1rpx solid var(--line); }
+.family-chart .chart-body { display: flex; align-items: center; gap: 26rpx; margin: 4rpx 0 8rpx; }
+.family-chart .pie { width: 236rpx; height: 236rpx; flex: none; }
+.family-chart .chart-key { flex: 1; min-width: 0; }
+.family-chart .key-row { display: flex; align-items: flex-start; gap: 12rpx; margin-bottom: 12rpx; }
+.family-chart .key-row:last-child { margin-bottom: 0; }
+.family-chart .swatch { width: 16rpx; height: 16rpx; border-radius: 50%; flex: none; margin-top: 10rpx; }
+.family-chart .key-info { flex: 1; min-width: 0; }
+.family-chart .key-line { gap: 8rpx; }
+.family-chart .key-name { font-size: 25rpx; color: var(--deep); font-weight: 540; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.family-chart .key-share { font-size: 25rpx; color: var(--primary); font-weight: 600; flex: none; }
+.family-chart .key-val { font-size: 22rpx; margin-top: 2rpx; }
+.cat-group { margin-top: 22rpx; padding-top: 18rpx; border-top: 1rpx solid var(--line); }
+.cat-group-head { margin-bottom: 10rpx; }
+.cat-group-title { display: flex; align-items: center; gap: 12rpx; font-size: 28rpx; font-weight: 620; color: var(--deep); }
+.cat-group-title .swatch { width: 16rpx; height: 16rpx; border-radius: 50%; flex: none; }
+.cat-group-total { font-size: 28rpx; font-weight: 620; color: var(--deep); }
+.cat-item-row { display: flex; align-items: center; justify-content: space-between; gap: 14rpx; padding: 13rpx 0; border-top: 1rpx dashed var(--line); }
+.cat-item-row:first-of-type { border-top: none; }
+.cat-item-left { display: flex; align-items: center; gap: 10rpx; min-width: 0; flex: 1; flex-wrap: wrap; }
+.cat-item-name { font-size: 27rpx; color: var(--ink); }
+.owner-pill { font-size: 21rpx; padding: 3rpx 12rpx; border-radius: 999rpx; background: var(--mist); color: var(--muted); flex: none; }
+.owner-pill.joint { background: var(--soft); color: var(--primary); }
+.cat-item-val { font-size: 27rpx; font-weight: 560; color: var(--deep); flex: none; }
+.cat-item-val.owed { color: var(--danger); }

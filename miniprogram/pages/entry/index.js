@@ -170,7 +170,10 @@ Page({
   },
   spendWallets(){
     if(!this.wallets?.length)return [];
-    return this.wallets.filter(a=>finance.isSpendAccount(a)||a.id===this.walletId);
+    const rank={daily:0,savings:1,provident:2};
+    const sorted=this.wallets.slice().sort((a,b)=>rank[finance.accountTier(a)]-rank[finance.accountTier(b)]);
+    if(this.data.kind==='income')return sorted;
+    return sorted.filter(a=>finance.isSpendAccount(a)||(this.old&&a.id===this.walletId));
   },
   initWallet(row){
     if(this.bill){
@@ -380,7 +383,16 @@ Page({
         categories.prefix(value) !== categories.prefix(this.data.kind))
       this.setData({ category:'' });
     this.setData({ [key]: value, error: '' });
-    if (key === 'kind' && value !== 'move') this.updateWallet();
+    if (key === 'kind' && value !== 'move') {
+      if (value !== 'income' && !this.old && this.walletId) {
+        const cur = this.wallets?.find(a => a.id === this.walletId);
+        if (cur && !finance.isSpendAccount(cur)) {
+          const fallback = this.spendWallets().find(a => a.day <= this.data.date) || this.spendWallets()[0];
+          this.walletId = fallback?.id || '';
+        }
+      }
+      this.updateWallet();
+    }
     this.previewJar();
   },
   channel(event) {

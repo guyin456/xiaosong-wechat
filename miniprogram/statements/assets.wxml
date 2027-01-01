@@ -16,10 +16,7 @@
    <view wx:if="{{assetPie && assetPie.slices.length}}" class="sheet asset-chart">
     <view class="row chart-head">
       <text class="section-title">资产构成</text>
-      <view class="switcher chart-switch">
-        <button class="{{chartMode==='group'?'selected':''}}" data-mode="group" bindtap="switchChartMode">按大类</button>
-        <button class="{{chartMode==='item'?'selected':''}}" data-mode="item" bindtap="switchChartMode">按账户</button>
-      </view>
+      <text class="hint">按大类占比</text>
     </view>
     <view class="chart-body">
       <canvas type="2d" id="assetPie" class="pie" aria-label="资产构成饼状图"/>
@@ -38,7 +35,7 @@
    <block wx:if="{{!accounts.length && !hasDebts}}">
     <view class="sheet empty-funds">
       <view class="section-title">先登记手头的钱和外债</view>
-      <view class="hint copy">日常支付账户、储蓄理财、公积金和外债借还分层管理，记账更清爽。</view>
+      <view class="hint copy">日常流动、储蓄、公积金和外债四类分层管理，记账付款时直接关联账户。</view>
       <view class="actions">
         <button class="primary" bindtap="add">添加账户</button>
         <button class="secondary" bindtap="addDebt">记一笔外债</button>
@@ -63,7 +60,7 @@
     <view class="hint copy" wx:else>还没有日常支付账户（微信、支付宝、储蓄卡、信用卡等）</view>
 
     <view class="section">
-      <text class="section-title">储蓄与理财{{savingsAccounts.length?' · '+savingsTotal:''}}</text>
+      <text class="section-title">储蓄{{savingsAccounts.length?' · '+savingsTotal:''}}</text>
       <button class="link" bindtap="add" data-tier="savings" disabled="{{busy}}">＋ 添加</button>
     </view>
     <view class="sheet list-sheet" wx:if="{{savingsAccounts.length}}">
@@ -76,7 +73,7 @@
         <view class="amount">{{item.value}} <view class="chevron"/></view>
       </button>
     </view>
-    <view class="hint copy" wx:else>可添加余额宝、小荷包、定期存款或理财账户</view>
+    <view class="hint copy" wx:else>可添加余额宝、小荷包、定期存款等储蓄账户</view>
 
     <view class="section">
       <text class="section-title">公积金{{providentAccounts.length?' · '+providentTotal:''}}</text>

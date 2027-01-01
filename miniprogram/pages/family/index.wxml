@@ -4,7 +4,8 @@
       <view class="month-button">{{monthLabel || month}} <view class="chevron"></view></view>
     </picker>
     <button wx:if="{{archive}}" class="link" bindtap="refresh">返回当前账本</button>
-    <button wx:elif="{{ready && !kind}}" class="link" bindtap="toggle">{{manage ? '收起' : paired || showJoinCard ? '管理' : remote ? '邀请另一半' : enabled ? '开启共享' : '管理'}} <view class="chevron"></view></button>
+    <button wx:elif="{{ready && !kind && remote}}" class="link" bindtap="openManage">管理 <view class="chevron"></view></button>
+    <button wx:elif="{{ready && !kind && !showJoinCard}}" class="link" bindtap="toggle">{{manage ? '收起' : enabled ? '开启共享' : '管理'}} <view class="chevron"></view></button>
   </view>
   <view wx:if="{{error}}" class="warn">{{error}}
     <view class="row" wx:if="{{!ready}}">
@@ -34,7 +35,17 @@
     <view wx:if="{{archive}}" class="notice">历史家庭账本 · 只读
       <view class="row"><button class="link" bindtap="backup" disabled="{{busy}}">导出备份</button><button class="link" bindtap="forget" disabled="{{busy}}">删除我的归档</button></view>
     </view>
-    <view wx:elif="{{!kind && (manage || pending || challenge || showJoinCard)}}" class="sheet sharing">
+    <view wx:elif="{{!kind && remote && !paired && !archive && !pending}}" class="sheet invite-banner">
+      <view class="row">
+        <view>
+          <view class="banner-title">等待另一半加入</view>
+          <view class="hint">发微信卡片给对方，点开即可一键加入</view>
+        </view>
+        <button wx:if="{{invite}}" class="primary small" open-type="share" disabled="{{busy}}">微信邀请</button>
+        <button wx:else class="primary small" bindtap="openManage" disabled="{{busy}}">去邀请</button>
+      </view>
+    </view>
+    <view wx:elif="{{!kind && (pending || challenge || showJoinCard || (!remote && manage))}}" class="sheet sharing">
       <view wx:if="{{showJoinCard}}" class="hero invitation">
         <image class="scene" src="/assets/pine/valley.svg" aria-hidden="true"/>
         <image class="song" src="/assets/pine/song.svg" mode="aspectFit" aria-hidden="true"/>
@@ -104,12 +115,19 @@
     <block wx:if="{{!kind && !showJoinCard}}">
       <view class="sheet live-funds" wx:if="{{remote || archive}}">
         <block wx:if="{{liveFunds}}">
-          <button class="menu-row" bindtap="toggleLiveFunds" disabled="{{busy}}">
-            <view><view class="section-title">家庭资金汇总</view>
-              <view class="row-note">{{liveFunds.summary}}</view>
+          <view class="live-head" bindtap="toggleLiveFunds" role="button">
+            <view class="live-title-col">
+              <view class="hint">家庭总资产</view>
+              <view class="live-total">{{liveFunds.total}}</view>
             </view>
-            <view class="amount">{{liveFunds.total}} <view class="chevron"/></view>
-          </button>
+            <view class="live-toggle">{{showLiveFunds ? '收起' : '明细与占比'}} <view class="chevron {{showLiveFunds ? 'open' : ''}}"/></view>
+          </view>
+          <view class="funds-overview" bindtap="toggleLiveFunds" role="button">
+            <view class="overview-tile" wx:for="{{liveFunds.groups}}" wx:key="key">
+              <view class="tile-label"><view class="swatch" style="background:{{item.color}}"></view><text>{{item.title}}</text></view>
+              <view class="tile-val">{{item.total}}</view>
+            </view>
+          </view>
           <block wx:if="{{showLiveFunds}}">
             <view wx:if="{{liveFunds.pie && liveFunds.pie.slices.length}}" class="family-chart">
               <view class="chart-body">
@@ -126,32 +144,17 @@
               </view>
               <view wx:if="{{liveFunds.pieNote}}" class="hint">{{liveFunds.pieNote}}</view>
             </view>
-            <view wx:if="{{liveFunds.jointRows.length}}" class="fund-side">
-              <view class="row"><text>共同储蓄</text><text class="amount">{{liveFunds.jointTotal}}</text></view>
-              <view class="fund-row row" wx:for="{{liveFunds.jointRows}}" wx:key="name">
-                <text>{{item.name}}<text class="hint"> · {{item.day}}</text></text>
-                <text>{{item.balance}}</text>
+            <view class="cat-group" wx:for="{{liveFunds.groups}}" wx:key="key">
+              <view class="row cat-group-head">
+                <view class="cat-group-title"><view class="swatch" style="background:{{item.color}}"></view><text>{{item.title}}</text></view>
+                <text class="cat-group-total">{{item.total}}</text>
               </view>
-            </view>
-            <view wx:if="{{liveFunds.providentRows.length}}" class="fund-side">
-              <view class="row"><text>公积金</text><text class="amount">{{liveFunds.providentTotal}}</text></view>
-              <view class="fund-row row" wx:for="{{liveFunds.providentRows}}" wx:key="index">
-                <text>{{item.name}}<text class="hint"> · {{item.owner}}</text></text>
-                <text>{{item.balance}}</text>
-              </view>
-            </view>
-            <view wx:for="{{liveFunds.members}}" wx:key="side" class="fund-side">
-              <view class="row"><text>{{item.owner}} · {{item.day}}</text><text class="amount">{{item.total}}</text></view>
-              <view class="fund-row row" wx:for="{{item.rows}}" wx:for-item="fund" wx:key="name">
-                <text>{{fund.name}}{{fund.credit?' · 信用卡':''}}</text>
-                <text>{{fund.balance}}</text>
-              </view>
-            </view>
-            <view wx:if="{{liveFunds.debtRows.length}}" class="fund-side">
-              <view class="row"><text>外债 / 借还</text><text class="amount">{{liveFunds.debtTotal}}</text></view>
-              <view class="fund-row row" wx:for="{{liveFunds.debtRows}}" wx:key="index">
-                <text>{{item.name}}<text class="hint"> · {{item.tag}}</text></text>
-                <text>{{item.balance}}</text>
+              <view class="cat-item-row" wx:for="{{item.rows}}" wx:for-item="row" wx:key="index">
+                <view class="cat-item-left">
+                  <text class="cat-item-name">{{row.name}}</text>
+                  <text class="owner-pill {{row.badge === '共同' ? 'joint' : ''}}">{{row.badge}}</text>
+                </view>
+                <text class="cat-item-val {{row.owed ? 'owed' : ''}}">{{row.balance}}</text>
               </view>
             </view>
           </block>

@@ -823,7 +823,7 @@ test('3-tier assets isolate daily accounts, savings/housing, and independent deb
   const today=require('../miniprogram/lib/engine').CashPlan.today();
   const curMonth=today.slice(0,7);
   const assets=await page('statements/assets',{month:curMonth});
-  // Add 1 daily account (招商银行), 1 savings account (余额宝), and 1 housing fund (上海部分, without '公积金' in name)
+  // Add 1 daily account (招商银行), 1 custom-named savings account (定期储蓄), and 1 housing fund (上海部分)
   assets.add(tap({}));
   assets.selectKind(change(2)); // 储蓄卡
   assets.setData({name:'招商银行',opening:'5000',day:today});
@@ -831,7 +831,7 @@ test('3-tier assets isolate daily accounts, savings/housing, and independent deb
   assert.equal(assets.data.error,'');
   assets.add(tap({tier:'savings'}));
   assert.equal(assets.data.kindIndex,4); // 余额宝
-  assets.setData({name:'余额宝',opening:'10000',day:today});
+  assets.setData({name:'定期储蓄',opening:'10000',day:today});
   await assets.saveAccount();
   assert.equal(assets.data.error,'');
   assets.add(tap({tier:'provident'}));
@@ -844,14 +844,18 @@ test('3-tier assets isolate daily accounts, savings/housing, and independent deb
   assert.equal(assets.data.providentAccounts.length,1);
   assert.equal(assets.data.savingsTotal,'¥10,000');
   assert.equal(assets.data.providentTotal,'¥30,000');
-  // Daily entry payment picker includes 招商银行 and 余额宝, excludes 公积金 (even with custom name)
+  // Daily entry: expense includes all daily + all savings (even custom names), excludes provident; income includes provident too!
   const entryForm=await page('pages/entry/index',{date:today});
   assert.ok(entryForm.data.walletNames.includes('招商银行'));
-  assert.ok(entryForm.data.walletNames.includes('余额宝'));
+  assert.ok(entryForm.data.walletNames.includes('定期储蓄'));
+  assert.ok(!entryForm.data.walletNames.includes('上海部分'));
+  entryForm.select(tap({key:'kind',value:'income'}));
+  assert.ok(entryForm.data.walletNames.includes('上海部分'));
+  entryForm.select(tap({key:'kind',value:'expense'}));
   assert.ok(!entryForm.data.walletNames.includes('上海部分'));
   // Transfer (资金周转) still sees all accounts including 公积金
   assert.ok(entryForm.data.walletLabels.includes('上海部分'));
-  // 1) Register an existing lent debt (¥10,000) — does not touch bank balance, and check assetPie slices!
+  // 1) Register an existing lent debt (¥10,000) — does not touch bank balance, and check 4-tier assetPie slices!
   assets.addDebt();
   assets.setData({debtName:'示例好友A',debtAmount:'10000',debtNote:'期初外债',debtJoint:true});
   await assets.saveDebt();
@@ -860,13 +864,10 @@ test('3-tier assets isolate daily accounts, savings/housing, and independent deb
   assert.equal(assets.data.dailyAccounts[0].value,'¥5,000');
   assert.equal(assets.data.activeDebts.length,1);
   assert.equal(store.checkedLedger().rows.length,0);
-  // Asset pie chart in 'group' mode covers 4 tiers (公积金 / 储蓄与理财 / 借出待收 / 日常流动)
+  // Asset pie chart covers the 4 categories cleanly without per-account mode
   assert.equal(assets.data.assetPie.slices.length,4);
   assert.equal(assets.data.assetPie.slices[0].name,'公积金');
   assert.equal(assets.data.assetPie.slices[0].share,'54.5%');
-  assets.switchChartMode(tap({mode:'item'}));
-  assert.equal(assets.data.assetPie.slices[0].name,'上海部分');
-  assets.switchChartMode(tap({mode:'group'}));
   // 2) Record a partial repayment of ¥4,000 into 招商银行 (index 1 because index 0 is 不关联账户) -> bank becomes ¥9,000, debt becomes ¥6,000, total stays ¥55,000
   const debtId=assets.data.activeDebts[0].id;
   assets.openDebt(tap({id:debtId}));
@@ -889,7 +890,7 @@ test('3-tier assets isolate daily accounts, savings/housing, and independent deb
   assert.equal(assets.data.settledDebts.length,1);
   assert.equal(assets.data.dailyAccounts[0].value,'¥15,000');
   assert.equal(assets.data.total,'¥55,000');
-  // 4) Record another debt (¥2,000) directly without confusing account-link toggle on creation
+  // 4) Record another debt (¥2,000) directly without account-link toggle
   assets.addDebt();
   assets.setData({debtName:'示例好友B',debtAmount:'2000',debtJoint:true,debtDay:today});
   await assets.saveDebt();
@@ -897,7 +898,7 @@ test('3-tier assets isolate daily accounts, savings/housing, and independent deb
   assert.equal(assets.data.dailyAccounts[0].value,'¥15,000');
   assert.equal(assets.data.activeDebts[0].value,'¥2,000');
   assert.equal(assets.data.total,'¥57,000');
-  // 5) Family auto-aggregation separates savings vs provident, builds family asset pie, and deduplicates joint debt without leaking notes
+  // 5) Family auto-aggregation groups by the 4 categories (储蓄 / 公积金 / 日常流动 / 外债) with member badges, plus standalone family manage page!
   const host=await page('pages/family/index',{month:curMonth});
   await host.create();
   await host.invite();
@@ -905,19 +906,36 @@ test('3-tier assets isolate daily accounts, savings/housing, and independent deb
   await partner.session();
   const joined=await partner.familyJoin({code:host.data.invite,direct:true});
   await partner.familySyncFunds({id:joined.id,day:today,list:[
-    {name:'北京部分',balance:2000000,joint:true,group:'provident'},
+    {name:'北京部分',balance:2000000,joint:false,group:'provident',tier:'provident'},
+    {name:'老婆微信',balance:100000,joint:false,tier:'daily'},
   ],debts:[
     {name:'示例好友B',kind:'lent',balance:200000,joint:true},
     {name:'欠款人C',kind:'owed',balance:50000,joint:false},
   ]});
+  // Standalone family manage page: creator is admin, can set own and partner nicknames
+  const manage=await page('pages/family/manage',{});
+  await manage.refresh();
+  assert.equal(manage.data.isAdmin,true);
+  assert.equal(manage.data.memberCards.length,2);
+  assert.equal(manage.data.memberCards[0].isAdmin,true);
+  assert.equal(manage.data.memberCards[1].isAdmin,false);
+  manage.startEdit(tap({side:'a'}));
+  manage.pickPreset(tap({role:'老公'}));
+  await manage.saveNick();
+  manage.startEdit(tap({side:'b'}));
+  manage.pickPreset(tap({role:'老婆'}));
+  await manage.saveNick();
+  assert.equal(manage.data.memberCards[0].name,'老公');
+  assert.equal(manage.data.memberCards[1].name,'老婆');
   await host.refresh();
-  // 招商银行 15000 + 余额宝 10000 + 上海部分(公积金) 30000 + 北京部分(公积金) 20000 + 示例好友B 2000 (deduped once!) - 欠款人C 500 = 76500
-  assert.equal(host.data.liveFunds.total,'¥76,500');
-  assert.equal(host.data.liveFunds.jointRows.length,1);
-  assert.equal(host.data.liveFunds.providentRows.length,2);
-  assert.equal(host.data.liveFunds.providentTotal,'¥50,000');
-  assert.equal(host.data.liveFunds.debtRows.length,2);
-  assert.ok(host.data.liveFunds.pie.slices.length>=4);
+  // 招商银行 15000 + 老婆微信 1000 + 定期储蓄 10000 + 上海部分 30000 + 北京部分 20000 + 示例好友B 2000 - 欠款人C 500 = 77500
+  assert.equal(host.data.liveFunds.total,'¥77,500');
+  assert.deepEqual(host.data.liveFunds.groups.map(g=>g.title),['储蓄','公积金','日常流动','外债']);
+  assert.equal(host.data.liveFunds.groups.find(g=>g.key==='daily').total,'¥16,000');
+  assert.equal(host.data.liveFunds.groups.find(g=>g.key==='daily').rows.find(r=>r.name==='招商银行').badge,'老公');
+  assert.equal(host.data.liveFunds.groups.find(g=>g.key==='daily').rows.find(r=>r.name==='老婆微信').badge,'老婆');
+  assert.equal(host.data.liveFunds.groups.find(g=>g.key==='provident').total,'¥50,000');
+  assert.equal(host.data.liveFunds.pie.slices.length,4);
   assert.equal(host.data.liveFunds.pie.slices[0].name,'公积金');
   assert.match(host.data.liveFunds.pieNote,/另含负债 ¥500/);
   assert.doesNotMatch(JSON.stringify(await partner.familyGet()),/期初外债|转回招行/);

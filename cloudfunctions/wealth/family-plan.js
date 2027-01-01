@@ -42,11 +42,13 @@ function change(book,action,self) {
   if(op==='sheet'){
     sheets=require('./holdings').change(sheets,action);
   }else if(op==='role'){
-    if(typeof action.role!=='string'||action.role.trim().length>8||/[\x00-\x1f]/.test(action.role))throw Error('角色最多 8 个字。');
+    if(typeof action.role!=='string'||action.role.trim().length>8||/[\x00-\x1f]/.test(action.role))throw Error('昵称最多 8 个字。');
+    const target=action.side&&['a','b'].includes(action.side)&&(action.side===self||self==='a')?action.side:self;
+    const other=target==='a'?'b':'a';
     const name=action.role.trim();
-    if(['我','另一半','共同','合计',roles[self==='a'?'b':'a']].includes(name))throw Error('请使用不同的家庭称呼。');
-    if(name)roles[self]=name;
-    else delete roles[self];
+    if(['我','另一半','共同','合计',roles[other]].includes(name))throw Error('请使用不同的家庭称呼。');
+    if(name)roles[target]=name;
+    else delete roles[target];
   }else if(op==='funds'){
     publish(funds,action,self);
   }else if(op==='assets'){

@@ -250,10 +250,13 @@ function isDailyAccount(a){
 function isProvidentAccount(a){
   return !!(a&&!a.credit&&!a.channel&&(a.group==='provident'||/公积金/.test(a.name)));
 }
+function accountTier(a){
+  if(isDailyAccount(a))return 'daily';
+  if(isProvidentAccount(a))return 'provident';
+  return 'savings';
+}
 function isSpendAccount(a){
-  if(!a||isProvidentAccount(a))return false;
-  if(a.credit||a.channel)return true;
-  return /余额宝|小荷包/.test(a.name)&&!/公积金|定期|股票|基金|券商/.test(a.name);
+  return !!(a&&!isProvidentAccount(a));
 }
 function snapshot(tools,rows,month,today=CashPlan.today()){
   const day=monthEnd(month,today);
@@ -261,4 +264,4 @@ function snapshot(tools,rows,month,today=CashPlan.today()){
   const missing=report.pending.filter(r=>r.date.startsWith(month));
   return {...report,day,missing,earlier:report.pending.length-missing.length};
 }
-module.exports={validate,merge,set,ref,rule,expense,balances,snapshot,monthEnd,labelRows,explicit,channelOf,resolveAccount,addMove,updateMove,removeMove,validateFees,isDailyAccount,isProvidentAccount,isSpendAccount};
+module.exports={validate,merge,set,ref,rule,expense,balances,snapshot,monthEnd,labelRows,explicit,channelOf,resolveAccount,addMove,updateMove,removeMove,validateFees,isDailyAccount,isProvidentAccount,accountTier,isSpendAccount};
