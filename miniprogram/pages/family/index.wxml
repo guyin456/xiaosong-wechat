@@ -1,4 +1,3 @@
-<import src="../savings/summary.wxml"/>
 <view class="page">
   <view class="row top">
     <picker mode="date" fields="month" value="{{month + '-01'}}" disabled="{{!ready || busy || !!kind}}" bindchange="month">
@@ -18,7 +17,7 @@
       <view class="hero invitation">
         <image class="scene" src="/assets/pine/valley.svg" aria-hidden="true"/>
         <image class="song" src="/assets/pine/song.svg" mode="aspectFit" aria-hidden="true"/>
-        <view class="foreground"><view class="section-title">收到家庭账本邀请</view><view class="hero-caption">点一下直接加入，一起记账存钱</view></view>
+        <view class="foreground"><view class="section-title">收到家庭账本邀请</view><view class="hero-caption">点一下直接加入，自动汇总收支与资金</view></view>
       </view>
       <view class="row-note">加入后自动汇总两人收支与资金余额，私人备注和消费明细不共享。</view>
       <button wx:if="{{signedOut}}" class="primary wide" bindtap="loginAndJoin" disabled="{{busy}}">微信登录并加入</button>
@@ -39,10 +38,10 @@
       <view wx:if="{{showJoinCard}}" class="hero invitation">
         <image class="scene" src="/assets/pine/valley.svg" aria-hidden="true"/>
         <image class="song" src="/assets/pine/song.svg" mode="aspectFit" aria-hidden="true"/>
-        <view class="foreground"><view class="section-title">一起记，一起存</view><view class="hero-caption">各自记账，汇总两人收支</view></view>
+        <view class="foreground"><view class="section-title">家庭共享账本</view><view class="hero-caption">各自记账，汇总两人收支与资金</view></view>
       </view>
-      <view wx:else class="section-title">{{paired ? '两个人的账本' : remote ? '邀请另一半' : '一起记，一起存'}}</view>
-      <view class="row-note">{{showJoinCard ? '一起设预算、看进度。个人备注和聊天仅自己可见。' : remote ? '各自记账，自动汇总。个人备注和聊天仅自己可见。' : '各自记账，汇总两人收支，一起制定存钱计划。'}}</view>
+      <view wx:else class="section-title">{{paired ? '两个人的账本' : remote ? '邀请另一半' : '家庭共享账本'}}</view>
+      <view class="row-note">{{showJoinCard ? '自动汇总两人收支与资金，个人备注仅自己可见。' : remote ? '各自记账，自动汇总。个人备注和聊天仅自己可见。' : '各自记账，自动汇总两人收支与资金余额。'}}</view>
       <block wx:if="{{remote && personalCloud}}">
         <button class="menu-row" bindtap="editRole" disabled="{{busy}}">我的家庭角色<text class="hint">{{role || '设置称呼'}} <view class="chevron"/></text></button>
         <view wx:if="{{editingRole}}">
@@ -149,27 +148,6 @@
           <view class="row-note" wx:if="{{worthTotal}}">其中共同净资产 {{worthCommon}}{{worthStale?' · 本月待核对':''}}</view>
         </block>
       </view>
-      <view class="sheet goal-board" bindtap="openSavings">
-        <view class="row goal-heading">
-          <image src="/assets/pine/goal.svg" aria-hidden="true"/>
-          <view class="section-title">{{goal}}</view>
-          <button wx:if="{{!archive}}" class="link" catchtap="openSavings" disabled="{{busy}}">{{curve?'查看计划':target?'设置期限':'制定计划'}} <view class="chevron"/></button>
-        </view>
-        <block wx:if="{{curve}}">
-          <template is="progress" data="{{plan:curve,target:target,historic:historic}}"/>
-          <view class="row goal-end">
-            <text>{{curve.title}}</text>
-            <text class="hint" wx:if="{{historic}}">截至 {{curve.through}}</text>
-            <text class="hint" wx:elif="{{curve.estimated}}">预计累计 {{curve.estimated}}</text>
-            <text class="hint" wx:else>截至 {{curve.through}}</text>
-          </view>
-        </block>
-        <block wx:else>
-          <view wx:if="{{target}}" class="hint">历史已存 {{saved}} · 目标 {{target}}</view>
-          <view wx:elif="{{saved !== '¥0'}}" class="hint">历史已存 {{saved}}</view>
-          <view wx:if="{{!archive}}" class="hint">定个目标，看看每月要一起攒多少。</view>
-        </block>
-      </view>
     </block>
     <view class="sheet editor" id="entry" wx:if="{{kind}}">
       <view class="row"><view class="section-title">{{title}}</view><text class="hint">双方可见</text></view>
@@ -185,9 +163,6 @@
         <view class="row category-pick"><text>家庭分类</text><view>{{category || '按名称匹配'}} <view class="chevron"/></view></view>
       </picker>
       <view class="hint">{{fromBill ? (remote ? '仅共享名称、月份、金额、付款人和关联标识，私人备注保留在个人账本。' : '私人备注保留在个人账本。') : hint}}</view>
-      <picker wx:if="{{!editing && kind === 'expense' && openFixed.length}}" range="{{openFixed}}" range-key="name" bindchange="linkFixed">
-        <view class="month-button match-fixed">记为固定开销的实付 <view class="chevron"></view></view>
-      </picker>
       <view wx:if="{{!editing && (kind === 'fixed' || (!paired && (kind === 'income' || kind === 'deposit')))}}" class="switcher">
         <button wx:if="{{kind === 'fixed'}}" class="{{owner === 'joint' ? 'selected' : ''}}" data-key="owner" data-side="joint" bindtap="select">共同</button>
         <button class="{{owner === self ? 'selected' : ''}}" data-key="owner" data-side="{{self}}" bindtap="select">{{selfName}}</button>
@@ -238,25 +213,6 @@
       </view>
       <view wx:if="{{hasHeld}}" class="row-note">另有 {{held}} 待付预留，暂未计入支出</view>
     </view>
-    <view class="sheet" wx:if="{{!archive}}">
-      <button class="row wide" bindtap="toggleFunds"><text>共同预留{{funds.length?' · '+funds.length+' 项':''}}</text><text class="hint">预计可存 {{canSave}} <view class="chevron"/></text></button>
-      <block wx:if="{{showFunds}}">
-        <view class="row-note">从个人固定开销选取季付、年付项目。到期同名同额的唯一付款会自动抵回此前预留。</view>
-        <view wx:for="{{funds}}" wx:key="key">
-          <view class="row"><view>{{item.name}}<view class="hint">{{item.sub}}</view></view><text>{{item.current}}</text></view>
-          <view class="row"><button wx:if="{{item.due}}" class="link" data-key="{{item.key}}" bindtap="setPayment">核对实付</button><button wx:if="{{item.canStop}}" class="link" data-key="{{item.key}}" bindtap="stopReserve">停止预留</button></view>
-        </view>
-        <button class="link" bindtap="chooseReserve">＋ 从固定开销添加</button>
-        <button class="menu-row" wx:for="{{fundOptions}}" wx:key="*this" data-i="{{index}}" bindtap="adopt">{{item}}</button>
-        <button class="menu-row" wx:for="{{payOptions}}" wx:key="id" data-id="{{item.id}}" bindtap="applyPayment">{{item.text}}</button>
-        <button wx:if="{{fundOptions||payOptions}}" class="link" bindtap="closeFunds">取消</button>
-      </block>
-    </view>
-    <button wx:if="{{!archive}}" class="row family-jars"  bindtap="openJars" disabled="{{busy}}">
-      <image class="cat-icon" src="/assets/categories/jar.svg"/>
-      <view class="line-name">家庭钱罐<view class="hint">{{jarCount ? '共同 ' + commonCount + ' 个 · 成员 ' + memberCount + ' 个' : '设置共同预算，查看彼此的钱罐'}}</view></view>
-      <view class="chevron"/>
-    </button>
     <view class="section"><text class="section-title">收支明细</text></view>
     <view id="details" class="switcher">
       <button class="{{tab === 'expenses' ? 'selected' : ''}}" data-tab="expenses" bindtap="switchTab">支出</button>
@@ -266,7 +222,7 @@
       <view class="hint blank" wx:if="{{tab === 'expenses' ? !rows.length : !records.length}}">{{tab === 'expenses' ? '本月暂无开销' : '本月暂无收入或历史存入'}}</view>
       <button class="menu-row" wx:for="{{tab === 'expenses' ? rows : records}}" wx:key="id" data-id="{{item.id}}" bindtap="inspect">
         <category-icon class="cat-icon" value="{{item.icon}}" label="{{item.name}}"/>
-        <view class="line-name">{{item.name}}<view class="row-note">{{item.note}}</view><view wx:if="{{item.route && !archive}}" class="route" data-jar="{{item.jar}}" catchtap="openJars">{{item.route}} <view class="chevron"/></view></view>
+        <view class="line-name">{{item.name}}<view class="row-note">{{item.note}}</view></view>
         <text class="amount">{{item.value}}</text><view class="chevron" wx:if="{{!archive}}"></view>
       </button>
     </view>

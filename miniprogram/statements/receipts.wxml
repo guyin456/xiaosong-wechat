@@ -3,7 +3,7 @@
   <view class="row"><text class="section-title">每行一笔</text><button class="link" bindtap="pictures" disabled="{{busy}}">选截图</button></view>
   <textarea value="{{text}}" bindinput="edit" maxlength="1800" placeholder="昨天 午餐 28 元&#10;打车 19.5 元" disabled="{{busy}}"/>
   <view class="hint">每张图识别一笔已支付的消费，图片不上传。未填日期按今天，确认后才入账。</view>
-  <button class="primary wide" disabled="{{busy||!text}}" loading="{{busy}}" bindtap="preview">预览分类和钱罐</button>
+  <button class="primary wide" disabled="{{busy||!text}}" loading="{{busy}}" bindtap="preview">预览分类</button>
  </view>
  <view class="warn" wx:if="{{error}}">{{error}}</view>
  <view class="sheet" wx:for="{{lines}}" wx:key="id">

@@ -47,7 +47,6 @@
   <view class="sheet hub">
     <view class="row destinations">
       <button class="destination" disabled="{{locked}}" data-to="summary" bindtap="navigate"><image src="/assets/pine/stats.svg" aria-hidden="true"/>收支统计</button>
-      <button class="destination" disabled="{{locked}}" data-to="jars" bindtap="navigate"><image src="/assets/pine/jar.svg" aria-hidden="true"/>我的钱罐</button>
       <button class="destination" disabled="{{locked}}" data-to="family" bindtap="navigate"><image src="/assets/pine/family.svg" aria-hidden="true"/>家庭账本</button>
       <button class="destination" disabled="{{locked}}" data-to="assistant" bindtap="navigate"><image src="/assets/pine/chat.svg" aria-hidden="true"/>问小松</button>
     </view>
@@ -55,16 +54,7 @@
       <image src="/assets/pine/book.svg" aria-hidden="true"/>
       <view class="plan-label"><view class="goal-name">{{isCurrent?'当前存款':'月末存款'}}</view>
         <view class="hint" wx:if="{{unassigned}}">{{unassigned}} 笔待分配</view></view>
-      <text class="goal-gap">{{locked?'':funds||'设置资金渠道'}}</text><view class="chevron"/>
-    </button>
-    <button class="row saving" disabled="{{locked}}" data-to="savings"  bindtap="navigate" aria-label="攒钱计划 {{saving ? saving.name : ''}}">
-      <image src="/assets/pine/goal.svg" aria-hidden="true"/>
-      <view class="plan-label">
-        <view class="goal-name">{{saving?saving.name:'攒钱计划'}}</view>
-        <view wx:if="{{saving}}" class="meter"><view style="width:{{saving.percent}}%"/></view>
-      </view>
-      <text class="goal-gap">{{locked ? '' : saving?(saving.percent===100?'已完成':saving.percent+'% · 还差 '+saving.left):'设个目标'}}</text>
-      <view class="chevron"/>
+      <text class="goal-gap">{{locked?'':funds||'管理资金与外债'}}</text><view class="chevron"/>
     </button>
   </view>
   <view wx:if="{{locked}}" class="recent-placeholder" aria-label="正在同步账本">

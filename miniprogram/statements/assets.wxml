@@ -271,7 +271,7 @@
       <button class="link" bindtap="dropPart" data-i="{{index}}">移除</button>
      </view>
      <button class="link" bindtap="choosePart">＋ 添加分类</button>
-     <view class="hint">仅影响个人分类统计与钱罐。原始付款保留一笔，退款按拆分顺序冲减。</view>
+     <view class="hint">仅影响个人分类统计。原始付款保留一笔，退款按拆分顺序冲减。</view>
     </view>
    </block>
    <button class="primary wide" bindtap="saveAllocation" disabled="{{busy}}">保存分配</button>

@@ -12,11 +12,8 @@
       </view>
     </view>
     <view class="sheet list-sheet group">
-      <button class="menu-row" bindtap="assets" disabled="{{busy||locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/book.svg"/>我的资金</view><view class="hint">存款、周转与报销 <view class="chevron"/></view></button>
+      <button class="menu-row" bindtap="assets" disabled="{{busy||locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/book.svg"/>我的资金</view><view class="hint">账户、外债与校准 <view class="chevron"/></view></button>
       <button class="menu-row" bindtap="preferences" data-page="categories"  disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/grid.svg"/>收支分类</view><view class="chevron"></view></button>
-      <button class="menu-row" bindtap="preferences" data-page="overview" disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/jar.svg"/>我的钱罐</view><view class="chevron"></view></button>
-      <button class="menu-row" bindtap="preferences" data-page="fixed" disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/calendar.svg"/>固定开销</view><view class="chevron"></view></button>
-      <button class="menu-row" bindtap="preferences" data-page="saving" disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/goal.svg"/>攒钱计划</view><view class="chevron"></view></button>
     </view>
     <view class="sheet list-sheet group">
       <button class="menu-row" bindtap="migrate" disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/scan.svg"/>账单导入</view><view class="hint">{{importStatus || '历史明细与备份'}} <view class="chevron"></view></view></button>
@@ -48,7 +45,7 @@
       </view>
       <block wx:if="{{ai.chat}}">
         <button class="menu-row" bindtap="toggleAI" data-key="planning" role="switch" aria-checked="{{ai.planning}}" disabled="{{busy || aiBusy || locked}}">
-          <view>参考我的收支<view class="row-note">工资、固定开支和预算</view></view>
+          <view>参考我的收支<view class="row-note">账单汇总与分类明细</view></view>
           <view class="ai-switch {{ai.planning ? 'on' : ''}}">{{ai.planning ? '已开' : '已关'}}</view>
         </button>
         <button class="menu-row" bindtap="toggleAI" data-key="memory" role="switch" aria-checked="{{ai.memory}}" disabled="{{busy || aiBusy || locked}}">

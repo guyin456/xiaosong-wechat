@@ -13,7 +13,6 @@
       <view class="month-button">{{month}} <view class="chevron"/></view>
     </picker>
     <button class="link" data-to="assistant" bindtap="navigate" disabled="{{busy}}">{{deepseek ? 'DeepSeek' : '助手设置'}} <view class="chevron"></view></button>
-    <button class="link" bindtap="navigate" data-to="summary" disabled="{{busy}}">我的钱罐</button>
     <button wx:if="{{messages.length}}" class="link" bindtap="clearChat" disabled="{{busy}}">新对话</button>
   </view>
   <scroll-view class="chat-scroll" scroll-y scroll-into-view="{{landmark}}">
@@ -21,7 +20,7 @@
       <view wx:if="{{!messages.length && !busy}}" class="intro">
         <image src="/assets/pine/song.svg" mode="aspectFit" class="intro-avatar" aria-hidden="true"/>
         <view class="section-title">今天想记哪一笔？</view>
-        <view class="hint">试试「记一笔 午餐 28 元」，也可以问我预算。</view>
+        <view class="hint">试试「记一笔 午餐 28 元」，或让我帮你复盘本月账单。</view>
       </view>
       <view wx:for="{{messages}}" wx:key="id" class="turn {{item.role==='user'?'mine':'theirs'}}">
         <view wx:if="{{item.role==='assistant'}}" class="speaker"><image class="avatar" src="/assets/pine/song.svg" mode="aspectFit"/>小松<text wx:if="{{item.source}}" class="hint"> · {{item.source}}</text></view>
@@ -58,8 +57,8 @@
     <view wx:if="{{!busy && !hasText && !keyboardHeight && voicePhase === 'idle'}}" class="quick-prompts">
       <button bindtap="openReceipts">截图 / 多笔</button>
       <button bindtap="prompt" data-text="{{reviewPrompt}}">{{month}} 复盘</button>
-      <button bindtap="prompt" data-text="{{known ? '结合我的收入和固定开支，帮我规划下个月的收支' : '我每月到手'}}">{{known ? '下月预算' : '填收入'}}</button>
-      <button bindtap="prompt" data-text="按现在的预算，我每月能存多少？">能存多少</button>
+      <button bindtap="prompt" data-text="这个月主要花在哪些分类上了？">分类分析</button>
+      <button bindtap="prompt" data-text="帮我看看这周花了多少钱">本周开销</button>
     </view>
     <form bindsubmit="send">
       <view class="composer-box">
