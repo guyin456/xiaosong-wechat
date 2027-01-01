@@ -1,19 +1,21 @@
 // Pictograms, jar water levels and chart swatches share a hue. The main
 // interface uses theme.js so the same colors aren't applied to controls.
 const tones = {
-  apricot: { ink:'#924921', base:'#fff0e2', fill:'#ffbf82', mark:'#eb914d' },
-  blue:    { ink:'#305895', base:'#eaf2ff', fill:'#9dc4fd', mark:'#568ae0' },
-  rose:    { ink:'#9f3e57', base:'#feeaf0', fill:'#f6a4b8', mark:'#e0708d' },
-  violet:  { ink:'#5d489c', base:'#f1edff', fill:'#c1aff8', mark:'#9172dc' },
-  honey:   { ink:'#805615', base:'#fff5d9', fill:'#f7cd6e', mark:'#dbac3e' },
-  slate:   { ink:'#47566e', base:'#eef1f6', fill:'#bac7db', mark:'#8293b2' },
+  apricot: { ink:'#96481c', base:'#fff1e5', fill:'#ffbd80', mark:'#ea8c45' },
+  blue:    { ink:'#2a5496', base:'#ebf3ff', fill:'#99c3fe', mark:'#4f84de' },
+  rose:    { ink:'#a23b58', base:'#fdecf1', fill:'#f6a2b9', mark:'#e06c8c' },
+  violet:  { ink:'#5a439c', base:'#f1ecff', fill:'#c1acf9', mark:'#8b6bdb' },
+  mint:    { ink:'#1e6b58', base:'#e7f7f2', fill:'#88d8c0', mark:'#3aa88b' },
+  honey:   { ink:'#835612', base:'#fff5db', fill:'#f7cb67', mark:'#dca632' },
+  slate:   { ink:'#46556c', base:'#eef2f6', fill:'#b8c6db', mark:'#7f91af' },
 };
 const families = {
-  apricot:'bottle tea toast rice moon takeout basket apple cake cup bowl pot paw oven skewer juice',
-  blue:'taxi bike charge train fuel car plane luggage phone wifi headset pie',
-  rose:'lotion lipstick scissors shirt shoe bag heart gift letter baby duo care pill tooth',
-  violet:'home key drop sofa bed repair book hat lamp leaf shield chart',
-  honey:'coin wallet jar movie game ball star ticket camera milk',
+  apricot:'bottle tea toast rice moon takeout basket apple cake cup bowl pot paw oven skewer juice water wallet',
+  blue:'taxi bike charge subway bullet train bus fuel car plane luggage phone wifi headset pie swap',
+  rose:'lotion lipstick scissors shirt shoe bag handbag beauty tv heart gift letter clink baby duo',
+  violet:'home key drop flame sofa bed repair broom book hat lamp leaf shield spark code cloud receipt',
+  mint:'sun washer care pill tooth stetho bandage chart bank',
+  honey:'coin trophy jar movie game ball dumbbell mountain glove spa star ticket camera milk',
   slate:'tag more briefcase parcel',
 };
 const icons = new Map();

@@ -72,7 +72,7 @@ module.exports=store=>({
     const parent=level==='sub'?this.data.main:'';
     const key=order.key(this.data.kind,parent);
     const itemList=['调整顺序'];
-    if (this.catalog.order?.[key]?.length) itemList.push('恢复常用顺序');
+    if (this.catalog.order?.[key]?.length) itemList.push(this.catalog.preset==='couple'?'恢复默认顺序':'恢复常用顺序');
     wx.showActionSheet({itemList,success:({tapIndex})=>{
       if (this.openSort(e) && tapIndex===1) this.autoSort();
     }});
@@ -86,10 +86,11 @@ module.exports=store=>({
     const list=(parent?group?.children:this.groups)?.filter(x=>!x.hidden);
     if (!list?.length) return false;
     const manual=!!this.catalog.order?.[order.key(kind,parent)]?.length;
-    const decorate=({name,path})=>({name,path,src:art.picture(path,kind,this.catalog)});
-    this.sortBase={kind,parent,main:this.data.main,revision:this.revision,
-      auto:order.arrange(list).map(decorate),original:list.map(decorate)};
-    this.setData({error:'',...idle,sorting:{level,parent,manual,items:this.sortBase.original,
+    const fixedOrder=this.catalog.preset==='couple';
+    const decorate=({name,path})=>({name,path,caption:require('../../lib/catalog').captions[name]||name,src:art.picture(path,kind,this.catalog)});
+    this.sortBase={kind,parent,main:this.data.main,revision:this.revision,fixedOrder,
+      auto:order.arrange(list,null,fixedOrder).map(decorate),original:list.map(decorate)};
+    this.setData({error:'',...idle,sorting:{level,parent,manual,fixedOrder,items:this.sortBase.original,
       local:store.orderLocalOnly()}});
     return true;
   },
@@ -212,7 +213,7 @@ module.exports=store=>({
       return this.cancelSort();
     if (await this.commit(parent,catalog=>order.save(catalog,kind,parent,names))) {
       this.cancelSort();
-      ui.toast(draft.local?'已在本机保存':names?'顺序已保存':'已恢复按常用排序');
+      ui.toast(draft.local?'已在本机保存':names?'顺序已保存':base.fixedOrder?'已恢复默认顺序':'已恢复按常用排序');
     }
   },
 });

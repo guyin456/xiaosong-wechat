@@ -31,8 +31,29 @@ function line(row) {
   };
 }
 
+function moveLine(id, move, accounts, today, fullDate = false) {
+  const from = accounts?.[move.from]?.name || '转出账户';
+  const to = accounts?.[move.to]?.name || '转入账户';
+  const day = today ? (move.day === today ? '今天' : move.day.startsWith(today.slice(0,4)) ? move.day.slice(5) : move.day) : move.day.slice(5);
+  return {
+    key: 'move:' + id,
+    moveId: id,
+    isMove: true,
+    date: move.day,
+    shortDate: fullDate ? move.day : move.day.slice(5),
+    label: from + ' → ' + to,
+    icon: '/assets/categories/swap.svg',
+    source: '资金周转' + (move.fee ? ' · 手续费 ' + cash(move.fee) : ''),
+    note: [day, '资金周转', move.fee ? '手续费 ' + cash(move.fee) : ''].filter(Boolean).join(' · '),
+    kind: '周转',
+    category: '资金周转',
+    credit: false,
+    amount: cash(move.cents),
+  };
+}
+
 const { periods, recentRange } = require('./bill-dates');
-function recentPage(rows,today,range,page=0) {
+function recentPage(rows,today,range,page=0,tools=null) {
   const monthly=range.key==='month';
   const size=monthly?5:15;
   const items=[];
@@ -44,10 +65,17 @@ function recentPage(rows,today,range,page=0) {
     const stamp=row.date+(row.source==='manual'?'24':row.time||'');
     items.push({row,stamp,i});
   }
+  const moves=Object.entries(tools?.moves||{});
+  for (let i=0;i<moves.length;i++) {
+    const [id,move]=moves[i];
+    if (move.day<range.start || move.day>range.end) continue;
+    items.push({move,moveId:id,stamp:move.day+'24',i:rows.length+i});
+  }
   items.sort((a,b)=>a.stamp===b.stamp?b.i-a.i:a.stamp>b.stamp?-1:1);
   const pages=Math.ceil(items.length/size);
   page=Math.max(0,Math.min(page,pages-1));
-  const recent=items.slice(page*size,(page+1)*size).map(({row})=>{
+  const recent=items.slice(page*size,(page+1)*size).map(({row,move,moveId})=>{
+    if (move) return moveLine(moveId,move,tools?.accounts,today);
     const item=line(row);
     const day=row.date===today?'今天':row.date.startsWith(today.slice(0,4))?row.date.slice(5):row.date;
     return {...item,editId:row.source==='manual'?row.manualId:'',
@@ -57,7 +85,7 @@ function recentPage(rows,today,range,page=0) {
   return {recent,period:range,rangeText:showDate(range.start)+(range.start===range.end?'':' – '+showDate(range.end)),
     recentCount:items.length,recentNet:cash(net),recentPage:page,recentPages:pages};
 }
-function dashboard(result, today, month = today.slice(0,7),filter={},page=0) {
+function dashboard(result, today, month = today.slice(0,7),filter={},page=0,tools=null) {
   const rows = result.rows.filter(row => row.date.startsWith(month));
   const { income, net, balance } = totals(rows);
   let pending = 0;
@@ -67,10 +95,12 @@ function dashboard(result, today, month = today.slice(0,7),filter={},page=0) {
   (result.household||[]).forEach(count);
   for (const item of result.cases) if (item.state === 'check') count(item.row);
   const range=recentRange(today,month,filter);
-  const list=recentPage(range.key==='month'?rows:result.rows,today,range,page);
+  const list=recentPage(range.key==='month'?rows:result.rows,today,range,page,tools);
   const currentMonth = today.slice(0,7);
+  const hasMoves = Object.keys(tools?.moves||{}).length > 0;
+  const hasMonthMoves = Object.values(tools?.moves||{}).some(m=>m.day.startsWith(month));
   return { month, today, isCurrent:month === currentMonth,
     monthName:month.slice(0,4) + ' 年 ' + Number(month.slice(5)) + ' 月', net, income, balance, netValue:net.slice(1), ...list,
-    hasBills:!!result.rows.length, hasMonth:!!rows.length, pendingMonth:month, pending };
+    hasBills:!!result.rows.length || hasMoves, hasMonth:!!rows.length || hasMonthMoves, pendingMonth:month, pending };
 }
-module.exports = { dashboard, totals, line, cash, periods, recentRange, recentPage };
+module.exports = { dashboard, totals, line, moveLine, cash, periods, recentRange, recentPage };

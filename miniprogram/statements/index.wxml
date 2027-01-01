@@ -6,8 +6,8 @@
       <view class="sheet" wx:if="{{fundReport}}">
         <view class="row"><text>{{fundReport.since}} {{fundReport.start}}</text><text class="amount">余额 {{fundReport.balance}}</text></view>
         <view class="row-note">收入 {{fundReport.income}} · 支出 {{fundReport.expense}} · 退款 {{fundReport.refund}}</view>
-        <button class="menu-row" bindtap="funds"><text>转入 {{fundReport.incoming}} · 转出 {{fundReport.outgoing}}</text><view class="chevron"/></button>
-        <view class="hint">截至 {{fundReport.day}}，下列收支包含手续费。点上方转入转出查看周转明细。</view>
+        <view class="row-note">转入 {{fundReport.incoming}} · 转出 {{fundReport.outgoing}}</view>
+        <view class="hint">截至 {{fundReport.day}}，以下包含该账户的收支、手续费和资金周转。</view>
       </view>
     </block>
     <view wx:elif="{{scope.kind !== 'review'}}" class="scope-total">{{scope.kind === 'income' ? '收入' : gross && scope.kind === 'category' ? '付款额' : '净支出'}} <text class="amount">{{scopeAmount}}</text></view>
@@ -183,7 +183,7 @@
             <view wx:if="{{item.category !== item.label && item.category !== '其他收入'}}" class="row-note brief">{{item.category}}</view>
           </view>
           </button>
-          <button wx:if="{{!batch}}" class="bill-more" aria-label="更多操作" bindtap="moreActions" data-key="{{item.key}}">•••</button>
+          <button wx:if="{{!batch && !item.isMove}}" class="bill-more" aria-label="更多操作" bindtap="moreActions" data-key="{{item.key}}">•••</button>
         </view>
         <button wx:if="{{more}}" class="link wide" bindtap="more">加载更多</button>
       </view>

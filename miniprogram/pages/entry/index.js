@@ -4,20 +4,22 @@ const categories = require('../../lib/classification');
 const { CashPlan } = require('../../lib/engine');
 const { channels, kinds } = require('../../lib/journal');
 const { familyKey } = require('../../lib/reconcile');
-const options = (map) => Object.keys(map).map((key) => ({ key, label: map[key] }));
+const toOptions = (map) => Object.keys(map).map((key) => ({ key, label: map[key] }));
 const finance=require('../../lib/finance-tools');
 const art=require('../../lib/icons');
 const calculator=require('../../lib/amount');
 const keys=['7','8','9','÷','4','5','6','×','1','2','3','−','.','0','⌫','+'];
 const spoken={'÷':'除以','×':'乘以','−':'减','+':'加','⌫':'退格','.':'小数点'};
-const optionsList = () => options({...kinds,transfer:'划转',review:'待核对'});
+const optionsList = () => toOptions({...kinds,transfer:'划转',review:'待核对'});
 const preference = (scope) => 'squirrel-channel-' + scope;
 Page({
   ...require('./refund')(store),
   data: {
     keys:keys.map(key=>({key,label:spoken[key] || key,op:calculator.operator.test(key)})),
     amount: '', total:'', expression:'', note: '', date: '', kind: 'expense', channel: 'wechat', category: '',
-    kinds: options(kinds), channels: options(channels), sharing: false, error: '', busy: false,
+    kinds: [...toOptions(kinds), { key: 'move', label: '资金周转' }], channels: toOptions(channels),
+    walletLabels: [], moveFrom: 0, moveTo: 1, moveFee: '', hasMoveFee: false, editingMove: false,
+    sharing: false, error: '', busy: false,
   },
   onLoad(options = {}) {
     this.scope = store.agentScope();
@@ -55,24 +57,49 @@ Page({
     this.catalog=ledger.catalog;
     this.rules=ledger.tools;
     this.wallets=Object.entries(this.rules?.accounts||{}).map(([id,a])=>({...a,id}));
-    const move=Object.values(this.rules?.moves||{}).find(m=>m.feeId&&m.feeId===options.id);
-    if(move){
-      this.setData({disabled:true,error:'手续费由资金周转自动记录，请在「我的资金」中整笔撤销。',feeMonth:move.day.slice(0,7)});
+    const today = CashPlan.today();
+    this.revision = ledger.revision;
+    const feeEntry = options.id && Object.entries(this.rules?.moves||{}).find(([,m])=>m.feeId&&m.feeId===options.id);
+    const moveId = options.move || (feeEntry ? feeEntry[0] : '');
+    if (moveId) {
+      const move = this.rules?.moves?.[moveId];
+      if (!move) return this.setData({ disabled: true, error: '这笔周转已变动，请返回刷新。' });
+      this.moveId = moveId;
+      this.oldMove = move;
+      this.editingMove = true;
+      this.family = store.familyLink();
+      this.linked = !!(move.feeId && this.family?.linked.includes(move.feeId));
+      const walletLabels = this.wallets.map(a => a.name);
+      const moveFrom = Math.max(0, this.wallets.findIndex(a => a.id === move.from));
+      const moveTo = Math.max(0, this.wallets.findIndex(a => a.id === move.to));
+      this.setData({
+        editing: true, editingMove: true, cloud: store.status().cloud, today,
+        kinds: [{ key: 'move', label: '资金周转' }], kind: 'move',
+        date: move.day, amount: String(move.cents / 100),
+        moveFee: move.fee ? String(move.fee / 100) : '', hasMoveFee: !!(move.fee > 0),
+        walletLabels, moveFrom, moveTo,
+        canSync: !!this.family, linked: this.linked,
+        sharing: this.linked || (!move.feeId && !!this.family?.enabled),
+      });
+      wx.setNavigationBarTitle({ title: '修改周转' });
       return;
     }
     const jars=require('../../lib/jars');
     this.defs=jars.definitions(jars.settingsFor(store.status(),ledger.catalog?.jars));
-    this.revision = ledger.revision;
     if (options.bill) {
       const key = decodeURIComponent(options.bill);
       const bill = store.checkedLedger().rows.find(row => row.key === key && row.source !== 'manual');
       if (!bill) return this.setData({disabled:true,error:'流水已变动，请返回刷新。'});
-      if(bill.transferFee)return this.setData({disabled:true,error:'已匹配周转手续费，请在「我的资金」中查看。',feeMonth:bill.date.slice(0,7)});
+      if (bill.transferFee) {
+        const linked = Object.entries(this.rules?.moves||{}).find(([,m])=>m.feeId===bill.manualId);
+        if (linked) return this.openForm({ move: linked[0] });
+        return this.setData({disabled:true,error:'已匹配周转手续费，请返回刷新。'});
+      }
       this.bill = bill;
       const patch = ledger.changes?.[key];
       const kind = patch?.kind || bill.chosenKind || bill.kind;
       this.originalKind = kind;
-      this.setData({editing:true, imported:true, cloud:store.status().cloud, today:CashPlan.today(),
+      this.setData({editing:true, imported:true, cloud:store.status().cloud, today,
         kinds:optionsList(), kind, note:patch?.note || '', amount:String(bill.cents/100), date:bill.date,
         category:bill.categoryPath || '',icon:bill.icon, source:require('../../lib/reconcile').sourceName(bill),
         merchant:bill.merchant || bill.description, matched:!!bill.manualId, adjusted:!!patch});
@@ -89,7 +116,6 @@ Page({
       this.setData({ error: '该手记已变动，请返回刷新。', disabled: true });
       return;
     }
-    const today = CashPlan.today();
     const last = wx.getStorageSync(preference(this.scope));
     const preferred=this.data.channels.some(item=>item.key===last) ? last : 'wechat';
     const channel=this.editedChannel ? this.data.channel : preferred;
@@ -99,7 +125,11 @@ Page({
     this.linked = !!this.family?.linked.includes(this.id);
     this.override = !!this.family && !this.old && options.share === '1';
     if (this.override || options.fixed==='1') this.setData({formChanged:true});
+    const walletLabels = this.wallets.map(a => a.name);
     const fields = { today, date, channel, cloud: store.status().cloud,
+      kinds: (this.old || options.refundOf) ? toOptions(kinds) : [...toOptions(kinds), { key: 'move', label: '资金周转' }],
+      ...(options.kind === 'move' && !this.old && !options.refundOf && { kind: 'move' }),
+      walletLabels, moveFrom: 0, moveTo: walletLabels.length > 1 ? 1 : 0, moveFee: '', hasMoveFee: false,
       canSync:!!this.family, linked:this.linked,
       sharing:this.linked || this.override || (!this.old && !!this.family?.enabled) };
     if (this.old) {
@@ -161,18 +191,43 @@ Page({
     if(key!==row.key)finance.set(draft,'bindings',row.key,null);
     finance.set(draft,'bindings',key,this.walletId||null);
   },
-  transfer(e){
-    const month=this.data.feeMonth||this.data.date?.slice(0,7);
-    const move=!e?.currentTarget?.dataset?.setup&&!this.data.feeMonth;
-    wx.navigateTo({url:'/statements/assets?month='+month+(move?'&move=1&day='+this.data.date:''),
+  openFunds(){
+    const month=this.data.date?.slice(0,7)||CashPlan.today().slice(0,7);
+    wx.navigateTo({url:'/statements/assets?month='+month,
       events:{fundsChanged:({before,revision})=>{
-        if(this.scope!==store.agentScope()||this.revision!==before||this.data.feeMonth)return;
+        if(this.scope!==store.agentScope()||this.revision!==before)return;
         this.revision=revision;
         this.rules=store.notebook().tools;
         this.wallets=Object.entries(this.rules?.accounts||{}).map(([id,a])=>({...a,id}));
+        const walletLabels=this.wallets.map(a=>a.name);
+        const moveFrom=Math.min(this.data.moveFrom||0,Math.max(0,walletLabels.length-1));
+        let moveTo=Math.min(this.data.moveTo??1,Math.max(0,walletLabels.length-1));
+        if(walletLabels.length>1&&moveTo===moveFrom)moveTo=moveFrom===0?1:0;
+        this.setData({walletLabels,moveFrom,moveTo});
         this.updateWallet();
       }}});
-
+  },
+  pickMoveAccount(e){
+    const side=e.currentTarget.dataset.side;
+    const idx=Number(e.detail.value);
+    if(!Number.isInteger(idx)||!this.wallets[idx])return;
+    let {moveFrom,moveTo}=this.data;
+    if(side==='from'){
+      if(idx===moveTo)moveTo=moveFrom;
+      moveFrom=idx;
+    }else{
+      if(idx===moveFrom)moveFrom=moveTo;
+      moveTo=idx;
+    }
+    this.setData({moveFrom,moveTo,error:'',formChanged:true});
+  },
+  swapMove(){
+    if(this.wallets.length<2||this.data.busy)return;
+    this.setData({moveFrom:this.data.moveTo,moveTo:this.data.moveFrom,error:'',formChanged:true});
+  },
+  inputMoveFee(e){
+    const moveFee=e.detail.value;
+    this.setData({moveFee,hasMoveFee:Number(moveFee)>0,error:''});
   },
   useFailed(e){
     if(this.scope!==store.agentScope()||!this.failed||this.data.busy)return;
@@ -190,7 +245,7 @@ Page({
   },
   previewJar() {
     if (this.scope!==store.agentScope() || !this.defs) return;
-    if (this.bill && !this.order) return this.setData({personalJar:'',sharedJar:''});
+    if (this.data.kind==='move' || (this.bill && !this.order)) return this.setData({personalJar:'',sharedJar:''});
     const {kind,note,sharing,date}=this.data;
     const learned=require('../../lib/finance-tools').rule(this.rules,note,kind);
     const automatic=!this.old && !this.order && !this.picked && !this.data.category && kind!=='refund' ?
@@ -261,9 +316,11 @@ Page({
     const { key, value } = event.currentTarget.dataset;
     if (key==='kind' && value!==this.data.kind) this.picked=false;
     if (key === 'kind' && value !== this.data.kind && this.order) this.clearOrder();
-    if (key === 'kind' && categories.prefix(value) !== categories.prefix(this.data.kind))
+    if (key === 'kind' && value !== 'move' && this.data.kind !== 'move' &&
+        categories.prefix(value) !== categories.prefix(this.data.kind))
       this.setData({ category:'' });
     this.setData({ [key]: value, error: '' });
+    if (key === 'kind' && value !== 'move') this.updateWallet();
     this.previewJar();
   },
   channel(event) {
@@ -361,6 +418,27 @@ Page({
   },
   resetBill() { return this.changeBill('reset'); },
   async remove() {
+    if (this.editingMove) {
+      if (this.data.busy || !this.oldMove) return;
+      const move = this.oldMove;
+      const feeRow = move.feeId && store.checkedLedger().rows.find(r => r.manualId === move.feeId);
+      if (feeRow?.returnedCents) return this.setData({ error: '请先解除手续费的关联退款。' });
+      const paired = move.feeId && store.checkedLedger().rows.some(r => r.manualId === move.feeId && r.source !== 'manual');
+      const { cash } = require('../../lib/ledger-view');
+      const detail = '周转本金将原路冲回。' +
+        (move.fee ? '同时撤销' + (this.linked ? '个人和家庭的 ' : ' ') + cash(move.fee) + ' 手续费。' : '') +
+        (paired ? '已匹配的原始账单仍计入收支。' : '');
+      if (!await ui.confirm('撤销这笔资金周转？', detail, '撤销')) return;
+      this.setData({ busy: true, error: '' });
+      try {
+        await store.updateJournal(draft => {
+          finance.removeMove(draft, this.moveId);
+        }, this.revision, this.scope, this.linked ? { id: this.family.id, note: move.feeId, share: false } : undefined);
+        this.getOpenerEventChannel?.()?.emit?.('saved', move.day.slice(0, 7));
+        wx.navigateBack({ success: () => ui.toast('已撤销周转') });
+      } catch (error) { this.setData({ busy: false, error: error.message }); }
+      return;
+    }
     if (this.bill) return this.changeBill('delete');
     if (this.data.busy || !this.old) return;
     if (this.current?.returnedCents) return this.setData({error:'请先在退款记录中解除关联，再删除原订单。'});
@@ -378,12 +456,56 @@ Page({
       wx.navigateBack();
     } catch (error) { this.setData({ busy: false, error: error.message }); }
   },
+  async saveMove(cents) {
+    const { date, moveFrom, moveTo, moveFee, sharing } = this.data;
+    if (this.wallets.length < 2) return this.setData({ error: '请先在「我的资金」添加至少 2 个账户。' });
+    const from = this.wallets[moveFrom], to = this.wallets[moveTo];
+    if (!from || !to || from.id === to.id) return this.setData({ error: '请选择不同的转出和转入账户。' });
+    if (from.day > date || to.day > date) return this.setData({ error: '所选账户的起算日晚于周转日期，请调整日期或账户。' });
+    const rawFee = String(moveFee ?? '').trim();
+    let fee = 0;
+    if (rawFee !== '') {
+      if (!/^\d{1,9}(\.\d{1,2})?$/.test(rawFee)) return this.setData({ error: '请输入有效手续费，最多两位小数。' });
+      fee = Math.round(Number(rawFee) * 100);
+    }
+    const old = this.oldMove;
+    if (old?.feeId) {
+      const feeRow = store.checkedLedger().rows.find(r => r.manualId === old.feeId);
+      if (feeRow?.returnedCents && (fee !== old.fee || date !== old.day || from.id !== old.from))
+        return this.setData({ error: '请先解除手续费的关联退款，再修改这笔周转。' });
+    }
+    const id = this.editingMove ? this.moveId : ui.id();
+    const feeId = fee ? (old?.feeId || 'm' + ui.id()) : '';
+    let target;
+    if (this.family) {
+      if (fee > 0 && sharing) {
+        target = { id: this.family.id, note: feeId, share: true,
+          defaultOn: !old?.feeId && !this.override, optIn: !!old?.feeId && !!this.override };
+      } else if (this.linked) {
+        if (fee > 0 && !sharing && !await ui.confirm('改为仅自己可见？', '这笔手续费会从家庭账本移除，个人账本保留。', '继续')) return;
+        target = { id: this.family.id, note: old.feeId, share: false };
+      }
+    }
+    this.setData({ busy: true, error: '' });
+    try {
+      await store.updateJournal(draft => {
+        const next = { day: date, cents, from: from.id, to: to.id, ...(fee && { fee, feeId }) };
+        if (this.editingMove) finance.updateMove(draft, id, next);
+        else finance.addMove(draft, id, next);
+      }, this.revision, this.scope, target);
+      this.getOpenerEventChannel?.()?.emit?.('saved', date.slice(0, 7));
+      wx.navigateBack({ success: () => ui.toast(target?.share ? '已保存周转并同步手续费' : '已保存周转') });
+    } catch (error) {
+      this.setData({ busy: false, error: error.message });
+    }
+  },
   async save() {
     if (this.data.busy || this.data.disabled || this.data.waiting) return;
     const { kind, date, amount, note, channel, sharing } = this.data;
     const {cents,error}=calculator.calculate(amount);
     if (error) return this.setData({error});
     if (date > this.data.today) return this.setData({ error: '请选择今天或之前的日期。' });
+    if (kind === 'move') return this.saveMove(cents);
     const orderError = this.checkOrder(kind,cents,date);
     if (orderError) return this.setData({error:orderError});
     if (this.bill) return this.changeBill('save',cents);

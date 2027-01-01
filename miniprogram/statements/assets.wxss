@@ -1,15 +1,14 @@
 .wallets .sheet{margin-bottom:24rpx}
 .wallets .sheet .row{min-height:90rpx;gap:14rpx;overflow-wrap:anywhere}
-.wallets input{min-height:82rpx;padding:8rpx 20rpx;background:var(--mist);border-radius:18rpx}
-.wallets .row input{flex:1;min-width:110rpx;max-width:300rpx;text-align:right}
-.wallets .copy{margin:18rpx 4rpx 26rpx}
-.wallets .actions{margin-top:32rpx}
+.wallets input{min-height:80rpx;padding:8rpx 20rpx;background:var(--mist);border-radius:18rpx}
+.wallets .row input{flex:1;min-width:120rpx;max-width:340rpx;text-align:right}
+.wallets .copy{margin:16rpx 4rpx 22rpx}
+.wallets .actions{margin-top:28rpx}
 .wallets .amount{white-space:nowrap}
 .wallets .warn{position:sticky;top:0;z-index:3}
-
-.wallets .fund-head {margin:0 0 24rpx}
-.wallets .account-head {width:100%;text-align:left;font-size:30rpx;font-weight:600}
-.wallets .account-label {flex:1;min-width:0;overflow-wrap:anywhere}
-.wallets .fund-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20rpx 8rpx;margin-top:12rpx;border-top:1rpx solid var(--line);padding-top:24rpx;font-size:26rpx;font-weight:550;overflow-wrap:anywhere}
-.wallets .fund-grid .hint {margin-bottom:5rpx;font-weight:400}
-.wallets .notice {margin-top:24rpx}
+.wallets .fund-head{margin:0 0 22rpx}
+.wallets .account-row{padding:20rpx 0}
+.wallets .account-label{flex:1;min-width:0;overflow-wrap:anywhere;text-align:left}
+.wallets .account-name{font-size:30rpx;font-weight:600;color:var(--deep);margin-bottom:4rpx}
+.wallets .empty-funds{padding:34rpx 28rpx}
+.wallets .remove-btn{color:var(--danger);margin-top:8rpx}

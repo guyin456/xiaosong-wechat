@@ -10,7 +10,7 @@ const jars = require('../lib/jars');
 const check = require('./check');
 const { isQing } = require('../lib/history');
 const { includesDay, rangeLabel, rangeQuery, fromQuery } = require('../lib/bill-dates');
-const { totals, line, cash:asMoney } = require('../lib/ledger-view');
+const { totals, line, moveLine, cash:asMoney } = require('../lib/ledger-view');
 const kindNames = {
   expense: '支出',
   refund: '退款',
@@ -107,7 +107,8 @@ Page({
     this.owner = store.agentScope();
     const split=this.data.mode==='统计'||['category','jar'].includes(this.data.scope?.kind);
     const all=split?require('../lib/allocation').expand(this.result.rows):this.result.rows;
-    const months = [...new Set(all.map((e) => e.date.slice(0, 7)))].sort().reverse();
+    const moveMonths = Object.values(book.tools?.moves || {}).map(m => m.day.slice(0, 7));
+    const months = [...new Set([...all.map((e) => e.date.slice(0, 7)), ...moveMonths])].sort().reverse();
     const scope = this.data.scope;
     const stats = this.data.mode === '统计';
     const month = this.data.month || months[0] || (stats ? require('../lib/engine').CashPlan.today().slice(0,7) : '');
@@ -214,15 +215,31 @@ Page({
     }
     this.visibleRows=selected;
     const summary = bills.summarize(selected);
+    const items = selected.map(e => ({
+      ...line(e), sortKey: e.date + (e.time || '24'), shortDate:this.data.dateRange?e.date:e.date.slice(5), picked:!!this.chosen?.has(e.key),
+      allocation:e.splitConflict?'金额已变，请重新拆分':e.parts?'已拆 '+e.parts.length+' 项':e.originalKey?'拆分明细':'',
+      origin:isQing(e) ? [e.description, e.reason].filter(Boolean).join(' · ') : '',
+    }));
+    const scope = this.data.scope;
+    const showMoves = !this.data.refundsOnly && !this.data.batch && (!scope || ['day', 'fund'].includes(scope.kind));
+    if (showMoves) {
+      const tools = store.notebook().tools;
+      const kw = this.data.keyword.trim().toLowerCase();
+      for (const [id, move] of Object.entries(tools?.moves || {})) {
+        if (!includesDay(move.day, this.data.period)) continue;
+        if (scope?.kind === 'day' && move.day !== scope.key) continue;
+        if (scope?.kind === 'fund' && move.from !== scope.key && move.to !== scope.key) continue;
+        const item = moveLine(id, move, tools?.accounts, '', !!this.data.dateRange);
+        if (kw && ![item.label, item.source, item.date, move.cents / 100].some(v => String(v || '').toLowerCase().includes(kw))) continue;
+        items.push({ ...item, sortKey: move.day + '24' });
+      }
+      items.sort((a, b) => b.sortKey.localeCompare(a.sortKey));
+    }
     this.setData({
       scopeAmount: this.data.scope?.kind === 'income' ? totals(selected).income : asMoney(summary.spend - summary.refund),
-      count: selected.length,
-      more: selected.length > this.data.limit,
-      details: selected.slice(0,this.data.limit).map(e => ({
-        ...line(e),shortDate:this.data.dateRange?e.date:e.date.slice(5),picked:!!this.chosen?.has(e.key),
-        allocation:e.splitConflict?'金额已变，请重新拆分':e.parts?'已拆 '+e.parts.length+' 项':e.originalKey?'拆分明细':'',
-        origin:isQing(e) ? [e.description, e.reason].filter(Boolean).join(' · ') : '',
-      })),
+      count: items.length,
+      more: items.length > this.data.limit,
+      details: items.slice(0, this.data.limit),
     });
   },
   periodType(e) {
@@ -450,6 +467,10 @@ Page({
   edit(e) {
     if (this.data.busy) return;
     const key=e.currentTarget.dataset.key;
+    if (key.startsWith('move:')) {
+      if (this.data.batch) return;
+      return wx.navigateTo({ url: '/pages/entry/index?move=' + encodeURIComponent(key.slice(5)) });
+    }
     if(this.data.batch)return this.selectOne(key);
     const row=this.result.rows.find(entry=>entry.key===key.split('~')[0]);
     if (!row) return;
@@ -460,8 +481,12 @@ Page({
   moreActions(e) {
     if (this.data.busy) return;
     const key=e.currentTarget.dataset.key.split('~')[0];
+    if (key.startsWith('move:')) return wx.navigateTo({ url: '/pages/entry/index?move=' + encodeURIComponent(key.slice(5)) });
     const row=this.result.rows.find(entry=>entry.key===key);
-    if(row?.transferFee)return wx.navigateTo({url:'/statements/assets?month='+row.date.slice(0,7)});
+    if(row?.transferFee) {
+      const move = Object.entries(store.notebook().tools?.moves || {}).find(([, m]) => m.feeId === row.manualId);
+      return wx.navigateTo({ url: move ? '/pages/entry/index?move=' + encodeURIComponent(move[0]) : '/statements/assets?month=' + row.date.slice(0, 7) });
+    }
     const allocate=()=>wx.navigateTo({url:'/statements/assets?key='+encodeURIComponent(key)});
     if (row?.source === 'manual') {
       const options = ['修改手记', '查看对账','账户、拆分与报销'];

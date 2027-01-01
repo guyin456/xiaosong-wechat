@@ -1705,9 +1705,13 @@ test('asset page transfer and split editor persist and a failed note resumes onc
   await asset.saveAccount();assert.equal(asset.data.error,'');
   asset.add(tap({}));asset.setData({name:'信用卡',opening:'200',type:1,channel:3,day:'2026-01-01'});
   await asset.saveAccount();
-  asset.transfer();asset.setData({amount:'50'});await asset.saveMove();
-  assert.equal(asset.data.total,'¥700');
-  assert.equal(asset.data.accounts[0].value,'¥850');
+  const moveForm=page('pages/entry/index',{date:'2026-01-02'});
+  moveForm.select(tap({key:'kind',value:'move'}));
+  moveForm.setData({amount:'50'});
+  await moveForm.save();assert.equal(moveForm.data.error,'');
+  const refreshed=page('statements/assets');await tick();
+  assert.equal(refreshed.data.total,'¥700');
+  assert.equal(refreshed.data.accounts[0].value,'¥850');
   const previous=wx.cloud.callFunction;
   wx.cloud.callFunction=()=>Promise.reject(Error('offline'));
   const draft=page('pages/entry/index');

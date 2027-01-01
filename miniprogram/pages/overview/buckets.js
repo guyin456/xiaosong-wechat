@@ -26,7 +26,9 @@ function choices(shared, rows, catalog, records, editing) {
     add(group.path);
     for (const sub of group.children) add(sub.path);
   }
-  for (const row of rows) if (['expense','refund'].includes(row.reportKind)) add(row.categoryPath);
+  if (catalog?.preset !== 'couple') {
+    for (const row of rows) if (['expense','refund'].includes(row.reportKind)) add(row.categoryPath);
+  }
   // Keep old bindings on the jar that owns them without offering removed
   // choices when creating a different jar.
   for (const rule of records) for (const p of rule.paths) add(p,rule.key===editing);

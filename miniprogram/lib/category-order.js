@@ -6,11 +6,12 @@ const {category}=require('./bookkeeping');
 const code=kind=>kind==='income'?'i:':'e:';
 function key(kind,parent='') { return code(kind)+parent; }
 
-function arrange(items,manual) {
+function arrange(items,manual,fixedOrder=false) {
   if (manual?.length) {
     const rank=new Map(manual.map((name,i)=>[name,i]));
-    return items.slice().sort((a,b)=>(rank.get(a.name)??manual.length)-(rank.get(b.name)??manual.length));
+    return items.slice().sort((a,b)=>(rank.get(a.name)??manual.length)-(rank.get(b.name)??manual.length) || a.origin-b.origin);
   }
+  if (fixedOrder) return items.slice().sort((a,b)=>a.origin-b.origin);
   return items.slice().sort((a,b)=>b.count-a.count || b.latest.localeCompare(a.latest) || a.origin-b.origin);
 }
 function layout(groups,kind,rows,catalog,today=CashPlan.today()) {
@@ -61,7 +62,8 @@ function layout(groups,kind,rows,catalog,today=CashPlan.today()) {
   const quick=[...index.values()].filter(i=>i.direct>0)
     .sort((a,b)=>b.direct-a.direct || b.directLatest.localeCompare(a.directLatest))
     .slice(0,5).map(({path,name})=>({path,name,group:path===name?'一级分类':path.split(' / ')[0]}));
-  for (const g of tree) g.children=arrange(g.children,order[key(kind,g.path)]);
+  const fixedOrder=catalog?.preset==='couple';
+  for (const g of tree) g.children=arrange(g.children,order[key(kind,g.path)],fixedOrder);
   // The picker searches familiar notes and merchants only as a fallback.
   // Nothing in this index is written back as a new classification rule.
   function search(query) {
@@ -74,7 +76,7 @@ function layout(groups,kind,rows,catalog,today=CashPlan.today()) {
     if (match && !match.hidden) hits.add(match.path);
     return hits;
   }
-  return {groups:arrange(tree,order[key(kind)]),quick,search,period:active?'近 90 天':'历史'};
+  return {groups:arrange(tree,order[key(kind)],fixedOrder),quick,search,period:active?'近 90 天':'历史'};
 }
 function save(catalog,kind,parent,names) {
   const list=key(kind,parent);

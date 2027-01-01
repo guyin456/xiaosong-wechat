@@ -85,10 +85,18 @@ function removeMove(book,id){
     const key='manual:'+move.feeId;
     if(Object.values(book.refunds||{}).includes(key))throw Error('请先解除手续费的关联退款。');
     book.rows=book.rows.filter(r=>r.id!==move.feeId);
-    delete book.catalog.tags[key];
+    if(book.catalog?.tags)delete book.catalog.tags[key];
     for(const map of ['bindings','expenses','pins','original','dismissed'])if(book.tools[map])delete book.tools[map][key];
   }
   set(book,'moves',id,null);
+}
+function updateMove(book,id,next){
+  const old=book.tools?.moves?.[id];
+  if(!old)throw Error('这笔周转已变更，请刷新。');
+  const feeId=next.fee?(old.feeId||next.feeId):undefined;
+  removeMove(book,id);
+  addMove(book,id,{day:next.day,from:next.from,to:next.to,cents:next.cents,...(next.fee&&{fee:next.fee,feeId})});
+  return feeId||'';
 }
 function validateFees(book){
   const moves=Object.values(book.tools?.moves||{}).filter(m=>m.fee);
@@ -192,4 +200,4 @@ function snapshot(tools,rows,month,today=CashPlan.today()){
   const missing=report.pending.filter(r=>r.date.startsWith(month));
   return {...report,day,missing,earlier:report.pending.length-missing.length};
 }
-module.exports={validate,merge,set,ref,rule,expense,balances,snapshot,monthEnd,labelRows,explicit,channelOf,resolveAccount,addMove,removeMove,validateFees};
+module.exports={validate,merge,set,ref,rule,expense,balances,snapshot,monthEnd,labelRows,explicit,channelOf,resolveAccount,addMove,updateMove,removeMove,validateFees};

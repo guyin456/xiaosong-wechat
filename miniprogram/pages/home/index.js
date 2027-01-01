@@ -75,7 +75,7 @@ Page({
     if (this.data.locked || this.owner!==store.agentScope()) return;
     const index=this.data.recentPage+Number(e.currentTarget.dataset.step);
     if (!Number.isInteger(index) || index<0 || index>=this.data.recentPages) return;
-    const list=recentPage(store.checkedLedger().rows,this.data.today,this.data.period,index);
+    const list=recentPage(store.checkedLedger().rows,this.data.today,this.data.period,index,store.notebook().tools);
     this.recentIndex=list.recentPage;
     this.setData(list);
     wx.pageScrollTo?.({selector:'#recent',duration:130});
@@ -103,7 +103,8 @@ Page({
       return;
     }
     const build=()=>{
-      const view=dashboard(store.checkedLedger(),today,this.chosen || undefined,this.filter,this.recentIndex);
+      const tools=store.notebook().tools;
+      const view=dashboard(store.checkedLedger(),today,this.chosen || undefined,this.filter,this.recentIndex,tools);
       const due=view.isCurrent?require('../../lib/fixed').due(state,store.checkedLedger().rows,today,store.notebook()):[];
       if(due.length)view.pending+=due.length;
       const goal=store.savingGoal();
@@ -111,7 +112,6 @@ Page({
       const saved=goal?require('../../lib/savings').savedThrough(goal,through):0;
       const saving=goal?{name:goal.name,percent:Math.min(100,Math.floor(saved*100/goal.cents)),
         left:cash(Math.max(0,goal.cents-saved))}:null;
-      const tools=store.notebook().tools;
       const funds=Object.keys(tools?.accounts||{}).length?require('../../lib/finance-tools').snapshot(
         tools,store.checkedLedger().rows,view.month,today):null;
       return {...view,saving,funds:funds?.list.length?cash(funds.deposit):'',unassigned:funds?.unassigned||0};
@@ -167,13 +167,14 @@ Page({
     finally { this.setData({busy:false}); }
   },
   navigate(e) {
-    const { to, day, id, bill } = e.currentTarget.dataset;
+    const { to, day, id, bill, move } = e.currentTarget.dataset;
     const month = this.data.month;
     const path = { assets:'/statements/assets?month='+month,entry:'/pages/entry/index' + (this.chosen && !this.data.isCurrent ? '?date=' + month + '-01' : ''), account:'/pages/account/index', family:'/pages/family/index?month=' + month,
       savings:'/pages/savings/index?month='+month, assistant:'/pages/assistant/index?month=' + month, jars:'/pages/overview/index?month=' + month, imported:'/statements/index?month=' + (this.data.job?.month || month), bills:'/statements/index?month=' + month + require('../../lib/bill-dates').rangeQuery(this.data.period),
       summary:'/statements/index?stats=1&month=' + month,
       check:'/statements/index?check=1&month=' + this.data.pendingMonth }[to];
     if (this.data.locked && to !== 'account' && (to !== 'entry'||this.data.signedOut)) return;
+    if (to === 'day' && move) return wx.navigateTo({ url:'/pages/entry/index?move=' + encodeURIComponent(move) });
     if (to === 'day' && id) return wx.navigateTo({ url:'/pages/entry/index?id=' + encodeURIComponent(id) });
     if (to === 'day' && bill) return wx.navigateTo({url:'/pages/entry/index?bill=' + encodeURIComponent(bill)});
     if (to === 'day' && CashPlan.validDay(day))

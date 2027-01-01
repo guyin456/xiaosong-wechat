@@ -72,3 +72,12 @@
 .say-entry image { width:32rpx; height:32rpx; }
 
 .entry-page .switcher button{flex:1;min-width:0}
+.move-pair{padding:18rpx 0;border-bottom:1rpx solid var(--line);gap:12rpx}
+.move-side{flex:1;min-width:0;border-bottom:none!important}
+.move-box{display:flex;flex-direction:column;gap:6rpx;padding:12rpx 16rpx;border-radius:18rpx;background:var(--paper)}
+.move-box.right{align-items:flex-end;text-align:right}
+.move-name{font-size:29rpx;font-weight:600;color:var(--deep);display:flex;align-items:center;gap:6rpx}
+.page button.move-swap{flex:none;width:64rpx;height:64rpx;border-radius:50%;background:var(--soft);color:var(--primary);font-size:32rpx;display:flex;align-items:center;justify-content:center;padding:0}
+.fee-row{border-bottom:1rpx solid var(--line);gap:16rpx}
+.fee-row:last-child{border-bottom:none}
+.fee-input{flex:1;min-width:140rpx;text-align:right;font-size:29rpx;height:76rpx;color:var(--deep)}

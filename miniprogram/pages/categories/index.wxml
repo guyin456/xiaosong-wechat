@@ -16,7 +16,7 @@
 <template name="tools">
   <view class="row tools">
     <block wx:if="{{sorting}}">
-      <button wx:if="{{sorting.level===level && sorting.manual}}" class="link" bindtap="autoSort" disabled="{{busy || dragging}}">恢复常用顺序</button>
+      <button wx:if="{{sorting.level===level && sorting.manual}}" class="link" bindtap="autoSort" disabled="{{busy || dragging}}">{{sorting.fixedOrder?'恢复默认顺序':'恢复常用顺序'}}</button>
     </block>
     <block wx:else>
       <button wx:if="{{!query && size>1}}" class="more" data-level="{{level}}" bindtap="orderMenu" aria-label="调整分类顺序"><view/><view/><view/></button>

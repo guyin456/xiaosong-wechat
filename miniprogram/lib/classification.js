@@ -124,13 +124,21 @@ function catalogView(kind, entries, catalog = emptyCatalog()) {
     if (!tree.has(main)) tree.set(main,new Set());
     if (sub) tree.get(main).add(sub);
   }
-  for (const row of entries) if (isQing(row) && prefix(row.kind) === code) insert(original(row));
-  for (const path of [...catalog.added,...Object.values(catalog.tags)]) if (path.startsWith(code)) insert(path.slice(2));
-  const names = kind === 'income'||catalog.preset==='couple' ? new Map() : preferred(entries);
-  for (const [label, subs] of Object.entries(catalogTree(kind,catalog))) {
-    const main = names.get(label) || label;
-    insert(main);
-    for (const sub of subs) insert(main + ' / ' + sub);
+  if (catalog.preset === 'couple') {
+    for (const [label, subs] of Object.entries(catalogTree(kind,catalog))) {
+      insert(label);
+      for (const sub of subs) insert(label + ' / ' + sub);
+    }
+    for (const path of catalog.added) if (path.startsWith(code)) insert(path.slice(2));
+  } else {
+    for (const row of entries) if (isQing(row) && prefix(row.kind) === code) insert(original(row));
+    for (const path of [...catalog.added,...Object.values(catalog.tags)]) if (path.startsWith(code)) insert(path.slice(2));
+    const names = kind === 'income' ? new Map() : preferred(entries);
+    for (const [label, subs] of Object.entries(catalogTree(kind,catalog))) {
+      const main = names.get(label) || label;
+      insert(main);
+      for (const sub of subs) insert(main + ' / ' + sub);
+    }
   }
   const item = (name,path) => ({ name, path, hidden:hidden.has(code + path) });
   const nodes=Array.from(tree, ([main,subs]) => ({ ...item(main,main),

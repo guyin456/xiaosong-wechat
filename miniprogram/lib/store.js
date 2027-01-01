@@ -134,7 +134,7 @@ function checkedLedger() {
 // journal edits bump its revision. Local rewrites also change the batch IDs.
 let home = null;
 function homeStamp(scope,uid,today,revision,count,version,index,plan,link) {
-  return JSON.stringify([6,scope,uid,today,revision,count,version,index,plan,link?.id,link?.linked]);
+  return JSON.stringify([7,scope,uid,today,revision,count,version,index,plan,link?.id,link?.linked]);
 }
 function homeView(today, build) {
   context();

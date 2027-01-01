@@ -123,12 +123,24 @@ test('the preset respects transaction dates, private tags, separate gift cases a
   menu.hidden.push('e:餐饮 / 工作日午餐');
   assert.equal(suggest('午饭'),'');
   menu.tags['wechat:a']='e:餐饮 / 午餐';
-  const rows=[{...entry('wechat:a',day,'expense',900),kind:'expense',reportCategory:'餐饮'}];
+  const rows=[{...entry('wechat:a',day,'expense',900),kind:'expense',reportCategory:'餐饮'},
+    {...entry('other:xq1:wechat:legacy:1',day,'expense',3500,'other'),kind:'expense',reportCategory:'旅行',description:'旧账本 · 旅行 / 杭州 · 微信'}];
   classes.annotate(rows,menu);
   assert.equal(rows[0].categoryPath,'餐饮 / 午餐');
-  const meals=classes.groups('expense',rows,menu).find(x=>x.name==='餐饮');
-  assert.ok(meals.children.find(x=>x.name==='午餐'));
+  assert.equal(rows[1].categoryPath,'旅行 / 杭州');
+  const groups=classes.groups('expense',rows,menu);
+  assert.deepEqual(groups.map(g=>g.name),Object.keys(catalog.couple.expense));
+  const meals=groups.find(x=>x.name==='餐饮');
+  assert.deepEqual(meals.children.map(x=>x.name),catalog.couple.expense['餐饮']);
+  assert.ok(!meals.children.find(x=>x.name==='午餐'));
+  assert.ok(!groups.find(x=>x.name==='旅行'));
   assert.ok(meals.children.find(x=>x.name==='工作日午餐').hidden);
+  for(const kind of ['expense','income']){
+    for(const [parent,subs] of Object.entries(catalog.couple[kind])){
+      const srcs=subs.map(s=>icons.picture(parent+' / '+s,kind,menu));
+      assert.equal(new Set(srcs).size,subs.length,parent);
+    }
+  }
 });
 
 test('opening date, prior postings, future channels, leap month and ambiguous refunds are isolated',()=>{
@@ -207,11 +219,12 @@ test('real controllers bind WeChat-paid income and spending to a card, and resto
     await form.save();
     assert.equal(form.data.error,'');
   }
+  const moveForm=await page('pages/entry/index',{date:day});
+  moveForm.select(tap({key:'kind',value:'move'}));
+  moveForm.setData({amount:'100',moveFee:'0.50'});
+  await moveForm.save();
+  assert.equal(moveForm.data.error,'');
   const reloaded=await page('statements/assets',{month});
-  reloaded.transfer();
-  reloaded.setData({amount:'100',fee:'0.50'});
-  await reloaded.saveMove();
-  assert.equal(reloaded.data.error,'');
   assert.equal(reloaded.data.total,'¥1,974.50');
   assert.equal(reloaded.data.accounts[0].value,'¥1,674.50');
   assert.equal(reloaded.data.accounts[1].value,'¥300');
@@ -225,24 +238,35 @@ test('real controllers bind WeChat-paid income and spending to a card, and resto
   const card=report.data.funds.list.find(a=>a.name==='工资卡');
   const activity=await page('statements/index',{kind:'fund',month,key:card.id});
   assert.equal(activity.data.scopeTitle,'工资卡');
-  assert.equal(activity.data.count,3);
+  assert.equal(activity.data.count,4);
   assert.equal(activity.data.fundReport.balance,'¥1,674.50');
   assert.equal(activity.data.fundReport.outgoing,'¥100');
   assert.equal(activity.data.fundReport.expense,'¥25.50');
   const wallet=report.data.funds.list.find(a=>a.name==='微信');
   const walletActivity=await page('statements/index',{kind:'fund',month,key:wallet.id});
-  assert.equal(walletActivity.data.count,0);
+  assert.equal(walletActivity.data.count,1);
+  assert.equal(walletActivity.data.details[0].isMove,true);
   assert.equal(walletActivity.data.fundReport.incoming,'¥100');
   const home=await page('pages/home/index');
   home.pickMonth(change(month));
   assert.equal(home.data.funds,'¥1,974.50');
+  assert.ok(home.data.recent.some(r=>r.isMove&&r.label==='工资卡 → 微信'));
   const savings=await page('pages/savings/index',{month:'2026-01'});
   assert.equal(savings.data.priorCash,'¥1,974.50');
   savings.useBalance();
   assert.equal(savings.data.form.opening,'1974.5');
+  const moveId=Object.keys(next.notebook().tools.moves)[0];
+  const editMove=await page('pages/entry/index',{move:moveId});
+  assert.equal(editMove.data.editingMove,true);
+  editMove.setData({amount:'120',moveFee:'1.00'});
+  await editMove.save();
+  assert.equal(editMove.data.error,'');
+  assert.equal((await page('statements/assets',{month})).data.total,'¥1,974');
+  const delMove=await page('pages/entry/index',{id:next.notebook().tools.moves[moveId].feeId});
+  assert.equal(delMove.data.editingMove,true);
+  await delMove.remove();
+  assert.equal(delMove.data.error,'');
   const restored=await page('statements/assets',{month});
-  await restored.remove(tap({field:'moves',id:restored.data.moves[0].id}));
-  assert.equal(restored.data.error,'');
   assert.equal(restored.data.total,'¥1,975');
   assert.equal(next.notebook().rows.length,2);
 });
@@ -288,12 +312,13 @@ test('two cloud identities see roles, shared fee and explicit snapshots, never p
   const other=await partner.familyGet();
   await partner.familyChange({id:other.id,revision:other.revision,change:{type:'coop',op:'role',role:'老婆',self:'a'}});
   await store.updateJournal(book=>{book.tools={accounts}});
-  const assets=await page('statements/assets',{month});
-  assets.transfer();
-  assets.setData({amount:'100',fee:'0.5'});
-  assert.equal(assets.data.shareFee,true);
-  await assets.saveMove();
-  assert.equal(assets.data.error,'');
+  const moveForm=await page('pages/entry/index',{date:day});
+  moveForm.select(tap({key:'kind',value:'move'}));
+  moveForm.setData({amount:'100'});
+  moveForm.inputMoveFee(change('0.5'));
+  assert.equal(moveForm.data.sharing,true);
+  await moveForm.save();
+  assert.equal(moveForm.data.error,'');
   const prior=await partner.familyGet();
   assert.doesNotMatch(JSON.stringify(prior),/工资卡|wallet|资金周转手续费/);
   assert.equal(prior.items.length,1);
@@ -310,10 +335,13 @@ test('two cloud identities see roles, shared fee and explicit snapshots, never p
   assert.equal(snapshot.list[1].income,0);
   await home.shareFunds(tap({cancel:1}));
   assert.equal((await partner.familyGet()).coop.funds,undefined);
-  await assets.remove(tap({field:'moves',id:assets.data.moves[0].id}));
-  assert.equal(assets.data.error,'');
+  const moveId=Object.keys(store.notebook().tools.moves)[0];
+  const delForm=await page('pages/entry/index',{move:moveId});
+  await delForm.remove();
+  assert.equal(delForm.data.error,'');
   assert.deepEqual((await partner.familyGet()).items,[]);
   assert.equal(store.notebook().rows.length,0);
+  const assets=await page('statements/assets',{month});
   assert.equal(assets.data.total,'¥1,200');
 });
 
@@ -438,10 +466,10 @@ test('upgrading a pre-template cloud ledger and signing out retains private labe
   assert.equal(opened,'/statements/assets?month='+month);
   assert.equal(home.data.funds,'¥1,145');
   assert.equal(store.checkedLedger().rows[0].categoryPath,'纪念日');
-  const view=await page('statements/assets',{month});
-  view.transfer();
-  view.setData({amount:'100',fee:'0.5'});
-  await view.saveMove();
+  const view=await page('pages/entry/index',{date:day});
+  view.select(tap({key:'kind',value:'move'}));
+  view.setData({amount:'100',moveFee:'0.5'});
+  await view.save();
   assert.equal(view.data.error,'');
   const book=await old.getJournal();
   assert.equal(book.catalog.preset,'couple');
@@ -624,10 +652,11 @@ test('family screen imports only after confirmation, links own funds and updates
   assert.equal(worth.data.error,'');
   assert.equal(finance.snapshot(store.notebook().tools,[],month).total,10100);
   assert.equal(store.notebook().rows.length,0);
-  const assets=await page('statements/assets',{month});
-  assets.transfer();assets.setData({day,amount:'10',fee:'0.20',shareFee:false});
-  await assets.saveMove();
-  assert.equal(assets.data.error,'');
+  const moveForm=await page('pages/entry/index',{date:day});
+  moveForm.select(tap({key:'kind',value:'move'}));
+  moveForm.setData({amount:'10',moveFee:'0.20',sharing:false});
+  await moveForm.save();
+  assert.equal(moveForm.data.error,'');
   await store.updateJournal(b=>{b.rows.push({id:'mdinner1',channel:'wechat',date:day,category:'餐饮',note:'个人备注',kind:'expense',cents:700})});
   assert.equal(holdings.report((await other.familyGet()).coop.sheets[month]).total.cents,129300);
   worth.start();await worth.pull();
