@@ -1,9 +1,25 @@
 @import "./date-fields.wxss";
-.compact-summary {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12rpx 24rpx;padding:26rpx 30rpx}
-.compact-summary .amount {font-size:39rpx;margin-top:4rpx}
-.compact-summary .breakdown {grid-column:1 / -1;border-top:1rpx solid var(--divider);padding-top:16rpx}
+.stmt-page { padding: 0 28rpx calc(54rpx + env(safe-area-inset-bottom)); }
+.stmt-top-band { background: var(--wash); margin: 0 -28rpx; padding: 12rpx 30rpx 86rpx; border-radius: 0 0 42rpx 42rpx; }
+.stmt-top-band .bill-dates { margin: 0; }
+.stmt-top-band .month-button { font-size: 36rpx; font-weight: 660; letter-spacing: -0.6rpx; color: var(--deep); min-height: 70rpx; }
+.stmt-top-band .cadence { background: var(--surface); box-shadow: var(--lift); }
+.stmt-top-band .cadence button.selected { background: var(--primary); color: var(--surface); box-shadow: none; }
+.stmt-body { margin-top: -68rpx; }
+.compact-summary { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14rpx 24rpx; padding:28rpx 30rpx; }
+.compact-summary .hint .chevron { width:10rpx; height:10rpx; margin-left:4rpx; color:var(--faint); }
+.compact-summary .summary-col-right { padding-left:22rpx; border-left:1rpx solid var(--line); }
+.compact-summary .amount { font-size:40rpx; font-weight:650; letter-spacing:-0.8rpx; color:var(--deep); margin-top:6rpx; }
+.compact-summary .breakdown { grid-column:1 / -1; border-top:1rpx solid var(--line); padding-top:16rpx; font-size:23rpx; }
 .ledger-switcher {
-  margin-top: 26rpx;
+  margin: 22rpx 0 18rpx;
+  background: var(--surface);
+  box-shadow: var(--shadow), inset 0 0 0 1rpx var(--line);
+}
+.page .ledger-switcher button.selected {
+  background: var(--primary);
+  color: var(--surface);
+  box-shadow: none;
 }
 .page .category-line {
   display: block;
@@ -98,18 +114,19 @@
   font-size: 32rpx;
 }
 .search {
-  height: 84rpx;
-  margin: 16rpx 0;
-  padding: 0 24rpx;
+  height: 82rpx;
+  margin: 12rpx 0 14rpx;
+  padding: 0 28rpx;
   width: 100%;
-  border: 2rpx solid var(--line);
-  border-radius: 24rpx;
+  border: none;
+  border-radius: 999rpx;
   background: var(--surface);
-  font-size: 28rpx;
+  box-shadow: var(--shadow), inset 0 0 0 1rpx var(--line);
+  font-size: 27rpx;
 }
 .bill-search .search {flex:1;min-width:0}
-.page button.refund-filter {font-size:25rpx;font-weight:550;color:var(--primary);background:var(--soft);padding:21rpx 22rpx;border-radius:24rpx}
-.page button.refund-filter.active {background:var(--primary);color:var(--surface)}
+.page button.refund-filter {font-size:24rpx;font-weight:580;color:var(--primary);background:var(--surface);box-shadow:var(--shadow), inset 0 0 0 1rpx var(--line);padding:18rpx 24rpx;border-radius:999rpx;min-height:82rpx}
+.page button.refund-filter.active {background:var(--primary);color:var(--surface);box-shadow:none}
 .refund-stats {margin:2rpx 0 16rpx 6rpx}
 .entry-text {
   flex: 1;
@@ -184,14 +201,16 @@
 .split-total text,.category-line text,.entry-amount .row-note{overflow-wrap:anywhere}
 .entry-amount{max-width:46%}
 
-.title-row .cadence {width:302rpx;margin:0;border-radius:21rpx}
-.page .cadence button {padding:10rpx 0;font-size:25rpx}
-.report-card { background:linear-gradient(116deg,var(--surface) 15%,var(--sky)); box-shadow:var(--shadow); }
-.report-card>view { position:relative; }
-.report-card .hero-amount {margin:10rpx 0;font-size:60rpx}
-.report-card .hero-amount.compact {font-size:46rpx}
-.report-card .hero-footer {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18rpx}
-.report-card .hero-footer .amount {font-size:34rpx;color:var(--deep);overflow-wrap:anywhere}
+.title-row .cadence {width:288rpx;margin:0;border-radius:20rpx;padding:5rpx}
+.page .cadence button {padding:9rpx 0;font-size:24rpx}
+.report-card { padding: 30rpx 30rpx 26rpx; }
+.report-card .cmp-pill { font-size:22rpx; padding:4rpx 14rpx; border-radius:999rpx; background:var(--soft); color:var(--primary); font-weight:560; }
+.report-card .hero-amount { margin:10rpx 0 6rpx; font-size:62rpx; font-weight:670; letter-spacing:-2rpx; color:var(--deep); }
+.report-card .hero-amount.compact { font-size:46rpx; }
+.report-card .breakdown-sub { font-size:23rpx; margin-bottom:4rpx; }
+.report-meta { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:22rpx; margin-top:22rpx; padding-top:20rpx; border-top:1rpx solid var(--line); }
+.report-meta>view+view { padding-left:22rpx; border-left:1rpx solid var(--line); }
+.report-meta .amount { font-size:32rpx; font-weight:630; color:var(--deep); margin-top:4rpx; overflow-wrap:anywhere; }
 .month-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12rpx;padding:16rpx}
 .month-grid .period-cell {text-align:left;width:100%;padding:15rpx 14rpx 20rpx;background:var(--paper);border-radius:18rpx}
 .period-cell .amount {font-size:26rpx;letter-spacing:-0.7rpx;overflow-wrap:anywhere}
@@ -219,11 +238,11 @@
 
 .bill-dates { flex-wrap:wrap; gap:10rpx; }
 .bill-dates .date-tools { gap:22rpx; }
-.page button.date-chip { display:flex; align-items:center; gap:10rpx; color:var(--primary); font-size:25rpx;
-  background:var(--soft); border-radius:40rpx; padding:14rpx 20rpx; font-weight:560; min-height:66rpx; }
-.date-chip image { width:28rpx; height:28rpx; }
-.date-chip .chevron { transform:rotate(135deg); margin-top:-6rpx; }
-.page button.active-date { font-size:25rpx; padding:14rpx; gap:4rpx; font-variant-numeric:tabular-nums; }
+.page button.date-chip { display:flex; align-items:center; gap:8rpx; color:var(--primary); font-size:23rpx;
+  background:var(--surface); border-radius:999rpx; padding:10rpx 20rpx; font-weight:580; min-height:58rpx; box-shadow:var(--lift); }
+.date-chip image { width:26rpx; height:26rpx; }
+.date-chip .chevron { transform:rotate(135deg); margin-top:-5rpx; width:10rpx; height:10rpx; }
+.page button.active-date { font-size:24rpx; padding:12rpx 20rpx; gap:6rpx; font-variant-numeric:tabular-nums; }
 .date-sheet { max-height:88vh; overflow-y:auto; }
 .range-presets { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12rpx; margin:18rpx 0; }
 .page .range-presets button { font-size:25rpx; padding:17rpx 0; color:var(--deep); background:var(--mist); border-radius:18rpx; }

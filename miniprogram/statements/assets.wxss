@@ -1,5 +1,5 @@
-.wallet-top-band{background:var(--wash);margin:-24rpx -32rpx 0;padding:12rpx 32rpx 82rpx;border-radius:0 0 36rpx 36rpx}
-.wallet-content{margin-top:-66rpx}
+.wallet-top-band{background:var(--wash);margin:-24rpx -32rpx 0;padding:12rpx 32rpx 88rpx;border-radius:0 0 42rpx 42rpx}
+.wallet-content{margin-top:-72rpx}
 .wallets .sheet{margin-bottom:20rpx}
 .wallets .sheet .row{min-height:84rpx;gap:14rpx;overflow-wrap:anywhere}
 .wallets input{min-height:80rpx;padding:8rpx 20rpx;background:var(--mist);border-radius:16rpx}

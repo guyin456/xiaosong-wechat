@@ -37,7 +37,7 @@
     </view>
   </view>
 </template>
-<view class="page">
+<view class="page {{ready && !jarEdit ? 'jar-page' : ''}}">
   <view wx:if="{{error}}" class="warn">{{error}}</view>
   <block wx:if="{{ready && jarEdit}}">
     <view class="title-row">
@@ -84,10 +84,13 @@
     <button wx:if="{{jarEdit.key}}" class="link wide jar-delete" disabled="{{saving}}" bindtap="deleteJar">删除钱罐</button>
   </block>
   <block wx:elif="{{ready}}">
-    <view wx:if="{{activeFamily || house.remote || tab === 'family'}}" class="switcher scope-switch">
-      <button class="{{tab === 'jars' ? 'selected' : ''}}" data-tab="jars" bindtap="switchTab">个人钱罐</button>
-      <button class="{{tab === 'family' ? 'selected' : ''}}" data-tab="family" bindtap="switchTab">家庭钱罐</button>
+    <view wx:if="{{activeFamily || house.remote || tab === 'family'}}" class="jar-top-band">
+      <view class="switcher scope-switch">
+        <button class="{{tab === 'jars' ? 'selected' : ''}}" data-tab="jars" bindtap="switchTab">个人钱罐</button>
+        <button class="{{tab === 'family' ? 'selected' : ''}}" data-tab="family" bindtap="switchTab">家庭钱罐</button>
+      </view>
     </view>
+    <view class="jar-body {{activeFamily || house.remote || tab === 'family' ? 'has-band' : ''}}">
     <block wx:if="{{tab === 'jars'}}">
       <block wx:if="{{!jars.visibleMonthly.length}}">
         <view class="section">
@@ -150,5 +153,6 @@
         <button class="link wide family-back-link" bindtap="toFamily">前往家庭账本 <view class="chevron"/></button>
       </block>
     </block>
+    </view>
   </block>
 </view>

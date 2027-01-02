@@ -1,4 +1,4 @@
-<view class="page" bindtap="closeSwipe">
+<view class="page {{!scope && months.length ? 'stmt-page' : ''}}" bindtap="closeSwipe">
   <block wx:if="{{scope}}">
     <view class="hint">{{monthLabel}} · {{count}} 笔流水</view>
     <view class="screen-heading scope-name">{{scopeTitle}}</view>
@@ -17,6 +17,7 @@
   </block>
   <block wx:else>
     <block wx:if="{{months.length}}">
+      <view class="stmt-top-band">
       <view class="title-row bill-dates">
         <button wx:if="{{dateRange}}" class="date-chip active-date" bindtap="openDates" disabled="{{busy || batch}}" aria-label="修改日期范围 {{monthLabel}}">
           {{monthLabel}}<view class="chevron"/>
@@ -33,32 +34,34 @@
           <button class="{{dateRange ? 'selected' : ''}}" bindtap="openDates" disabled="{{busy}}">自定义</button>
         </view>
         <view wx:else class="row date-tools">
-          <button wx:if="{{dateRange}}" class="link" bindtap="resetDates" disabled="{{busy || batch}}">按月查看</button>
+          <button wx:if="{{dateRange}}" class="date-chip" bindtap="resetDates" disabled="{{busy || batch}}">按月查看</button>
           <button wx:else class="date-chip" bindtap="openDates" disabled="{{busy || batch}}">
             <image src="/assets/pine/calendar.svg" aria-hidden="true"/>自定义日期
           </button>
         </view>
       </view>
+      </view>
+      <view class="stmt-body">
       <block wx:if="{{mode === '统计'}}">
-        <view class="hero report-card">
-          <image class="scene" src="/assets/pine/ridges.svg" aria-hidden="true"/>
-          <view class="row hero-caption"><text>支出 · {{summary.count}} 笔收支</text><text>{{summary.comparison}}</text></view>
+        <view class="sheet report-card">
+          <view class="row hero-caption"><text>支出 · {{summary.count}} 笔收支</text><text class="cmp-pill" wx:if="{{summary.comparison}}">{{summary.comparison}}</text></view>
           <view class="hero-amount {{net.length > 11 ? 'compact' : ''}}">{{net}}</view>
-          <view class="hero-caption">付款 {{spent}}　退款 {{refunded}}</view>
-          <view class="hero-footer">
-            <view>收入<view class="amount">{{income}}</view></view>
-            <view>结余<view class="amount">{{summary.balance}}</view></view>
+          <view class="hint breakdown-sub" wx:if="{{hasRefund}}">付款 {{spent}} · 退款 {{refunded}}</view>
+          <view class="report-meta">
+            <view><text class="hint">收入</text><view class="amount">{{income}}</view></view>
+            <view><text class="hint">结余</text><view class="amount">{{summary.balance}}</view></view>
           </view>
         </view>
       </block>
       <block wx:else>
-      <view class="hero compact-summary">
-        <view bindtap="mode" data-mode="统计" role="button"><view class="hero-caption">支出 <view class="chevron"></view></view><view class="amount">{{net}}</view></view>
-        <view><view class="hero-caption">收入</view><view class="amount">{{income}}</view></view>
-        <view wx:if="{{hasRefund && mode !== '对账'}}" class="hero-caption breakdown">付款 {{spent}} · 退款 {{refunded}}</view>
-        <view wx:if="{{mode === '对账'}}" class="hero-caption breakdown">已配对 {{check.matched}} 笔 · 待核对 {{check.pending}} 笔{{check.duplicates ? ' · 已排重 ' + check.duplicates + ' 笔' : ''}}</view>
+      <view class="sheet compact-summary">
+        <view bindtap="mode" data-mode="统计" role="button"><view class="hint">支出 <view class="chevron"></view></view><view class="amount">{{net}}</view></view>
+        <view class="summary-col-right"><view class="hint">收入</view><view class="amount">{{income}}</view></view>
+        <view wx:if="{{hasRefund && mode !== '对账'}}" class="hint breakdown">付款 {{spent}} · 退款 {{refunded}}</view>
+        <view wx:if="{{mode === '对账'}}" class="hint breakdown">已配对 {{check.matched}} 笔 · 待核对 {{check.pending}} 笔{{check.duplicates ? ' · 已排重 ' + check.duplicates + ' 笔' : ''}}</view>
       </view>
       </block>
+      </view>
     </block>
     <view wx:else class="sheet empty">
       <view class="section-title">{{busy ? '正在读取账单…' : '还没有记录'}}</view>

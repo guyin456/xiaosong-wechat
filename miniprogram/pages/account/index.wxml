@@ -1,30 +1,34 @@
-<view class="page">
+<view class="page {{!assistant ? 'account-page' : ''}}">
   <block wx:if="{{!assistant}}">
-    <view class="hint" wx:if="{{sync||failed||used>=70}}">{{sync?'上次同步 '+sync:''}}{{failed?' · 有未保存手记':''}}{{used>=70?' · 手记容量已用 '+used+'%':''}}</view>
-    <view wx:if="{{!connected}}"  class="sheet">
+    <view class="account-top-band"></view>
+    <view class="account-body">
+    <view class="sheet identity-card">
       <view class="row identity">
-        <image class="book" src="/assets/pine/book.svg" aria-hidden="true"/>
+        <view class="avatar-badge"><image class="book" src="/assets/pine/book.svg" aria-hidden="true"/></view>
         <view class="name">
-          <view class="section-title">个人账本</view>
-          <view class="row-note">{{signedOut?'请登录微信账号':'请重新连接'}}</view>
+          <view class="row id-title-row">
+            <text class="section-title">小松账本</text>
+            <text wx:if="{{connected}}" class="sync-pill">已同步</text>
+          </view>
+          <view class="row-note">{{connected ? (sync ? '上次同步 ' + sync : '微信云端安全同步中') + (failed ? ' · 有未保存手记' : '') + (used >= 70 ? ' · 容量 ' + used + '%' : '') : (signedOut ? '请登录微信账号' : '请重新连接')}}</view>
         </view>
         <button wx:if="{{!connected && cloudAvailable}}" class="primary small" bindtap="login" disabled="{{busy}}">{{signedOut?'连接微信':'重连'}}</button>
       </view>
     </view>
     <view class="sheet list-sheet group">
-      <button class="menu-row" bindtap="assets" disabled="{{busy||locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/book.svg"/>我的资金</view><view class="hint">账户、外债与校准 <view class="chevron"/></view></button>
-      <button class="menu-row" bindtap="income" disabled="{{busy||locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/stats.svg"/>我的收入</view><view class="hint">{{incomeSummary || '税前设置与税后预估'}} <view class="chevron"/></view></button>
-      <button class="menu-row" bindtap="preferences" data-page="categories"  disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/grid.svg"/>收支分类</view><view class="chevron"></view></button>
-      <button class="menu-row" bindtap="preferences" data-page="overview" disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/jar.svg"/>预算钱罐</view><view class="chevron"></view></button>
+      <button class="menu-row" bindtap="assets" disabled="{{busy||locked}}"><view class="row"><view class="menu-ico tone-mint"><image src="/assets/pine/book.svg"/></view><text class="menu-label">我的资金</text></view><view class="hint">账户、外债与校准 <view class="chevron"/></view></button>
+      <button class="menu-row" bindtap="income" disabled="{{busy||locked}}"><view class="row"><view class="menu-ico tone-blue"><image src="/assets/pine/stats.svg"/></view><text class="menu-label">我的收入</text></view><view class="hint">{{incomeSummary || '税前设置与税后预估'}} <view class="chevron"/></view></button>
+      <button class="menu-row" bindtap="preferences" data-page="categories" disabled="{{busy || locked}}"><view class="row"><view class="menu-ico tone-violet"><image src="/assets/pine/grid.svg"/></view><text class="menu-label">收支分类</text></view><view class="chevron"></view></button>
+      <button class="menu-row" bindtap="preferences" data-page="overview" disabled="{{busy || locked}}"><view class="row"><view class="menu-ico tone-apricot"><image src="/assets/pine/jar.svg"/></view><text class="menu-label">预算钱罐</text></view><view class="chevron"></view></button>
     </view>
     <view class="sheet list-sheet group">
-      <button class="menu-row" bindtap="migrate" disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/scan.svg"/>账单导入</view><view class="hint">{{importStatus || '历史明细与备份'}} <view class="chevron"></view></view></button>
-      <button class="menu-row" bindtap="exportBills" disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/book.svg"/>账单导出</view><view class="chevron"></view></button>
-      <button wx:if="{{pre2027}}" class="menu-row" bindtap="purgePre2027" disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/settings.svg"/>清理 2027 年前记录</view><view class="hint">{{purgeProgress || '共 ' + pre2027 + ' 笔'}} <view class="chevron"></view></view></button>
+      <button class="menu-row" bindtap="migrate" disabled="{{busy || locked}}"><view class="row"><view class="menu-ico tone-blue"><image src="/assets/pine/scan.svg"/></view><text class="menu-label">账单导入</text></view><view class="hint">{{importStatus || '历史明细与备份'}} <view class="chevron"></view></view></button>
+      <button class="menu-row" bindtap="exportBills" disabled="{{busy || locked}}"><view class="row"><view class="menu-ico tone-soft"><image src="/assets/pine/book.svg"/></view><text class="menu-label">账单导出</text></view><view class="chevron"></view></button>
+      <button wx:if="{{pre2027}}" class="menu-row" bindtap="purgePre2027" disabled="{{busy || locked}}"><view class="row"><view class="menu-ico tone-rose"><image src="/assets/pine/settings.svg"/></view><text class="menu-label">清理 2027 年前记录</text></view><view class="hint">{{purgeProgress || '共 ' + pre2027 + ' 笔'}} <view class="chevron"></view></view></button>
       <button wx:if="{{undoable}}" class="menu-row" bindtap="undoImport" disabled="{{busy||locked}}">撤回最近导入<text class="hint">{{undoable}} 笔可撤回</text></button>
       <button wx:if="{{removed.length}}" class="menu-row" bindtap="trash">流水回收站 · {{removed.length}}<view class="chevron"></view></button>
       <block wx:if="{{showTrash && removed.length}}">
-        <view class="hint">保留原始流水，重新导入也不会重复记账。</view>
+        <view class="hint trash-tip">保留原始流水，重新导入也不会重复记账。</view>
         <view class="row menu-row" wx:for="{{removed}}" wx:key="key"><view class="trash-info">
           <view class="record-title">{{item.label}}</view><view wx:if="{{item.memo}}" class="record-memo">{{item.memo}}</view>
           <view class="row-note">{{item.date}} · {{item.amount}}{{item.manual?' · 手记，恢复后仅个人':''}}</view></view>
@@ -32,8 +36,9 @@
       </block>
     </view>
     <view class="sheet list-sheet group">
-      <button wx:if="{{cloudAvailable}}" class="menu-row" bindtap="assistantSettings" disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/chat.svg"/>小松助手</view><view class="chevron"></view></button>
-      <button class="menu-row" bindtap="privacy" disabled="{{busy}}"><view class="row"><image class="cat-icon" src="/assets/pine/settings.svg"/>隐私与账号</view><view class="chevron"></view></button>
+      <button wx:if="{{cloudAvailable}}" class="menu-row" bindtap="assistantSettings" disabled="{{busy || locked}}"><view class="row"><view class="menu-ico tone-mint"><image src="/assets/pine/chat.svg"/></view><text class="menu-label">小松助手</text></view><view class="chevron"></view></button>
+      <button class="menu-row" bindtap="privacy" disabled="{{busy}}"><view class="row"><view class="menu-ico tone-soft"><image src="/assets/pine/settings.svg"/></view><text class="menu-label">隐私与账号</text></view><view class="chevron"></view></button>
+    </view>
     </view>
   </block>
   <block wx:else>

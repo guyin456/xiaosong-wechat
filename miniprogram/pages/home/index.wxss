@@ -1,43 +1,49 @@
-.page.ledger { padding:0 0 calc(50rpx + env(safe-area-inset-bottom)); }
-.home-top-band { background:var(--wash); padding:10rpx 30rpx 82rpx; border-radius:0 0 36rpx 36rpx; }
-.home-content { padding:0 28rpx; margin-top:-68rpx; }
+.page.ledger { padding:0 0 calc(54rpx + env(safe-area-inset-bottom)); }
+.home-top-band { background:var(--wash); padding:10rpx 30rpx 92rpx; border-radius:0 0 42rpx 42rpx; }
+.home-content { padding:0 28rpx; margin-top:-76rpx; }
 .heading { margin:0; }
-.heading .month-button { font-size:35rpx; min-height:72rpx; color:var(--deep); }
-.page .period .today { background:var(--surface); border-radius:999rpx; min-height:50rpx; padding:0 18rpx; font-size:23rpx; color:var(--primary); box-shadow:var(--lift); }
-.page .heading .settings { color:var(--deep); font-size:25rpx; font-weight:560; min-height:68rpx; padding:0 16rpx; background:var(--surface); border-radius:999rpx; box-shadow:var(--lift); }
-.settings image { width:30rpx; height:30rpx; }
+.heading .month-button { font-size:36rpx; font-weight:660; letter-spacing:-0.6rpx; min-height:72rpx; color:var(--deep); }
+.page .period .today { background:var(--surface); border-radius:999rpx; min-height:50rpx; padding:0 20rpx; font-size:22rpx; font-weight:580; color:var(--primary); box-shadow:var(--lift); }
+.page .heading .settings { color:var(--deep); font-size:24rpx; font-weight:580; min-height:64rpx; padding:0 20rpx; background:var(--surface); border-radius:999rpx; box-shadow:var(--lift); }
+.settings image { width:28rpx; height:28rpx; }
 
-.home-summary-card { padding:26rpx 28rpx 26rpx; margin-bottom:18rpx; }
+.home-summary-card { padding:30rpx 30rpx 28rpx; margin-bottom:20rpx; }
 .summary-head { margin-bottom:8rpx; gap:12rpx; }
-.caption { color:var(--muted); font-size:24rpx; line-height:1.36; display:flex; align-items:center; }
+.caption { color:var(--muted); font-size:24rpx; font-weight:500; line-height:1.36; display:flex; align-items:center; }
 .caption .chevron { margin:0 0 2rpx 6rpx; width:10rpx; height:10rpx; color:var(--faint); }
-.page button.asset-pill { display:flex; align-items:center; gap:6rpx; padding:8rpx 18rpx; border-radius:999rpx; background:var(--soft); color:var(--primary); font-size:22rpx; font-weight:580; min-height:48rpx; max-width:65%; }
+.page button.asset-pill { display:flex; align-items:center; gap:6rpx; padding:8rpx 18rpx; border-radius:999rpx; background:var(--soft); color:var(--primary); font-size:22rpx; font-weight:600; min-height:48rpx; max-width:65%; }
 .asset-pill text { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .asset-pill .chevron { width:9rpx; height:9rpx; color:var(--primary); }
 .asset-dot { color:var(--warning); flex:none; }
-.net { font-size:66rpx; font-weight:650; line-height:1.18; letter-spacing:-2rpx; margin:4rpx 0 22rpx; color:var(--deep); overflow-wrap:anywhere; }
-.currency { font-size:.64em; font-weight:540; margin-right:8rpx; }
-.net.compact { font-size:50rpx; letter-spacing:-1.2rpx; }
+.net { font-size:70rpx; font-weight:670; line-height:1.15; letter-spacing:-2.4rpx; margin:6rpx 0 24rpx; color:var(--deep); overflow-wrap:anywhere; }
+.currency { font-size:.58em; font-weight:560; margin-right:8rpx; opacity:.85; }
+.net.compact { font-size:52rpx; letter-spacing:-1.4rpx; }
 .net.tiny { font-size:40rpx; letter-spacing:-.6rpx; }
-.totals { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20rpx; padding-top:18rpx; border-top:1rpx solid var(--line); }
+.totals { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24rpx; padding-top:20rpx; border-top:1rpx solid var(--line); }
 .totals>view { min-width:0; }
-.totals .caption { font-size:23rpx; }
-.figure { margin-top:4rpx; line-height:1.3; font-size:30rpx; font-weight:600; color:var(--deep); overflow-wrap:anywhere; }
+.totals>view+view { padding-left:22rpx; border-left:1rpx solid var(--line); }
+.totals .caption { font-size:22rpx; }
+.figure { margin-top:6rpx; line-height:1.28; font-size:31rpx; font-weight:630; color:var(--deep); letter-spacing:-0.4rpx; overflow-wrap:anywhere; }
 .condensed { gap:16rpx; }
 .condensed .figure { font-size:27rpx; }
 .stack { grid-template-columns:1fr; gap:8rpx; }
 .stack>view { display:flex; gap:16rpx; align-items:baseline; justify-content:space-between; }
+.stack>view+view { padding-left:0; border-left:none; }
 .stack .figure { font-size:27rpx; }
-.shortcuts { margin:22rpx 0 0; gap:14rpx; }
-.page .shortcuts button { font-size:28rpx; min-height:86rpx; border-radius:20rpx; }
-.page .shortcuts .primary { flex:1.35; }
-.page .shortcuts .secondary { font-weight:560; background:var(--mist); color:var(--primary); }
+.shortcuts { margin:24rpx 0 0; gap:14rpx; }
+.page .shortcuts button { font-size:28rpx; min-height:88rpx; border-radius:22rpx; }
+.page .shortcuts .primary { flex:1.38; }
+.page .shortcuts .secondary { font-weight:580; background:var(--mist); color:var(--primary); }
 .plus { font-size:36rpx; line-height:1; font-weight:400; margin-right:8rpx; }
 
-.hub { padding:10rpx 12rpx; margin-bottom:6rpx; }
+.hub { padding:14rpx 12rpx; margin-bottom:8rpx; }
 .destinations { gap:0; }
-.page button.destination { display:flex; justify-content:center; flex-direction:column; align-items:center; gap:10rpx; font-weight:530; font-size:23rpx; color:var(--ink); flex:1; min-height:122rpx; padding:8rpx 0; }
-.dest-ico { width:68rpx; height:68rpx; border-radius:50%; background:var(--mist); display:flex; align-items:center; justify-content:center; }
+.page button.destination { display:flex; justify-content:center; flex-direction:column; align-items:center; gap:12rpx; font-weight:560; font-size:23rpx; color:var(--deep); flex:1; min-height:132rpx; padding:10rpx 0; }
+.dest-ico { width:76rpx; height:76rpx; border-radius:24rpx; background:var(--mist); display:flex; align-items:center; justify-content:center; }
+.dest-ico.tone-blue { background:var(--blue-base); }
+.dest-ico.tone-apricot { background:var(--apricot-base); }
+.dest-ico.tone-rose { background:var(--rose-base); }
+.dest-ico.tone-mint { background:var(--mint-base); }
 .destination image { width:38rpx; height:38rpx; }
 
 .info { min-width:0; flex:1; }
