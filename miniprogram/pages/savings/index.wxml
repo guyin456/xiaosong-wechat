@@ -16,14 +16,14 @@
             <input data-field="name" value="{{form.name}}" maxlength="32" bindinput="input" placeholder="{{shared?'例如，一起攒装修款':'例如，攒一笔旅行基金'}}" disabled="{{busy}}"/>
           </label>
           <label>目标金额（元）
-            <input type="digit" data-field="target" value="{{form.target}}" maxlength="13" bindinput="input" placeholder="想攒到多少钱" disabled="{{busy}}"/>
+            <view class="calc-field full {{!form.target ? 'is-empty' : ''}}" role="button" bindtap="openCalc" data-field="target" data-value="{{form.target}}" data-handler="input" data-label="目标金额" data-unit="¥" data-allow-zero="0">{{form.target || '想攒到多少钱'}}</view>
           </label>
           <view class="row dates">
             <view>开始月份<picker mode="date" fields="month" value="{{form.start+'-01'}}" end="{{today+'-01'}}" data-field="start" bindchange="input" disabled="{{busy}}"><view class="row pick">{{form.start}}<view class="chevron"/></view></picker></view>
             <view>目标月份<picker mode="date" fields="month" value="{{form.end+'-01'}}" start="{{form.start+'-01'}}" end="2100-12-31" data-field="end" bindchange="input" disabled="{{busy}}"><view class="row pick">{{form.end}}<view class="chevron"/></view></picker></view>
           </view>
           <label>开始前已攒（元）
-            <input type="digit" data-field="opening" value="{{form.opening}}" maxlength="13" bindinput="input" placeholder="0" disabled="{{busy}}"/>
+            <view class="calc-field full {{!form.opening ? 'is-empty' : ''}}" role="button" bindtap="openCalc" data-field="opening" data-value="{{form.opening}}" data-handler="input" data-label="开始前已攒" data-unit="¥" data-allow-zero="1">{{form.opening || '0'}}</view>
           </label>
           <view class="hint">{{hasDeposit?'已带入开始月份之前的历史存款，请核实金额。':'只填开始月份之前，已经留给这个目标的钱。'}}{{existing?'调整目标会保留已核对的月份。':''}}</view>
           <button wx:if="{{priorCash}}" class="link" bindtap="useBalance" disabled="{{busy}}">带入 {{priorDate}} 存款 {{priorCash}}</button>
@@ -32,7 +32,7 @@
           <view class="hint">{{info.name}} · 按账单预计能存</view>
           <view class="balance">{{actualFree}}</view>
           <label>{{shared?'两人合计为目标存下':'实际为目标存下'}}（元）
-            <input type="digit" value="{{form.value}}" data-field="value" maxlength="13" bindinput="input" placeholder="没存可以填 0" disabled="{{busy}}"/>
+            <view class="calc-field full {{!form.value ? 'is-empty' : ''}}" role="button" bindtap="openCalc" data-field="value" data-value="{{form.value}}" data-handler="input" data-label="实际存下金额" data-unit="¥" data-allow-zero="1">{{form.value || '没存可以填 0'}}</view>
           </label>
           <view class="hint">{{info.done?'保存会替换这个月的金额。':'可以填 0，也可以之后再调整。'}}{{shared && !local?'两人共用同一份进度。':''}}只更新计划，不会转账或新增流水。</view>
         </block>
@@ -97,4 +97,6 @@
       <view wx:if="{{why}}" class="hint copy">账面结余可能还要用来日常周转。只核对真正留给目标的金额，可以填 0。补录账单只改变估算，同一个月再次核对会替换之前的金额。</view>
     </block>
   </block>
+  <calc-keypad visible="{{calcOpen}}" value="{{calcValue}}" label="{{calcLabel}}" unit="{{calcUnit}}" allowZero="{{calcAllowZero}}" bind:confirm="confirmCalc" bind:close="closeCalc"/>
+  <page-container show="{{backGuard}}" overlay="{{false}}" position="bottom" duration="{{0}}" custom-style="height:0;min-height:0;background:transparent;overflow:hidden;" bind:beforeleave="handleBack"/>
 </view>

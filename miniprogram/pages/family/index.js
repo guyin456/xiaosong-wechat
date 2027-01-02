@@ -9,6 +9,8 @@ const { local } = disk;
 const unlinked=()=>store.status().personalOnly?{...family.empty(),self:'a'}:local();
 const savings=require('../../lib/savings');
 const art=require('../../lib/icons');
+const calcHost=require('../../lib/calc-host');
+const nav=require('../../lib/nav');
 const prompts = {
   expense: ['共同开销','例如 超市','只记入家庭账本。'],
   fixed: ['固定开销','例如 房租','每月预留，付款后按实付计算。'],
@@ -26,6 +28,7 @@ function parse(amount, name, kind) {
 }
 Page({
   ...require('./insights'),
+  ...calcHost,
   data: {
     enabled: !!cloudEnv, busy: false, ready: false, error: '', month: '', draft: '', kind: '',
     invite: '', incomingInvite: '', code: '', challenge: '', joining: false, manage: false, tab: 'expenses',
@@ -38,6 +41,31 @@ Page({
     categories: family.coupleExpenseGroups,
     incomeCategories: family.coupleIncomeGroups,
     itemName:'', shortcuts:['餐饮','购物','交通','住宿'],
+    calcOpen: false, calcLabel: '', calcUnit: '¥', calcValue: '', calcAllowZero: false, backGuard: false,
+  },
+  syncBackGuard() {
+    nav.syncBackGuard(this, !!(this.data.calcOpen || this.data.categoryDetail || this.data.rangeOpen || this.data.kind));
+  },
+  handleBack() {
+    if (this.data.calcOpen) {
+      this.setData({ calcOpen: false });
+      nav.rearmBackGuard(this, !!(this.data.categoryDetail || this.data.rangeOpen || this.data.kind));
+      return;
+    }
+    if (this.data.categoryDetail) {
+      this.closeCategoryDetail();
+      nav.rearmBackGuard(this, !!(this.data.rangeOpen || this.data.kind));
+      return;
+    }
+    if (this.data.rangeOpen) {
+      this.closeRange();
+      nav.rearmBackGuard(this, !!this.data.kind);
+      return;
+    }
+    if (this.data.kind) {
+      this.clearDraft();
+      nav.rearmBackGuard(this, false);
+    }
   },
   onLoad(options={}) {
     this.scope = store.agentScope();
@@ -394,7 +422,9 @@ Page({
     const jar=e?.currentTarget.dataset.jar;
     if (this.fromJars===this.data.month && !jar) return wx.navigateBack();
     const query=jar ? '&jar='+encodeURIComponent(jar)+'&book='+this.book.id : '';
-    wx.navigateTo({url:'/pages/overview/index?scope=family&from=family&month='+this.data.month+query});
+    const url='/pages/overview/index?scope=family&from=family&month='+this.data.month+query;
+    if (!jar) return nav.goOrBack(url);
+    wx.navigateTo({url});
   },
   switchViewTab(e) {
     const viewTab = e.currentTarget.dataset.view;
@@ -431,8 +461,9 @@ Page({
   toggleRange() {
     if (!this.data.ready || this.data.busy || this.data.kind) return;
     this.setData({ rangeOpen: !this.data.rangeOpen, customRangeOpen: this.data.periodKey === 'custom', rangeError: '' });
+    this.syncBackGuard();
   },
-  closeRange() { this.setData({ rangeOpen: false, rangeError: '' }); },
+  closeRange() { this.setData({ rangeOpen: false, rangeError: '' }); this.syncBackGuard(); },
   pickPeriod(e) {
     const key = e.currentTarget.dataset.key;
     if (!key || !this.book) return;
@@ -478,6 +509,7 @@ Page({
     this.editing = null;
     this.refundParent=null;
     this.setData({ refundMonth:'',editing:false,kind: '', draft: '', itemName:'', fromBill: false, error: '' });
+    this.syncBackGuard();
     this.drawCurve();
   },
   start(event) {
@@ -494,6 +526,7 @@ Page({
     const owner = ['fixed', 'expense'].includes(kind) ? 'joint' : this.book.self;
     this.setData({ kind, category:'', title: fixed ? fixed.name + ' · ' + title : title, placeholder, hint, draft, itemName, owner,
       payer: fixed?.payer || this.book.self, manage: false });
+    this.syncBackGuard();
     wx.pageScrollTo?.({ scrollTop:0, duration:120 });
   },
   type(event) { this.setData({ [event.currentTarget.dataset.field]:event.detail.value, error:'' }); },

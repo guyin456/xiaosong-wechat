@@ -1,0 +1,50 @@
+<template name="calcGrid">
+  <view class="ck-grid">
+    <button class="ck-key ck-util" hover-class="ck-pressed" hover-stay-time="60" bindtap="tapKey" data-key="AC" aria-label="清空" disabled="{{disabled}}">AC</button>
+    <button class="ck-key ck-op" hover-class="ck-pressed" hover-stay-time="60" bindtap="tapKey" data-key="÷" aria-label="除以" disabled="{{disabled}}">÷</button>
+    <button class="ck-key ck-op" hover-class="ck-pressed" hover-stay-time="60" bindtap="tapKey" data-key="×" aria-label="乘以" disabled="{{disabled}}">×</button>
+    <button class="ck-key ck-util ck-erase" hover-class="ck-pressed" hover-stay-time="60" bindtap="tapKey" data-key="⌫" aria-label="退格" disabled="{{disabled}}">⌫</button>
+
+    <button class="ck-key" hover-class="ck-pressed" hover-stay-time="60" bindtap="tapKey" data-key="7" disabled="{{disabled}}">7</button>
+    <button class="ck-key" hover-class="ck-pressed" hover-stay-time="60" bindtap="tapKey" data-key="8" disabled="{{disabled}}">8</button>
+    <button class="ck-key" hover-class="ck-pressed" hover-stay-time="60" bindtap="tapKey" data-key="9" disabled="{{disabled}}">9</button>
+    <button class="ck-key ck-op" hover-class="ck-pressed" hover-stay-time="60" bindtap="tapKey" data-key="−" aria-label="减" disabled="{{disabled}}">−</button>
+
+    <button class="ck-key" hover-class="ck-pressed" hover-stay-time="60" bindtap="tapKey" data-key="4" disabled="{{disabled}}">4</button>
+    <button class="ck-key" hover-class="ck-pressed" hover-stay-time="60" bindtap="tapKey" data-key="5" disabled="{{disabled}}">5</button>
+    <button class="ck-key" hover-class="ck-pressed" hover-stay-time="60" bindtap="tapKey" data-key="6" disabled="{{disabled}}">6</button>
+    <button class="ck-key ck-op" hover-class="ck-pressed" hover-stay-time="60" bindtap="tapKey" data-key="+" aria-label="加" disabled="{{disabled}}">+</button>
+
+    <button class="ck-key" hover-class="ck-pressed" hover-stay-time="60" bindtap="tapKey" data-key="1" disabled="{{disabled}}">1</button>
+    <button class="ck-key" hover-class="ck-pressed" hover-stay-time="60" bindtap="tapKey" data-key="2" disabled="{{disabled}}">2</button>
+    <button class="ck-key" hover-class="ck-pressed" hover-stay-time="60" bindtap="tapKey" data-key="3" disabled="{{disabled}}">3</button>
+    <button class="ck-key ck-primary {{isExpr ? 'ck-equal' : ''}}" hover-class="ck-pressed-primary" hover-stay-time="60" bindtap="tapPrimary" aria-label="{{isExpr ? '计算结果' : confirmText}}" disabled="{{disabled || (!isExpr && confirmDisabled)}}" loading="{{!isExpr && loading}}">{{isExpr ? '=' : confirmText}}</button>
+
+    <button class="ck-key ck-zero" hover-class="ck-pressed" hover-stay-time="60" bindtap="tapKey" data-key="0" disabled="{{disabled}}">0</button>
+    <button class="ck-key" hover-class="ck-pressed" hover-stay-time="60" bindtap="tapKey" data-key="." aria-label="小数点" disabled="{{disabled}}">.</button>
+  </view>
+</template>
+
+<block wx:if="{{inline}}">
+  <template is="calcGrid" data="{{disabled, confirmDisabled, loading, confirmText, isExpr: hasExpression}}"/>
+</block>
+
+<block wx:elif="{{visible}}">
+  <view class="ck-mask" bindtap="closePopup" catchtouchmove="noop"></view>
+  <view class="ck-sheet" catchtap="noop" catchtouchmove="noop">
+    <view class="ck-bar">
+      <view class="ck-title-col">
+        <text class="ck-label">{{label}}</text>
+        <text wx:if="{{err}}" class="ck-err">{{err}}</text>
+        <text wx:elif="{{preview}}" class="ck-preview">= {{unit === '¥' ? '¥' : ''}}{{preview}}{{unit && unit !== '¥' ? ' ' + unit : ''}}</text>
+      </view>
+      <view class="ck-val-col">
+        <text wx:if="{{unit === '¥'}}" class="ck-unit">¥</text>
+        <text class="ck-val {{draft.length > 12 ? 'compact' : ''}} {{!draft ? 'ghost' : ''}}">{{draft || '0'}}</text>
+        <text wx:if="{{unit && unit !== '¥'}}" class="ck-unit suffix">{{unit}}</text>
+      </view>
+      <button class="ck-close" bindtap="closePopup" aria-label="收起键盘">收起</button>
+    </view>
+    <template is="calcGrid" data="{{disabled, confirmDisabled: false, loading: false, confirmText, isExpr: exprMode}}"/>
+  </view>
+</block>

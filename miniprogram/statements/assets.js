@@ -1,5 +1,7 @@
 const store=require('../lib/store'),ui=require('../lib/ui'),finance=require('../lib/finance-tools');
 const assetPie=require('../lib/asset-pie');
+const calcHost=require('../lib/calc-host');
+const nav=require('../lib/nav');
 const {cash,recordText}=require('../lib/ledger-view'),{CashPlan}=require('../lib/engine');
 const channels=['','wechat','alipay','bank','cash'];
 const accountKinds=[
@@ -33,9 +35,11 @@ function cents(raw,optional=false){
 }
 Page({
   closeSwipe:require('../lib/swipe').closeSwipe,
+  ...calcHost,
   data:{channelNames:['不自动匹配','微信','支付宝','银行卡','现金'],kindNames:accountKinds.map(k=>k.label),kindIndex:0,nameHint:accountKinds[0].hint,
     busy:false,error:'',mode:'',parts:[],selected:0,joint:false,exclude:false,hasFamily:false,
     switchColor:require('../lib/theme').primary,showChart:false,collapsedGroups:{},
+    calcOpen:false,calcLabel:'',calcUnit:'¥',calcValue:'',calcAllowZero:true,backGuard:false,
     assetPie:null,assetPieNote:'',balanceHint:'',
     dailyAccounts:[],savingsAccounts:[],providentAccounts:[],dailyTotal:'',savingsTotal:'',providentTotal:'',
     activeDebts:[],settledDebts:[],showSettledDebts:false,lentTotal:'',owedTotal:'',hasDebts:false,
@@ -59,6 +63,31 @@ Page({
     if(this.data.ready&&!this.data.mode&&!this.data.busy&&this.scope===store.agentScope())this.render();
   },
   onHide(){this.chartVersion=(this.chartVersion||0)+1;},
+  syncBackGuard(){
+    const inSub = !!this.data.calcOpen || (!!this.data.mode && !this.key);
+    nav.syncBackGuard(this, inSub);
+  },
+  handleBack(){
+    if(this.data.calcOpen){
+      this.setData({calcOpen:false});
+      nav.rearmBackGuard(this, !!this.data.mode && !this.key);
+      return;
+    }
+    if(this.data.mode==='debtEvent'){
+      this.backToDebt();
+      nav.rearmBackGuard(this, true);
+      return;
+    }
+    if(this.data.mode==='debt' && this.data.debtId && this.data.debtDetail){
+      this.setData({mode:'debtDetail',error:''});
+      nav.rearmBackGuard(this, true);
+      return;
+    }
+    if(this.data.mode && !this.key){
+      this.close();
+      nav.rearmBackGuard(this, false);
+    }
+  },
   toggleGroup(e){
     this.closeSwipe();
     const key=e.currentTarget.dataset.group;
@@ -286,6 +315,7 @@ Page({
       channel:a?channels.indexOf(a.channel):channels.indexOf(kind.channel),
       asOf:a?.asOf||this.data.today,statement:hasCheck?String(Math.abs(a.check)/100):'',
       showMore:false,error:''});
+    this.syncBackGuard();
   },
   balanceInput(e){
     const raw=e.detail.value;
@@ -313,6 +343,7 @@ Page({
       debtDay:d?.day||this.data.today,
       error:'',
     });
+    this.syncBackGuard();
   },
   setDebtKind(e){this.setData({debtKind:e.currentTarget.dataset.kind,error:''})},
   toggleDebtJoint(){this.setData({debtJoint:!this.data.debtJoint})},
@@ -325,6 +356,7 @@ Page({
     if(!d)return;
     this.paintDebtDetail(d);
     this.setData({mode:'debtDetail',debtId:d.id,error:''});
+    this.syncBackGuard();
   },
   paintDebtDetail(d){
     const byId=new Map(this.accounts.map(a=>[a.id,a.name]));
@@ -382,8 +414,9 @@ Page({
       debtEventNote:'',
       error:'',
     });
+    this.syncBackGuard();
   },
-  backToDebt(){this.setData({mode:'debtDetail',error:''})},
+  backToDebt(){this.setData({mode:'debtDetail',error:''});this.syncBackGuard();},
   saveDebtEvent(){
     const {debtId,debtEventKind,debtEventAmount,debtEventDay,debtEventAccount,debtEventNote,today}=this.data;
     const d=this.debts.find(x=>x.id===debtId);
@@ -449,6 +482,7 @@ Page({
       calibrateDiff:'金额一致，无需校准',
       error:'',
     });
+    this.syncBackGuard();
   },
   calibrateInput(e){
     const raw=e.detail.value;
@@ -509,6 +543,7 @@ Page({
     this.setData({mode:'',error:''},()=>{
       if(this.pieSlices?.length)this.paintAssetPie(chartVersion);
     });
+    this.syncBackGuard();
   },
   async commit(change,family,after,stay=false){
     if(this.data.busy)return;

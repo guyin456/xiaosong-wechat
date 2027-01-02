@@ -370,9 +370,11 @@ module.exports={
         items,
       },
     });
+    this.syncBackGuard?.();
   },
   closeCategoryDetail(){
     this.setData({categoryDetail:null});
+    this.syncBackGuard?.();
   },
   inspectFromDetail(e){
     const id=e.currentTarget.dataset.id;
@@ -449,7 +451,7 @@ module.exports={
     }
     this.setData({collapsedAssetGroups:{},expandedAssetMembers:expanded,allAssetsExpanded:true});
   },
-  openAssets(){wx.navigateTo({url:'/statements/assets?month='+this.data.month})},
+  openAssets(){require('../../lib/nav').goOrBack('/statements/assets?month='+this.data.month)},
   editRole(){
     this.setData({editingRole:!this.data.editingRole,roleDraft:this.data.role});
   },

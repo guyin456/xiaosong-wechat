@@ -85,6 +85,7 @@ module.exports = {
     const label = key==='other' ? '未归入钱罐' : key==='scheduled' ? '固定开销' :
       this.familyBook.jars?.find(r=>r.key===key)?.name || this.data.house.members.find(r=>r.key===key)?.name;
     this.setData({breakdown:{key,label,entries:entries.slice(0,50),more:entries.length>50}});
+    this.syncBackGuard?.();
     wx.pageScrollTo?.({scrollTop:0,duration:100});
   },
   moreFamily() {
@@ -93,10 +94,9 @@ module.exports = {
     const end=entries.length+50;
     this.setData({breakdown:{...this.data.breakdown,entries:all.slice(0,end),more:end<all.length}});
   },
-  closeDetails() { this.setData({breakdown:null}); },
+  closeDetails() { this.setData({breakdown:null}); this.syncBackGuard?.(); },
   toFamily() {
-    if (this.from==='family' && this.entryMonth===this.data.month) return wx.navigateBack();
-    wx.navigateTo({url:'/pages/family/index?month='+this.data.month+'&from=jars'});
+    require('../../lib/nav').goOrBack('/pages/family/index?month='+this.data.month+'&from=jars');
   },
   editJar(e,quickDelete=false) {
     const shared = this.data.tab === 'family';
@@ -119,6 +119,7 @@ module.exports = {
       cadence:info?.cadence || 'month',
       amount:info?.cents ? String(info.cents/100):'',canSync,publish,
       ...selection(tree,selected,categories.parent(selected[0]||''))}});
+    this.syncBackGuard?.();
     wx.pageScrollTo?.({scrollTop:0,duration:100});
   },
   jarCadence(e) {
@@ -152,6 +153,7 @@ module.exports = {
   cancelJar() {
     this.editContext=null;
     this.setData({jarEdit:null,error:''});
+    this.syncBackGuard?.();
   },
   saveJar() { return this.commitJar(false); },
   deleteJar(e) {

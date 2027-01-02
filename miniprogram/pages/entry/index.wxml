@@ -59,7 +59,7 @@
         <view class="row option fee-row">
           <image class="small-icon" src="/assets/pine/pay.svg" aria-hidden="true"/>
           <text>手续费</text>
-          <input class="fee-input" type="digit" value="{{moveFee}}" bindinput="inputMoveFee" placeholder="选填，0.00" placeholder-class="ghost" disabled="{{busy}}" aria-label="手续费（选填）"/>
+          <view class="fee-input calc-trigger {{!moveFee ? 'ghost' : ''}}" role="button" bindtap="openCalc" data-field="moveFee" data-handler="inputMoveFee" data-label="周转手续费" data-unit="¥" data-allow-zero="1" aria-label="手续费（选填）">{{moveFee || '选填，0.00'}}</view>
         </view>
         <button wx:if="{{canSync && hasMoveFee}}" class="share row" disabled="{{busy}}" bindtap="toggle" role="switch" aria-checked="{{sharing}}">
           <image class="small-icon" src="/assets/pine/shared.svg" aria-hidden="true"/><text>同步手续费到家庭账本</text><view class="tick {{sharing ? 'on' : ''}}"><view/></view>
@@ -134,14 +134,20 @@
       {{connectionError}}<button class="link" bindtap="resumeEntry">重新连接</button>
     </view>
     <view wx:if="{{error}}" class="warn" role="alert">{{error}}</view>
-    <view class="key-grid">
-      <button wx:for="{{keys}}" wx:key="key" class="key {{item.op ? 'operator' : ''}} {{item.key==='⌫' ? 'erase' : ''}}" hover-class="pressed" hover-stay-time="65" bindtap="amountKey" data-key="{{item.key}}" aria-label="{{item.label}}" disabled="{{busy || disabled}}">{{item.key}}</button>
-      <button class="key clear" hover-class="pressed" hover-stay-time="65" bindtap="amountKey" data-key="AC" aria-label="清空金额" disabled="{{busy || disabled}}">清空</button>
-      <button class="key equal" hover-class="pressed" hover-stay-time="65" bindtap="amountKey" data-key="=" aria-label="计算结果" disabled="{{busy || disabled}}">=</button>
-      <button class="primary commit" bindtap="save" disabled="{{busy || disabled || waiting}}" loading="{{busy}}">{{waiting ? (connectionError ? '未连接' : '连接中…') : kind==='move' ? (editingMove ? '保存修改' : '保存周转') : sharing && canSync ? '保存并同步' : sharing && kind === 'expense' ? '保存并继续' : editing ? '保存修改' : '保存'}}</button>
-    </view>
+    <calc-keypad
+      inline="{{true}}"
+      hasExpression="{{!!expression}}"
+      disabled="{{busy || disabled}}"
+      confirmDisabled="{{waiting}}"
+      loading="{{busy}}"
+      confirmText="{{waiting ? (connectionError ? '未连接' : '连接中…') : kind==='move' ? (editingMove ? '保存修改' : '保存周转') : sharing && canSync ? '保存并同步' : sharing && kind === 'expense' ? '保存并继续' : editing ? '保存修改' : '保存'}}"
+      bind:key="amountKey"
+      bind:confirm="save"
+    />
   </view>
   <button class="wide link" wx:if="{{adjusted}}" bindtap="resetBill" disabled="{{busy}}">恢复导入值</button>
   <button class="wide link remove" wx:if="{{editing}}" bindtap="remove" disabled="{{busy}}">{{editingMove ? '撤销周转' : imported ? '删除流水' : '删除手记'}}</button>
   </block>
+  <calc-keypad visible="{{calcOpen}}" value="{{calcValue}}" label="{{calcLabel}}" unit="{{calcUnit}}" allowZero="{{calcAllowZero}}" bind:confirm="confirmCalc" bind:close="closeCalc"/>
+  <page-container show="{{backGuard}}" overlay="{{false}}" position="bottom" duration="{{0}}" custom-style="height:0;min-height:0;background:transparent;overflow:hidden;" bind:beforeleave="handleBack"/>
 </view>

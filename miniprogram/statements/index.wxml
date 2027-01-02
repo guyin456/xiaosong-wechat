@@ -229,4 +229,5 @@
       </scroll-view>
     </view>
   </block>
+  <page-container show="{{backGuard}}" overlay="{{false}}" position="bottom" duration="{{0}}" custom-style="height:0;min-height:0;background:transparent;overflow:hidden;" bind:beforeleave="handleBack"/>
 </view>

@@ -25,7 +25,7 @@
     <view class="sheet">
       <view class="section-title">{{key ? '编辑固定开销' : '添加固定开销'}}</view>
       <view class="row field"><text>名称</text><input placeholder="例如 房租" value="{{name}}" bindinput="input" data-field="name" maxlength="40"/></view>
-      <view class="row field"><text>每次金额</text><input type="digit" value="{{amount}}" placeholder="0.00" bindinput="input" data-field="amount" maxlength="12"/></view>
+      <view class="row field"><text>每次金额</text><view class="calc-field {{!amount ? 'is-empty' : ''}}" role="button" bindtap="openCalc" data-field="amount" data-handler="input" data-label="每次金额" data-unit="¥" data-allow-zero="0">{{amount || '0.00'}}</view></view>
       <picker range="{{intervals}}" value="{{index}}" bindchange="interval"><view class="row field"><text>付款周期</text><view>{{intervals[index]}} <view class="chevron"></view></view></view></picker>
       <picker mode="date" value="{{anchor}}" data-field="anchor" bindchange="input">
         <view class="row field"><text>付款日期</text><view>{{anchor || (index ? '选一次付款日期' : '选填')}} <view class="chevron"></view></view></view>
@@ -36,4 +36,6 @@
     <button class="link wide" wx:if="{{key}}" bindtap="remove" disabled="{{busy}}">移除固定开销</button>
   </block>
   <view wx:if="{{error}}" class="warn">{{error}}</view>
+  <calc-keypad visible="{{calcOpen}}" value="{{calcValue}}" label="{{calcLabel}}" unit="{{calcUnit}}" allowZero="{{calcAllowZero}}" bind:confirm="confirmCalc" bind:close="closeCalc"/>
+  <page-container show="{{backGuard}}" overlay="{{false}}" position="bottom" duration="{{0}}" custom-style="height:0;min-height:0;background:transparent;overflow:hidden;" bind:beforeleave="handleBack"/>
 </view>

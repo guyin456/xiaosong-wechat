@@ -152,7 +152,7 @@
 
     <view class="sheet editor" id="entry" wx:if="{{kind}}">
       <view class="row"><view class="section-title">{{title}}</view><text class="hint">双方可见</text></view>
-      <input class="entry family-amount" data-field="draft" type="digit" value="{{draft}}" maxlength="13" placeholder="金额（元）" bindinput="type" confirm-type="done" focus="{{!fromBill && !editing && kind !== 'fixed'}}" aria-label="金额"/>
+      <view class="entry family-amount calc-field full {{!draft ? 'is-empty' : ''}}" role="button" bindtap="openCalc" data-field="draft" data-handler="type" data-label="{{title || '金额'}}" data-unit="¥" data-allow-zero="0" aria-label="金额">{{draft || '金额（元）'}}</view>
       <view wx:if="{{kind === 'expense' && !fromBill && !editing}}" class="actions presets">
         <button wx:for="{{shortcuts}}" wx:key="*this" data-name="{{item}}" class="{{itemName === item ? 'active' : ''}}" bindtap="chooseName">{{item}}</button>
       </view>
@@ -425,4 +425,6 @@
     </block>
   </block>
   </view>
+  <calc-keypad visible="{{calcOpen}}" value="{{calcValue}}" label="{{calcLabel}}" unit="{{calcUnit}}" allowZero="{{calcAllowZero}}" bind:confirm="confirmCalc" bind:close="closeCalc"/>
+  <page-container show="{{backGuard}}" overlay="{{false}}" position="bottom" duration="{{0}}" custom-style="height:0;min-height:0;background:transparent;overflow:hidden;" bind:beforeleave="handleBack"/>
 </view>

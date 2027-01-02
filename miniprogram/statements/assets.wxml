@@ -200,6 +200,7 @@
 
   <block wx:if="{{mode==='debt'}}">
    <view class="row fund-head">
+    <button class="link" bindtap="{{debtId && debtDetail ? 'backToDebt' : 'close'}}">‹ 返回</button>
     <view class="section-title">{{debtId?'编辑外债':'记一笔外债'}}</view>
    </view>
    <view class="sheet">
@@ -208,7 +209,7 @@
       <button class="{{debtKind==='owed'?'selected':''}}" data-kind="owed" bindtap="setDebtKind">借入（我欠别人）</button>
     </view>
     <view class="row">对方姓名<input placeholder="如张三、李四" maxlength="32" data-field="debtName" value="{{debtName}}" bindinput="field"/></view>
-    <view class="row">{{debtId?'初始金额':'金额（元）'}}<input type="digit" placeholder="0.00" data-field="debtAmount" value="{{debtAmount}}" bindinput="field"/></view>
+    <view class="row">{{debtId?'初始金额':'金额（元）'}}<view class="calc-field {{!debtAmount ? 'is-empty' : ''}}" role="button" bindtap="openCalc" data-field="debtAmount" data-handler="field" data-label="{{debtId?'初始金额':'外债金额'}}" data-unit="¥" data-allow-zero="{{debtId?'1':'0'}}">{{debtAmount || '0.00'}}</view></view>
     <view class="row">备注<input placeholder="选填，如买房周转" maxlength="60" data-field="debtNote" value="{{debtNote}}" bindinput="field"/></view>
     <view class="row switch-row">
       <view>计入净资产<view class="hint">{{debtExclude?'已排除，不计入净资产总额与家庭总资产':'开启后自动计入净资产总额与家庭总资产'}}</view></view>
@@ -224,10 +225,11 @@
 
   <block wx:if="{{mode==='debtEvent'}}">
    <view class="row fund-head">
+    <button class="link" bindtap="backToDebt">‹ 返回</button>
     <view class="section-title">{{debtEventKind==='repay'?'记一笔还款':'追加'+(debtDetail.kind==='lent'?'借出':'借入')}} · {{debtDetail.name}}</view>
    </view>
    <view class="sheet">
-    <view class="row">金额（元）<input type="digit" placeholder="0.00" data-field="debtEventAmount" value="{{debtEventAmount}}" bindinput="field" focus="{{true}}"/></view>
+    <view class="row">金额（元）<view class="calc-field {{!debtEventAmount ? 'is-empty' : ''}}" role="button" bindtap="openCalc" data-field="debtEventAmount" data-handler="field" data-label="{{debtEventKind==='repay'?'还款金额':'追加金额'}}" data-unit="¥" data-allow-zero="0">{{debtEventAmount || '0.00'}}</view></view>
     <picker mode="date" start="{{debtDetail.day}}" end="{{today}}" value="{{debtEventDay}}" data-field="debtEventDay" bindchange="field"><view class="row">日期<text>{{debtEventDay}} ›</text></view></picker>
     <picker range="{{debtAccountNames}}" value="{{debtEventAccount}}" data-field="debtEventAccount" bindchange="select">
       <view class="row">{{(debtDetail.kind==='lent')===(debtEventKind==='repay')?'收款账户':'付款账户'}}<text>{{debtAccountNames[debtEventAccount]}} ›</text></view>
@@ -243,6 +245,7 @@
 
   <block wx:if="{{mode==='account'}}">
    <view class="row fund-head">
+    <button class="link" bindtap="close">‹ 返回</button>
     <view class="section-title">{{id?'编辑账户':'添加账户'}}</view>
     <button wx:if="{{id}}" class="link" bindtap="viewActivity" disabled="{{busy}}">本月流水 <view class="chevron"/></button>
    </view>
@@ -251,7 +254,7 @@
     <view class="row">账户名称<input placeholder="{{nameHint}}" maxlength="20" data-field="name" value="{{name}}" bindinput="field"/></view>
     <view class="row">
       <text>{{type?'当前欠款':'当前余额'}}</text>
-      <input type="digit" data-field="opening" value="{{opening}}" placeholder="0.00" bindinput="balanceInput"/>
+      <view class="calc-field {{!opening ? 'is-empty' : ''}}" role="button" bindtap="openCalc" data-field="opening" data-handler="balanceInput" data-label="{{type?'当前欠款':'当前余额'}}" data-unit="¥" data-allow-zero="1">{{opening || '0.00'}}</view>
     </view>
     <view class="hint balance-hint">{{balanceHint || (type?'填此刻实际欠款；后续新增或修改账单都会自动联动计算。':'填此刻真实余额；后续新增或修改账单都会在此基础上自动计算。')}}</view>
     <view class="row switch-row">
@@ -268,7 +271,7 @@
    </view>
    <view class="sheet">
     <view class="row"><text>账本当前计算</text><text class="amount">{{calibrateNow}}</text></view>
-    <view class="row"><text>{{type?'实际欠款（元）':'实际余额（元）'}}</text><input type="digit" value="{{calibrateActual}}" placeholder="输入真实金额" bindinput="calibrateInput" focus="{{true}}"/></view>
+    <view class="row"><text>{{type?'实际欠款（元）':'实际余额（元）'}}</text><view class="calc-field {{!calibrateActual ? 'is-empty' : ''}}" role="button" bindtap="openCalc" data-field="calibrateActual" data-handler="calibrateInput" data-label="{{type?'实际欠款':'实际余额'}}" data-unit="¥" data-allow-zero="1">{{calibrateActual || '输入真实金额'}}</view></view>
     <view class="row-note">{{calibrateDiff}}</view>
    </view>
    <view class="section"><text class="section-title">差额处理方式</text></view>
@@ -288,14 +291,14 @@
    <view class="sheet"><view class="row"><view class="account-label"><view class="record-title">{{label}}</view><view wx:if="{{memo}}" class="record-memo">{{memo}}</view></view><text class="amount">{{value}}</text></view>
     <picker range="{{accountNames}}" value="{{selected}}" data-field="selected" bindchange="select"><view class="row">资金账户<text>{{accountNames[selected]}} ›</text></view></picker>
     <picker wx:if="{{isExpense}}" range="{{expenseModes}}" value="{{expenseMode}}" data-field="expenseMode" bindchange="select"><view class="row">报销<text>{{expenseModes[expenseMode]}} ›</text></view></picker>
-    <input wx:if="{{expenseMode===2}}" type="digit" value="{{received}}" data-field="received" bindinput="field" placeholder="累计到账金额"/>
+    <view wx:if="{{expenseMode===2}}" class="calc-field full {{!received ? 'is-empty' : ''}}" role="button" bindtap="openCalc" data-field="received" data-handler="field" data-label="累计到账金额" data-unit="¥" data-allow-zero="1">{{received || '累计到账金额'}}</view>
     <view class="hint" wx:if="{{expenseMode}}">这里跟进报销进度。到账以真实收款流水为准。</view>
    </view>
    <block wx:if="{{isExpense}}">
     <view class="section"><text class="section-title">按分类拆分</text><text class="hint" wx:if="{{parts.length}}">剩余 {{left}}</text></view>
     <view class="sheet">
      <view class="row" wx:for="{{parts}}" wx:key="index"><button class="link" bindtap="choosePart" data-i="{{index}}">{{item.name}}</button>
-      <input type="digit" data-field="parts[{{index}}].amount" bindinput="field" value="{{item.amount}}" placeholder="金额"/>
+      <view class="calc-field {{!item.amount ? 'is-empty' : ''}}" role="button" bindtap="openCalc" data-field="parts[{{index}}].amount" data-handler="field" data-label="{{item.name}}金额" data-unit="¥" data-allow-zero="1">{{item.amount || '金额'}}</view>
       <button class="link" bindtap="dropPart" data-i="{{index}}">移除</button>
      </view>
      <button class="link" bindtap="choosePart">＋ 添加分类</button>
@@ -309,4 +312,6 @@
     <button class="primary" bindtap="saveAccount" disabled="{{busy}}">保存账户</button>
   </view>
  </block>
+ <calc-keypad visible="{{calcOpen}}" value="{{calcValue}}" label="{{calcLabel}}" unit="{{calcUnit}}" allowZero="{{calcAllowZero}}" bind:confirm="confirmCalc" bind:close="closeCalc"/>
+ <page-container show="{{backGuard}}" overlay="{{false}}" position="bottom" duration="{{0}}" custom-style="height:0;min-height:0;background:transparent;overflow:hidden;" bind:beforeleave="handleBack"/>
 </view>

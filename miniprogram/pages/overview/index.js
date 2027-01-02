@@ -4,9 +4,34 @@ const { CashPlan: finance } = require('../../lib/engine');
 const { totals } = require('../../lib/ledger-view');
 const jars = require('../../lib/jars');
 const jarRules = require('../../lib/jar-rules');
+const calcHost = require('../../lib/calc-host');
+const nav = require('../../lib/nav');
 Page({
   ...require('./buckets'),
-  data: { tab: 'jars', error: '' },
+  ...calcHost,
+  data: {
+    tab: 'jars', error: '',
+    calcOpen: false, calcLabel: '', calcUnit: '¥', calcValue: '', calcAllowZero: false, backGuard: false,
+  },
+  syncBackGuard() {
+    nav.syncBackGuard(this, !!(this.data.calcOpen || this.data.jarEdit || this.data.breakdown));
+  },
+  handleBack() {
+    if (this.data.calcOpen) {
+      this.setData({ calcOpen: false });
+      nav.rearmBackGuard(this, !!(this.data.jarEdit || this.data.breakdown));
+      return;
+    }
+    if (this.data.jarEdit) {
+      this.cancelJar();
+      nav.rearmBackGuard(this, !!this.data.breakdown);
+      return;
+    }
+    if (this.data.breakdown) {
+      this.closeDetails();
+      nav.rearmBackGuard(this, false);
+    }
+  },
   onLoad(options={}) {
     this.from = options.from;
     this.requestedJar=options.jar;

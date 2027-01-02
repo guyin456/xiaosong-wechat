@@ -2,6 +2,8 @@ const store = require('../../lib/store');
 const ui = require('../../lib/ui');
 const { CashPlan } = require('../../lib/engine');
 const { CITY_PRESETS, fromRates, estimate } = require('../../lib/income-tax');
+const calcHost = require('../../lib/calc-host');
+const nav = require('../../lib/nav');
 
 const monthNames = Array.from({ length: 12 }, (_, i) => (i + 1) + '月');
 function parseYuan(raw) {
@@ -30,6 +32,7 @@ function matchCity(sr, pr) {
 }
 
 Page({
+  ...calcHost,
   data: {
     ready: false, busy: false, error: '', saved: false,
     year: Number(CashPlan.today().slice(0, 4)),
@@ -37,6 +40,14 @@ Page({
     socialRate: '10.5', providentRate: '7', capBase: '',
     cityKey: 'sh', cities: CITY_PRESETS, monthNames,
     hasBonus: false, hasStock: false, showSchedule: false, preview: null,
+    calcOpen: false, calcLabel: '', calcUnit: '¥', calcValue: '', calcAllowZero: true, backGuard: false,
+  },
+  syncBackGuard() { nav.syncBackGuard(this, !!this.data.calcOpen); },
+  handleBack() {
+    if (this.data.calcOpen) {
+      this.setData({ calcOpen: false });
+      nav.rearmBackGuard(this, false);
+    }
   },
   async onLoad() {
     this.scope = store.agentScope();

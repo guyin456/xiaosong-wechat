@@ -31,9 +31,9 @@
     <view class="sheet card">
       <view class="field-block">
         <view class="field-label">税前月薪（Base）</view>
-        <view class="big-input-row">
+        <view class="big-input-row" role="button" bindtap="openCalc" data-field="base" data-handler="input" data-label="税前月薪 Base" data-unit="¥" data-allow-zero="1">
           <text class="yen">¥</text>
-          <input class="big-input" type="digit" data-field="base" value="{{base}}" placeholder="如 25000" bindinput="input"/>
+          <view class="big-input calc-val-box {{!base ? 'is-empty' : ''}}">{{base || '如 25000'}}</view>
           <text class="unit">/月</text>
         </view>
       </view>
@@ -41,15 +41,15 @@
       <view class="compact-grid">
         <view class="compact-cell">
           <view class="field-label">每月补贴（选填）</view>
-          <view class="mini-input-row">
-            <input type="digit" data-field="housing" value="{{housing}}" placeholder="0" bindinput="input"/>
+          <view class="mini-input-row" role="button" bindtap="openCalc" data-field="housing" data-handler="input" data-label="每月补贴" data-unit="¥" data-allow-zero="1">
+            <view class="mini-val-box {{!housing ? 'is-empty' : ''}}">{{housing || '0'}}</view>
             <text class="unit">元</text>
           </view>
         </view>
         <view class="compact-cell">
           <view class="field-label">年终奖（月数）</view>
-          <view class="mini-input-row">
-            <input type="digit" data-field="bonusMonths" value="{{bonusMonths}}" placeholder="如 3" bindinput="input"/>
+          <view class="mini-input-row" role="button" bindtap="openCalc" data-field="bonusMonths" data-handler="input" data-label="年终奖月数" data-unit="个月" data-allow-zero="1">
+            <view class="mini-val-box {{!bonusMonths ? 'is-empty' : ''}}">{{bonusMonths || '如 3'}}</view>
             <text class="unit">个月</text>
           </view>
         </view>
@@ -67,8 +67,8 @@
 
       <view class="stock-cell">
         <view class="field-label">全年税前股票 / 股权激励（选填）</view>
-        <view class="mini-input-row">
-          <input type="digit" data-field="stock" value="{{stock}}" placeholder="如 200000" bindinput="input"/>
+        <view class="mini-input-row" role="button" bindtap="openCalc" data-field="stock" data-handler="input" data-label="全年税前股票" data-unit="¥" data-allow-zero="1">
+          <view class="mini-val-box {{!stock ? 'is-empty' : ''}}">{{stock || '如 200000'}}</view>
           <text class="unit">元/年</text>
         </view>
       </view>
@@ -87,22 +87,22 @@
         <view class="compact-grid">
           <view class="compact-cell">
             <view class="field-label">个人社保</view>
-            <view class="mini-input-row">
-              <input type="digit" data-field="socialRate" value="{{socialRate}}" placeholder="10.5" bindinput="input"/>
+            <view class="mini-input-row" role="button" bindtap="openCalc" data-field="socialRate" data-handler="input" data-label="个人社保比例" data-unit="%" data-allow-zero="1">
+              <view class="mini-val-box {{!socialRate ? 'is-empty' : ''}}">{{socialRate || '10.5'}}</view>
               <text class="unit">%</text>
             </view>
           </view>
           <view class="compact-cell">
             <view class="field-label">公积金（双边同比例）</view>
-            <view class="mini-input-row">
-              <input type="digit" data-field="providentRate" value="{{providentRate}}" placeholder="7" bindinput="input"/>
+            <view class="mini-input-row" role="button" bindtap="openCalc" data-field="providentRate" data-handler="input" data-label="公积金比例" data-unit="%" data-allow-zero="1">
+              <view class="mini-val-box {{!providentRate ? 'is-empty' : ''}}">{{providentRate || '7'}}</view>
               <text class="unit">%</text>
             </view>
           </view>
         </view>
-        <view class="cap-row">
+        <view class="cap-row" role="button" bindtap="openCalc" data-field="capBase" data-handler="input" data-label="缴费基数上限" data-unit="¥" data-allow-zero="1">
           <text class="cap-label">缴费基数上限（选填）</text>
-          <input class="cap-input" type="digit" data-field="capBase" value="{{capBase}}" placeholder="留空按 Base 算" bindinput="input"/>
+          <view class="cap-input mini-val-box {{!capBase ? 'is-empty' : ''}}">{{capBase || '留空按 Base 算'}}</view>
         </view>
         <view wx:if="{{preview}}" class="deduct-summary">
           每月扣社保 {{preview.social}} · 公积金个人 {{preview.provident}} + 公司 {{preview.companyProvident}}
@@ -135,4 +135,6 @@
     <button class="primary wide save-btn" bindtap="save" loading="{{busy}}" disabled="{{busy}}">保存我的收入</button>
     <button wx:if="{{saved}}" class="link wide clear-btn" bindtap="clear" disabled="{{busy}}">清空收入设置</button>
   </block>
+  <calc-keypad visible="{{calcOpen}}" value="{{calcValue}}" label="{{calcLabel}}" unit="{{calcUnit}}" allowZero="{{calcAllowZero}}" bind:confirm="confirmCalc" bind:close="closeCalc"/>
+  <page-container show="{{backGuard}}" overlay="{{false}}" position="bottom" duration="{{0}}" custom-style="height:0;min-height:0;background:transparent;overflow:hidden;" bind:beforeleave="handleBack"/>
 </view>

@@ -11,6 +11,7 @@ const check = require('./check');
 const { isQing, qingDetails } = require('../lib/history');
 const { includesDay, rangeLabel, rangeQuery, fromQuery } = require('../lib/bill-dates');
 const { totals, line, moveLine, dayHeaders, cash:asMoney } = require('../lib/ledger-view');
+const nav = require('../lib/nav');
 const kindNames = {
   expense: '支出',
   refund: '退款',
@@ -24,7 +25,7 @@ Page({
   ...check.actions,
   ...require('./organize'),
   ...require('./dates').actions,
-  funds(){wx.navigateTo({url:'/statements/assets?month='+this.data.month})},
+  funds(){nav.goOrBack('/statements/assets?month='+this.data.month)},
   toggleGross(){this.setData({gross:!this.data.gross});this.render()},
   data: {
     busy: false,
@@ -40,6 +41,26 @@ Page({
     limit: 60,
     passwordDialog: false,
     password: '',
+    backGuard: false,
+  },
+  syncBackGuard() {
+    nav.syncBackGuard(this, !!(this.data.datePickerOpen || this.data.choices || this.data.passwordDialog || this.data.batch));
+  },
+  handleBack() {
+    if (this.data.datePickerOpen) {
+      this.closeDates();
+      nav.rearmBackGuard(this, !!(this.data.choices || this.data.passwordDialog || this.data.batch));
+      return;
+    }
+    if (this.data.choices || this.data.passwordDialog) {
+      this.closeEdit();
+      nav.rearmBackGuard(this, !!this.data.batch);
+      return;
+    }
+    if (this.data.batch) {
+      this.batch();
+      nav.rearmBackGuard(this, false);
+    }
   },
   onLoad(options = {}) {
     this.setData({gross:options.gross==='1'});

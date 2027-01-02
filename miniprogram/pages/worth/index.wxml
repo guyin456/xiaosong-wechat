@@ -48,10 +48,10 @@
       <view class="sheet">
         <picker range="{{titles}}" value="{{form.index}}" data-field="index" bindchange="field"><view class="row line">资产组<text>{{titles[form.index]}} ›</text></view></picker>
         <input class="name" data-field="name" bindinput="field" value="{{form.name}}" placeholder="渠道、城市或借款人简称" maxlength="32"/>
-        <view class="row line">{{form.group==='debt'?'剩余应还':form.group==='lent'?'剩余应收':'本期余额'}}<input type="digit" data-field="amount" bindinput="field" value="{{form.amount}}" placeholder="金额（元）"/></view>
-        <view wx:if="{{canPrior}}" class="row line">上月数额<input type="digit" data-field="previous" bindinput="field" value="{{form.previous}}" placeholder="未知可留空"/></view>
+        <view class="row line">{{form.group==='debt'?'剩余应还':form.group==='lent'?'剩余应收':'本期余额'}}<view class="calc-field {{!form.amount ? 'is-empty' : ''}}" role="button" bindtap="openCalc" data-field="amount" data-value="{{form.amount}}" data-handler="field" data-label="{{form.group==='debt'?'剩余应还':form.group==='lent'?'剩余应收':'本期余额'}}" data-unit="¥" data-allow-zero="1">{{form.amount || '金额（元）'}}</view></view>
+        <view wx:if="{{canPrior}}" class="row line">上月数额<view class="calc-field {{!form.previous ? 'is-empty' : ''}}" role="button" bindtap="openCalc" data-field="previous" data-value="{{form.previous}}" data-handler="field" data-label="上月数额" data-unit="¥" data-allow-zero="1">{{form.previous || '未知可留空'}}</view></view>
         <block wx:if="{{form.group==='joint'}}">
-          <view class="row line">其中本月收益<input type="digit" data-field="earned" bindinput="field" value="{{form.earned}}" placeholder="选填"/></view>
+          <view class="row line">其中本月收益<view class="calc-field {{!form.earned ? 'is-empty' : ''}}" role="button" bindtap="openCalc" data-field="earned" data-value="{{form.earned}}" data-handler="field" data-label="其中本月收益" data-unit="¥" data-allow-zero="1">{{form.earned || '选填'}}</view></view>
           <view class="hint">余额填写包含收益的总数，收益只做标注。</view>
         </block>
         <block wx:if="{{!form.person}}">
@@ -136,4 +136,6 @@
       </block>
     </block>
   </block>
+  <calc-keypad visible="{{calcOpen}}" value="{{calcValue}}" label="{{calcLabel}}" unit="{{calcUnit}}" allowZero="{{calcAllowZero}}" bind:confirm="confirmCalc" bind:close="closeCalc"/>
+  <page-container show="{{backGuard}}" overlay="{{false}}" position="bottom" duration="{{0}}" custom-style="height:0;min-height:0;background:transparent;overflow:hidden;" bind:beforeleave="handleBack"/>
 </view>

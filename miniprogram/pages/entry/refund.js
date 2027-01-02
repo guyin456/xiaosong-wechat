@@ -86,6 +86,7 @@ module.exports = store => ({
       this.picked = true;
     }
     this.setData(fields);
+    this.syncBackGuard?.();
     this.updateWallet();
     this.previewJar();
   },
@@ -97,6 +98,7 @@ module.exports = store => ({
       row.date <= date && row.key !== this.current?.key)
       .reverse().sort((a,b)=>b.date.localeCompare(a.date));
     this.setData({choosingOrder:true,query:''});
+    this.syncBackGuard?.();
     this.searchOrders();
   },
   searchOrders(event) {
@@ -120,7 +122,7 @@ module.exports = store => ({
     const orders = shown.concat(this.filtered.slice(shown.length,shown.length+30).map(r=>describe(r,this.current,this.filteredTags?.get(r.key)||'')));
     this.setData({orders,hasMoreOrders:orders.length<this.filtered.length});
   },
-  closeOrders() { this.setData({choosingOrder:false}); },
+  closeOrders() { this.setData({choosingOrder:false}); this.syncBackGuard?.(); },
   pickOrder(event) {
     const paid = this.filtered.find(r=>r.key===event.currentTarget.dataset.key);
     if (paid) this.setOrder(paid,true);

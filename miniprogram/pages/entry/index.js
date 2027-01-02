@@ -8,8 +8,10 @@ const toOptions = (map) => Object.keys(map).map((key) => ({ key, label: map[key]
 const finance=require('../../lib/finance-tools');
 const art=require('../../lib/icons');
 const calculator=require('../../lib/amount');
-const keys=['7','8','9','÷','4','5','6','×','1','2','3','−','.','0','⌫','+'];
-const spoken={'÷':'除以','×':'乘以','−':'减','+':'加','⌫':'退格','.':'小数点'};
+const calcHost=require('../../lib/calc-host');
+const nav=require('../../lib/nav');
+const keys=['AC','÷','×','⌫','7','8','9','−','4','5','6','+','1','2','3','0','.'];
+const spoken={'AC':'清空','÷':'除以','×':'乘以','−':'减','+':'加','⌫':'退格','.':'小数点'};
 const optionsList = () => toOptions({...kinds,transfer:'划转',review:'待核对'});
 const preference = (scope) => 'squirrel-channel-' + scope;
 const walletPreference = (scope) => 'squirrel-wallet-' + scope;
@@ -24,12 +26,28 @@ function inferChannel(account) {
 }
 Page({
   ...require('./refund')(store),
+  ...calcHost,
   data: {
     keys:keys.map(key=>({key,label:spoken[key] || key,op:calculator.operator.test(key)})),
     amount: '', total:'', expression:'', note: '', date: '', kind: 'expense', channel: 'wechat', category: '',
     kinds: [...toOptions(kinds), { key: 'move', label: '资金周转' }], channels: toOptions(channels),
     walletLabels: [], moveFrom: 0, moveTo: 1, moveFee: '', hasMoveFee: false, editingMove: false,
     sharing: false, error: '', busy: false,
+    calcOpen: false, calcLabel: '', calcUnit: '¥', calcValue: '', calcAllowZero: true, backGuard: false,
+  },
+  syncBackGuard() {
+    nav.syncBackGuard(this, !!(this.data.calcOpen || this.data.choosingOrder));
+  },
+  handleBack() {
+    if (this.data.calcOpen) {
+      this.setData({ calcOpen: false });
+      nav.rearmBackGuard(this, !!this.data.choosingOrder);
+      return;
+    }
+    if (this.data.choosingOrder) {
+      this.closeOrders();
+      nav.rearmBackGuard(this, false);
+    }
   },
   onLoad(options = {}) {
     this.scope = store.agentScope();
@@ -348,7 +366,7 @@ Page({
   },
   amountKey(event) {
     if (this.data.busy || this.data.disabled) return;
-    const {key}=event.currentTarget.dataset;
+    const key = event.detail?.key ?? event.currentTarget?.dataset?.key;
     const {amount}=this.data;
     if (key==='=') {
       const value=calculator.calculate(amount);

@@ -26,7 +26,7 @@ function multiply([a,b],[c,d]) {
   const left=gcd(a,d), right=gcd(c,b);
   return [safe((a/left)*(c/right)),safe((b/right)*(d/left))];
 }
-function calculate(raw) {
+function calculate(raw, opts = {}) {
   const text=normalize(raw);
   if (!text) return {error:'请输入金额。'};
   if (text.length>limit || !/^\d{1,9}(?:\.\d{0,2})?(?:[+−×÷]\d{1,9}(?:\.\d{0,2})?)*$/.test(text))
@@ -50,7 +50,9 @@ function calculate(raw) {
     const cents=Math.sign(n)*((Math.abs(n)-rest)/d + Number(rest>=d-rest));
     if (Math.abs(cents)>99999999999) return {error:'金额不能超过 999,999,999.99 元。'};
     const result=(cents/100).toFixed(2);
-    return {cents,result,error:cents>0 ? '' : '记账金额需要大于 0。'};
+    const clean=result.replace(/\.00$/,'').replace(/(\.\d)0$/,'$1');
+    const valid=opts.allowZero ? cents>=0 : cents>0;
+    return {cents,result,clean,error:valid ? '' : (opts.allowZero ? '金额不能为负数。' : '记账金额需要大于 0。')};
   } catch (e) { return {error:e.message}; }
 }
 function press(raw,key,replace=false) {

@@ -1,5 +1,8 @@
 {
-  "usingComponents": { "category-icon": "/components/category-icon/index" },
+  "usingComponents": {
+    "category-icon": "/components/category-icon/index",
+    "calc-keypad": "/components/calc-keypad/index"
+  },
   "pages": [
     "pages/home/index",
     "pages/assistant/index",

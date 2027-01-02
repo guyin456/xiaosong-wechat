@@ -52,8 +52,8 @@
       </view>
       <input data-field="name" value="{{jarEdit.name}}" bindinput="jarInput" placeholder="{{jarEdit.cadence==='quarter'?'钱罐名称，如季付房租':jarEdit.cadence==='year'?'钱罐名称，如过年红包、年度旅行':'钱罐名称，如一日三餐'}}" maxlength="24"/>
       <view class="row budget-value">
-        <text>{{jarEdit.cadence==='quarter'?'每季度额度':jarEdit.cadence==='year'?'每年额度':'每月额度'}}</text><text>¥</text>
-        <input data-field="amount" value="{{jarEdit.amount}}" bindinput="jarInput" type="digit" maxlength="12" placeholder="0.00"/>
+        <text>{{jarEdit.cadence==='quarter'?'每季度额度':jarEdit.cadence==='year'?'每年额度':'每月额度'}}</text>
+        <view class="calc-field {{!jarEdit.amount ? 'is-empty' : ''}}" role="button" bindtap="openCalc" data-field="amount" data-value="{{jarEdit.amount}}" data-handler="jarInput" data-label="{{jarEdit.cadence==='quarter'?'每季度额度':jarEdit.cadence==='year'?'每年额度':'每月额度'}}" data-unit="¥" data-allow-zero="0">{{jarEdit.amount || '0.00'}}</view>
       </view>
       <button wx:if="{{jarEdit.key}}" class="link" bindtap="jarTiming">新额度从{{jarEdit.later?'下月':'本月'}}起生效 · 切换</button>
       <view class="hint">{{jarEdit.cadence==='quarter'?'按自然季度（1-3 / 4-6 / 7-9 / 10-12月）累计统计，适合房租、物业等季付支出':jarEdit.cadence==='year'?'按自然年（1-12月）累计统计，适合过年红包、亲友随礼、旅行等年度支出':jarEdit.shared?(house.remote?'家庭成员可共同查看和调整这个钱罐。':'请先创建或加入家庭账本。'):'填写这个钱罐每月的参考额度，保存后自动关联历史与新增账单'}}</view>
@@ -155,4 +155,6 @@
     </block>
     </view>
   </block>
+  <calc-keypad visible="{{calcOpen}}" value="{{calcValue}}" label="{{calcLabel}}" unit="{{calcUnit}}" allowZero="{{calcAllowZero}}" bind:confirm="confirmCalc" bind:close="closeCalc"/>
+  <page-container show="{{backGuard}}" overlay="{{false}}" position="bottom" duration="{{0}}" custom-style="height:0;min-height:0;background:transparent;overflow:hidden;" bind:beforeleave="handleBack"/>
 </view>

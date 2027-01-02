@@ -7,6 +7,8 @@ const finance=require('../../lib/finance-tools');
 const holdings=require('../../lib/holdings');
 const channels=require('./channels');
 const input=require('./import');
+const calcHost=require('../../lib/calc-host');
+const nav=require('../../lib/nav');
 const pretty=n=>n==null?'—':cash(n);
 const signed=n=>n==null?'—':(n>0?'+':'')+cash(n);
 const types={joint:'共同存款',housing:'公积金',lent:'应收款 · 借给别人',debt:'应还款 · 欠别人的钱'};
@@ -30,7 +32,16 @@ function format(report,labels,owners){
     comparable:total.comparable,known:signed(total.known),count:total.rows.length};
 }
 Page({
-  data:{ready:false,busy:false,error:'',mode:'',summary:null,form:null,husband:'',paste:'',notice:''},
+  ...calcHost,
+  data:{ready:false,busy:false,error:'',mode:'',summary:null,form:null,husband:'',paste:'',notice:'',
+    calcOpen:false,calcLabel:'',calcUnit:'¥',calcValue:'',calcAllowZero:true,backGuard:false},
+  syncBackGuard(){nav.syncBackGuard(this,!!this.data.calcOpen);},
+  handleBack(){
+    if(this.data.calcOpen){
+      this.setData({calcOpen:false});
+      nav.rearmBackGuard(this,false);
+    }
+  },
   onLoad(options={}){
     this.owner=store.agentScope();
     this.archive=options.archive==='1';

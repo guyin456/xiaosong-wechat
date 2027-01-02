@@ -10,12 +10,13 @@ const actions={
     if(this.data.scope||this.data.busy||this.data.batch)return;
     const {month,dateRange}=this.data;
     this.setData({...initialDates(month,dateRange,CashPlan.today()),datePickerOpen:true});
+    this.syncBackGuard?.();
   },
   exportDates(){
     if(!this.data.dateRange||this.data.busy)return;
     wx.navigateTo({url:'/statements/export?month='+this.data.month+rangeQuery(this.data.dateRange)});
   },
-  closeDates(){this.setData({datePickerOpen:false,rangeError:''})},
+  closeDates(){this.setData({datePickerOpen:false,rangeError:''});this.syncBackGuard?.();},
   editDate(e){
     const {field}=e.currentTarget.dataset;
     if(['draftStart','draftEnd'].includes(field))this.setData({[field]:e.detail.value,rangeError:''});
@@ -41,6 +42,7 @@ const actions={
     this.tab='';this.checkLimit=24;
     this.setData({dateRange,annual:false,limit:60,rangeError:'',datePickerOpen:false,
       openedDue:'',status:'',refundsOnly:false});
+    this.syncBackGuard?.();
     this.render();
   },
 };

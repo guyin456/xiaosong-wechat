@@ -3,11 +3,27 @@ const fixed = require('../../lib/fixed');
 const { CashPlan, CashSchedule } = require('../../lib/engine');
 const { cash } = require('../../lib/ledger-view');
 const ui = require('../../lib/ui');
+const calcHost = require('../../lib/calc-host');
+const nav = require('../../lib/nav');
 const periods = [1,3,6,12];
 const label = n => ({1:'每月',3:'每季度',6:'每半年',12:'每年'})[n] || '每 ' + n + ' 个月';
 
 Page({
-  data:{ editing:false, rows:[], busy:false, error:'', name:'', amount:'', anchor:'', key:'' },
+  ...calcHost,
+  data:{ editing:false, rows:[], busy:false, error:'', name:'', amount:'', anchor:'', key:'',
+    calcOpen:false, calcLabel:'', calcUnit:'¥', calcValue:'', calcAllowZero:false, backGuard:false },
+  syncBackGuard() { nav.syncBackGuard(this, !!(this.data.calcOpen || this.data.editing)); },
+  handleBack() {
+    if (this.data.calcOpen) {
+      this.setData({ calcOpen: false });
+      nav.rearmBackGuard(this, !!this.data.editing);
+      return;
+    }
+    if (this.data.editing) {
+      this.render();
+      nav.rearmBackGuard(this, false);
+    }
+  },
   onLoad() { this.scope = store.agentScope(); },
   onShow() {
     if (this.scope !== store.agentScope()) return wx.navigateBack();
@@ -23,6 +39,7 @@ Page({
     });
     const total = rows.reduce((sum,row) => sum + row.monthly,0);
     this.setData({ rows, total:cash(total), editing:false, key:'', error:'' });
+    this.syncBackGuard();
   },
   edit(event) {
     if (this.data.busy) return;
@@ -32,6 +49,7 @@ Page({
     this.periods = periods.includes(interval) ? periods : [...periods,interval];
     this.setData({ editing:true, key, name:row?.name || '', amount:row ? String(row.cents/100) : '',
       anchor:row?.anchor || '', intervals:this.periods.map(label), index:this.periods.indexOf(interval), error:'' });
+    this.syncBackGuard();
   },
   input(event) { this.setData({[event.currentTarget.dataset.field]:event.detail.value,error:''}); },
   interval(event) { this.setData({index:Number(event.detail.value),error:''}); },

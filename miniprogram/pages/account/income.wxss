@@ -12,13 +12,14 @@
 .income-page .field-block { padding-bottom: 20rpx; border-bottom: 1rpx solid var(--line); }
 .income-page .big-input-row { display: flex; align-items: baseline; gap: 8rpx; margin-top: 8rpx; }
 .income-page .yen { font-size: 38rpx; font-weight: 600; color: var(--deep); }
-.income-page .big-input { flex: 1; min-width: 0; font-size: 48rpx; font-weight: 650; color: var(--deep); height: 78rpx; }
+.income-page .big-input { flex: 1; min-width: 0; font-size: 48rpx; font-weight: 650; color: var(--deep); height: 78rpx; line-height: 78rpx; }
+.income-page .calc-val-box.is-empty, .income-page .mini-val-box.is-empty { color: var(--faint); font-weight: 450; }
 .income-page .unit { font-size: 24rpx; color: var(--muted); flex: none; }
 
 .income-page .compact-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16rpx; margin-top: 20rpx; }
 .income-page .compact-cell { background: var(--paper); border-radius: 20rpx; padding: 16rpx 20rpx; }
 .income-page .mini-input-row { display: flex; align-items: center; gap: 6rpx; margin-top: 6rpx; }
-.income-page .mini-input-row input { flex: 1; min-width: 0; font-size: 34rpx; font-weight: 620; color: var(--deep); height: 56rpx; }
+.income-page .mini-input-row .mini-val-box { flex: 1; min-width: 0; font-size: 34rpx; font-weight: 620; color: var(--deep); height: 56rpx; line-height: 56rpx; }
 
 .income-page .bonus-strip { margin-top: 16rpx; padding: 16rpx 20rpx; border-radius: 18rpx; background: var(--soft); }
 .income-page .bonus-text { font-size: 24rpx; font-weight: 580; color: var(--deep); }
@@ -33,7 +34,7 @@
 .income-page .city-chip.active { background: var(--soft); color: var(--primary); font-weight: 600; }
 .income-page .cap-row { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; margin-top: 16rpx; padding: 14rpx 18rpx; border-radius: 16rpx; background: var(--paper); }
 .income-page .cap-label { font-size: 24rpx; color: var(--muted); flex: none; }
-.income-page .cap-input { flex: 1; min-width: 120rpx; text-align: right; font-size: 27rpx; color: var(--deep); height: 52rpx; }
+.income-page .cap-input { flex: 1; min-width: 120rpx; text-align: right; font-size: 27rpx; font-weight: 600; color: var(--deep); height: 52rpx; line-height: 52rpx; }
 .income-page .deduct-summary { margin-top: 14rpx; font-size: 23rpx; color: var(--primary); background: var(--soft); padding: 12rpx 18rpx; border-radius: 14rpx; }
 
 .income-page .schedule-card { padding: 20rpx 28rpx; }

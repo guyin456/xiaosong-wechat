@@ -10,6 +10,8 @@ const goalRules=require('../../lib/saving-goal');
 const savings=require('../../lib/savings');
 const budget=require('../../lib/saving-budget');
 const ui=require('../../lib/ui');
+const calcHost=require('../../lib/calc-host');
+const nav=require('../../lib/nav');
 const current=()=>CashPlan.today().slice(0,7);
 const yuan=n=>String(n/100);
 function amount(text,zero) {
@@ -19,7 +21,16 @@ function amount(text,zero) {
   return Math.round(Number(value)*100);
 }
 Page({
-  data:{sliderActive:theme.primary,sliderTrack:theme.edge,shared:false,ready:false,busy:false,mode:'',error:'',info:null,trial:false,extra:0,details:false},
+  ...calcHost,
+  data:{sliderActive:theme.primary,sliderTrack:theme.edge,shared:false,ready:false,busy:false,mode:'',error:'',info:null,trial:false,extra:0,details:false,
+    calcOpen:false,calcLabel:'',calcUnit:'¥',calcValue:'',calcAllowZero:true,backGuard:false},
+  syncBackGuard(){nav.syncBackGuard(this,!!this.data.calcOpen);},
+  handleBack(){
+    if(this.data.calcOpen){
+      this.setData({calcOpen:false});
+      nav.rearmBackGuard(this,false);
+    }
+  },
   onLoad(options={}) {
     this.local=!store.status().personalOnly&&options.local==='1';
     this.owner=store.agentScope();
