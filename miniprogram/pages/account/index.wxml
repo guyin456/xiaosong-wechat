@@ -15,7 +15,7 @@
       <button class="menu-row" bindtap="assets" disabled="{{busy||locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/book.svg"/>我的资金</view><view class="hint">账户、外债与校准 <view class="chevron"/></view></button>
       <button class="menu-row" bindtap="income" disabled="{{busy||locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/stats.svg"/>我的收入</view><view class="hint">{{incomeSummary || '税前设置与税后预估'}} <view class="chevron"/></view></button>
       <button class="menu-row" bindtap="preferences" data-page="categories"  disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/grid.svg"/>收支分类</view><view class="chevron"></view></button>
-      <button class="menu-row" bindtap="preferences" data-page="overview" disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/jar.svg"/>我的钱罐</view><view class="chevron"></view></button>
+      <button class="menu-row" bindtap="preferences" data-page="overview" disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/jar.svg"/>预算钱罐</view><view class="chevron"></view></button>
     </view>
     <view class="sheet list-sheet group">
       <button class="menu-row" bindtap="migrate" disabled="{{busy || locked}}"><view class="row"><image class="cat-icon" src="/assets/pine/scan.svg"/>账单导入</view><view class="hint">{{importStatus || '历史明细与备份'}} <view class="chevron"></view></view></button>

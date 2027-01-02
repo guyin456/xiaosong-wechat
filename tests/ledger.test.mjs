@@ -55,7 +55,7 @@ test('empty home has no pretend transactions, and calendar drilldown is read-onl
   const before = structuredClone(memory);
   const ledger = openPage(statements);
   assert.equal(ledger.data.mode,'流水');
-  assert.deepEqual(ledger.data.modes,['流水','统计','对账']);
+  assert.deepEqual(ledger.data.modes,['流水','统计']);
   ledger.mode(tap({mode:'统计'}));
   assert.equal(ledger.data.net,'¥945');
   assert.equal(ledger.data.categories.length,2);

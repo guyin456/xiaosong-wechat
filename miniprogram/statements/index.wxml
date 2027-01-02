@@ -37,7 +37,6 @@
           <button wx:else class="date-chip" bindtap="openDates" disabled="{{busy || batch}}">
             <image src="/assets/pine/calendar.svg" aria-hidden="true"/>自定义日期
           </button>
-          <button class="link" bindtap="pick" disabled="{{busy || batch}}" loading="{{busy}}">导入对账</button>
         </view>
       </view>
       <block wx:if="{{mode === '统计'}}">
@@ -60,16 +59,12 @@
         <view wx:if="{{mode === '对账'}}" class="hero-caption breakdown">已配对 {{check.matched}} 笔 · 待核对 {{check.pending}} 笔{{check.duplicates ? ' · 已排重 ' + check.duplicates + ' 笔' : ''}}</view>
       </view>
       </block>
-      <button wx:if="{{review && !annual && mode !== '对账'}}" class="row review-row" bindtap="reviewRows">
-        <text>{{review}} 笔待核对</text><view class="chevron"></view>
-      </button>
     </block>
     <view wx:else class="sheet empty">
       <view class="section-title">{{busy ? '正在读取账单…' : '还没有记录'}}</view>
-      <view class="hint">从微信聊天选择微信、支付宝或银行账单。</view>
+      <view class="hint">记下的每一笔收支都会按日期自动整理在这里。</view>
       <view class="actions">
-        <button class="primary" bindtap="openEntry" disabled="{{busy}}">记一笔</button>
-        <button class="secondary" bindtap="pick" disabled="{{busy}}">导入对账</button>
+        <button class="primary wide" bindtap="openEntry" disabled="{{busy}}">记一笔</button>
       </view>
     </view>
     <view wx:if="{{status}}" class="notice">{{status}}</view>

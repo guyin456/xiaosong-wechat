@@ -29,7 +29,7 @@ Page({
   data: {
     busy: false,
     mode: '流水', annual:false, incomeStats:false,
-    modes: ['流水', '统计', '对账'],
+    modes: ['流水', '统计'],
     weekdays: ['一', '二', '三', '四', '五', '六', '日'],
     scope: null,
     keyword: '', refundsOnly:false,
@@ -493,7 +493,7 @@ Page({
       const defs = row.reportKind === 'expense'
         ? jars.definitions(jars.customSettings(store.notebook().catalog?.jars))
         : [];
-      const options = ['修改手记', '查看对账','账户、拆分与报销'];
+      const options = ['修改手记', '账户、拆分与报销'];
       if(row.reportKind==='expense'){
         if(defs.length)options.push('调整钱罐');
         options.push('修改分类');
@@ -504,7 +504,6 @@ Page({
         if(picked==='调整钱罐')return this.chooseCorrection(key,'jar',defs);
         if(picked==='修改分类')return this.category(row);
         if (picked === '修改手记') this.openEntry({ currentTarget: { dataset: { id: row.manualId } } });
-        else if (picked === '查看对账') wx.navigateTo({url: '/statements/index?check=1&month=' + row.date.slice(0,7)});
       } });
     }
     if (!row) return;
