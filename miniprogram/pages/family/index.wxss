@@ -75,10 +75,13 @@
 .rank-fill { height: 100%; border-radius: inherit; }
 .rank-cnt { flex: none; font-size: 22rpx; }
 
-.asset-group-card { padding: 24rpx 26rpx; margin-bottom: 18rpx; }
+.asset-group-card { padding: 20rpx 26rpx 24rpx; margin-bottom: 18rpx; }
+.asset-group-card.collapsed { padding-bottom: 20rpx; }
 .live-caption-row { display: flex; align-items: center; gap: 10rpx; }
+.hero-pill-group { gap: 10rpx; }
 .live-now-tag { font-size: 20rpx; padding: 2rpx 10rpx; border-radius: 999rpx; background: var(--soft); color: var(--primary); font-weight: 580; }
 .page button.live-toggle { display: flex; align-items: center; gap: 8rpx; padding: 8rpx 18rpx; border-radius: 999rpx; background: var(--soft); color: var(--primary); font-size: 23rpx; font-weight: 580; flex: none; min-height: 52rpx; }
+.page button.live-toggle.subtle { background: var(--paper); color: var(--muted); }
 .live-toggle .chevron { width: 10rpx; height: 10rpx; transform: rotate(135deg); margin-top: -4rpx; }
 .live-toggle .chevron.open { transform: rotate(-45deg); margin-top: 4rpx; }
 .funds-overview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12rpx; margin-top: 6rpx; }
@@ -102,13 +105,18 @@
 .family-chart .key-val { font-size: 22rpx; margin-top: 2rpx; }
 .page .key-btn { width: 100%; background: transparent; padding: 4rpx 0; text-align: left; min-height: auto; border-radius: 10rpx; line-height: 1.3; }
 
-.cat-group-head { margin-bottom: 14rpx; }
+.page button.cat-group-head { width: 100%; padding: 6rpx 0 12rpx; min-height: 60rpx; background: transparent; text-align: left; }
+.asset-group-card.collapsed button.cat-group-head { padding-bottom: 4rpx; }
 .cat-group-title { display: flex; align-items: center; gap: 10rpx; font-size: 29rpx; font-weight: 640; color: var(--deep); }
 .cat-group-title .swatch { width: 14rpx; height: 14rpx; border-radius: 50%; flex: none; }
 .cat-group-share { font-size: 21rpx; font-weight: 560; color: var(--primary); background: var(--soft); padding: 2rpx 12rpx; border-radius: 999rpx; }
+.cat-group-right, .asset-member-right { display: flex; align-items: center; gap: 10rpx; flex: none; }
 .cat-group-total { font-size: 29rpx; font-weight: 640; color: var(--deep); }
+.fold-chevron { width: 11rpx; height: 11rpx; transform: rotate(45deg); transition: transform .18s ease; }
+.fold-chevron.open { transform: rotate(135deg); margin-top: -4rpx; }
+.fold-chevron.small { width: 10rpx; height: 10rpx; }
 .asset-tier-member { margin-top: 12rpx; padding: 14rpx 18rpx; background: var(--paper); border-radius: 18rpx; }
-.asset-member-head { gap: 12rpx; }
+.page button.asset-member-head { width: 100%; padding: 4rpx 0; min-height: 54rpx; background: transparent; text-align: left; gap: 12rpx; }
 .asset-member-left { display: flex; align-items: center; gap: 10rpx; min-width: 0; }
 .asset-member-total { font-size: 26rpx; font-weight: 620; color: var(--deep); flex: none; }
 .asset-member-total.owed { color: var(--danger); }

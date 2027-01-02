@@ -35,7 +35,7 @@ Page({
   closeSwipe:require('../lib/swipe').closeSwipe,
   data:{channelNames:['不自动匹配','微信','支付宝','银行卡','现金'],kindNames:accountKinds.map(k=>k.label),kindIndex:0,nameHint:accountKinds[0].hint,
     busy:false,error:'',mode:'',parts:[],selected:0,joint:false,exclude:false,hasFamily:false,
-    switchColor:require('../lib/theme').primary,showChart:false,
+    switchColor:require('../lib/theme').primary,showChart:false,collapsedGroups:{},
     assetPie:null,assetPieNote:'',balanceHint:'',
     dailyAccounts:[],savingsAccounts:[],providentAccounts:[],dailyTotal:'',savingsTotal:'',providentTotal:'',
     activeDebts:[],settledDebts:[],showSettledDebts:false,lentTotal:'',owedTotal:'',hasDebts:false,
@@ -59,6 +59,13 @@ Page({
     if(this.data.ready&&!this.data.mode&&!this.data.busy&&this.scope===store.agentScope())this.render();
   },
   onHide(){this.chartVersion=(this.chartVersion||0)+1;},
+  toggleGroup(e){
+    this.closeSwipe();
+    const key=e.currentTarget.dataset.group;
+    if(!key)return;
+    const next={...(this.data.collapsedGroups||{}),[key]:!this.data.collapsedGroups?.[key]};
+    this.setData({collapsedGroups:next});
+  },
   paintAssetPie(version){
     const slices=this.pieSlices;
     if(!this.data.showChart||!wx.createSelectorQuery||!slices?.length||version!==this.chartVersion)return;

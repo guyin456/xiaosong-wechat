@@ -22,7 +22,11 @@
 .wallets .composition-pill .chevron{width:10rpx;height:10rpx;transform:rotate(135deg);margin-top:-3rpx}
 .wallets .composition-pill .chevron.up{transform:rotate(-45deg);margin-top:3rpx}
 .wallets .fund-list{padding:0}
-.wallets .fund-group{gap:8rpx;margin:20rpx 2rpx 6rpx}
+.wallets .fund-group{gap:6rpx;margin:20rpx 2rpx 6rpx}
+.wallets button.group-toggle{flex:1;min-width:0;padding:8rpx 4rpx;min-height:64rpx;background:transparent;gap:10rpx;text-align:left}
+.wallets .fold-arrow{width:11rpx;height:11rpx;flex:none;transform:rotate(45deg);transition:transform .18s ease}
+.wallets .fold-arrow.open{transform:rotate(135deg);margin-top:-4rpx}
+.wallets .group-count{font-size:21rpx;color:var(--muted);background:var(--mist);padding:2rpx 12rpx;border-radius:999rpx;flex:none}
 .wallets .fund-group .section-title{flex:none;font-size:29rpx}
 .wallets .group-total{flex:1;text-align:right;overflow-wrap:anywhere;color:var(--muted);font-size:24rpx;font-weight:520}
 .wallets button.group-add{min-height:64rpx;width:64rpx;justify-content:center;font-size:34rpx}

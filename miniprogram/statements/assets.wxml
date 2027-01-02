@@ -72,51 +72,75 @@
    </block>
    <block wx:else>
     <view class="section fund-group">
-      <text class="section-title">日常流动</text>
-      <text class="group-total">{{dailyAccounts.length?dailyTotal:''}}</text>
+      <button class="row group-toggle" data-group="daily" bindtap="toggleGroup" aria-expanded="{{!collapsedGroups.daily}}">
+        <view class="chevron fold-arrow {{collapsedGroups.daily ? '' : 'open'}}"></view>
+        <text class="section-title">日常流动</text>
+        <text wx:if="{{dailyAccounts.length}}" class="group-count">{{dailyAccounts.length}} 项</text>
+        <text class="group-total">{{dailyAccounts.length?dailyTotal:''}}</text>
+      </button>
       <button class="link group-add" bindtap="add" disabled="{{busy}}" aria-label="添加日常流动账户">＋</button>
     </view>
-    <view class="sheet fund-list" wx:if="{{dailyAccounts.length}}">
-      <template is="fundItem" wx:for="{{dailyAccounts}}" wx:key="id" data="{{item, busy, field: 'accounts'}}"/>
-    </view>
-    <view class="hint copy" wx:else>还没有日常支付账户（微信、支付宝、储蓄卡、信用卡等）</view>
+    <block wx:if="{{!collapsedGroups.daily}}">
+      <view class="sheet fund-list" wx:if="{{dailyAccounts.length}}">
+        <template is="fundItem" wx:for="{{dailyAccounts}}" wx:key="id" data="{{item, busy, field: 'accounts'}}"/>
+      </view>
+      <view class="hint copy" wx:else>还没有日常支付账户（微信、支付宝、储蓄卡、信用卡等）</view>
+    </block>
 
     <view class="section fund-group">
-      <text class="section-title">储蓄</text>
-      <text class="group-total">{{savingsAccounts.length?savingsTotal:''}}</text>
+      <button class="row group-toggle" data-group="savings" bindtap="toggleGroup" aria-expanded="{{!collapsedGroups.savings}}">
+        <view class="chevron fold-arrow {{collapsedGroups.savings ? '' : 'open'}}"></view>
+        <text class="section-title">储蓄</text>
+        <text wx:if="{{savingsAccounts.length}}" class="group-count">{{savingsAccounts.length}} 项</text>
+        <text class="group-total">{{savingsAccounts.length?savingsTotal:''}}</text>
+      </button>
       <button class="link group-add" bindtap="add" data-tier="savings" disabled="{{busy}}" aria-label="添加储蓄账户">＋</button>
     </view>
-    <view class="sheet fund-list" wx:if="{{savingsAccounts.length}}">
-      <template is="fundItem" wx:for="{{savingsAccounts}}" wx:key="id" data="{{item, busy, field: 'accounts'}}"/>
-    </view>
-    <view class="hint copy" wx:else>可添加余额宝、小荷包、定期存款等储蓄账户</view>
+    <block wx:if="{{!collapsedGroups.savings}}">
+      <view class="sheet fund-list" wx:if="{{savingsAccounts.length}}">
+        <template is="fundItem" wx:for="{{savingsAccounts}}" wx:key="id" data="{{item, busy, field: 'accounts'}}"/>
+      </view>
+      <view class="hint copy" wx:else>可添加余额宝、小荷包、定期存款等储蓄账户</view>
+    </block>
 
     <view class="section fund-group">
-      <text class="section-title">公积金</text>
-      <text class="group-total">{{providentAccounts.length?providentTotal:''}}</text>
+      <button class="row group-toggle" data-group="provident" bindtap="toggleGroup" aria-expanded="{{!collapsedGroups.provident}}">
+        <view class="chevron fold-arrow {{collapsedGroups.provident ? '' : 'open'}}"></view>
+        <text class="section-title">公积金</text>
+        <text wx:if="{{providentAccounts.length}}" class="group-count">{{providentAccounts.length}} 项</text>
+        <text class="group-total">{{providentAccounts.length?providentTotal:''}}</text>
+      </button>
       <button class="link group-add" bindtap="add" data-tier="provident" disabled="{{busy}}" aria-label="添加公积金账户">＋</button>
     </view>
-    <view class="sheet fund-list" wx:if="{{providentAccounts.length}}">
-      <template is="fundItem" wx:for="{{providentAccounts}}" wx:key="id" data="{{item, busy, field: 'accounts'}}"/>
-    </view>
-    <view class="hint copy" wx:else>可单独记录上海、北京等各地公积金余额</view>
+    <block wx:if="{{!collapsedGroups.provident}}">
+      <view class="sheet fund-list" wx:if="{{providentAccounts.length}}">
+        <template is="fundItem" wx:for="{{providentAccounts}}" wx:key="id" data="{{item, busy, field: 'accounts'}}"/>
+      </view>
+      <view class="hint copy" wx:else>可单独记录上海、北京等各地公积金余额</view>
+    </block>
 
     <view class="section fund-group">
-      <text class="section-title">外债 / 借还</text>
-      <text class="group-total">{{(lentTotal?'借出 '+lentTotal:'')+(owedTotal?'  借入 '+owedTotal:'')}}</text>
+      <button class="row group-toggle" data-group="debt" bindtap="toggleGroup" aria-expanded="{{!collapsedGroups.debt}}">
+        <view class="chevron fold-arrow {{collapsedGroups.debt ? '' : 'open'}}"></view>
+        <text class="section-title">外债 / 借还</text>
+        <text wx:if="{{activeDebts.length || settledDebts.length}}" class="group-count">{{activeDebts.length + settledDebts.length}} 笔</text>
+        <text class="group-total">{{(lentTotal?'借出 '+lentTotal:'')+(owedTotal?'  借入 '+owedTotal:'')}}</text>
+      </button>
       <button class="link group-add" bindtap="addDebt" disabled="{{busy}}" aria-label="添加外债">＋</button>
     </view>
-    <view class="sheet fund-list" wx:if="{{activeDebts.length || settledDebts.length}}">
-      <template is="fundItem" wx:for="{{activeDebts}}" wx:key="id" data="{{item, busy, field: 'debts'}}"/>
-      <button wx:if="{{settledDebts.length}}" class="menu-row settled-toggle" bindtap="toggleSettledDebts">
-        <text class="hint">已结清（{{settledDebts.length}} 笔）</text>
-        <text class="hint">{{showSettledDebts?'收起':'展开'}} <view class="chevron"/></text>
-      </button>
-      <block wx:if="{{showSettledDebts}}">
-        <template is="fundItem" wx:for="{{settledDebts}}" wx:key="id" data="{{item, busy, field: 'debts'}}"/>
-      </block>
-    </view>
-    <view class="hint copy" wx:else>借给别人的钱或欠他人的借款单独记录，不会混入付款账户</view>
+    <block wx:if="{{!collapsedGroups.debt}}">
+      <view class="sheet fund-list" wx:if="{{activeDebts.length || settledDebts.length}}">
+        <template is="fundItem" wx:for="{{activeDebts}}" wx:key="id" data="{{item, busy, field: 'debts'}}"/>
+        <button wx:if="{{settledDebts.length}}" class="menu-row settled-toggle" bindtap="toggleSettledDebts">
+          <text class="hint">已结清（{{settledDebts.length}} 笔）</text>
+          <text class="hint">{{showSettledDebts?'收起':'展开'}} <view class="chevron"/></text>
+        </button>
+        <block wx:if="{{showSettledDebts}}">
+          <template is="fundItem" wx:for="{{settledDebts}}" wx:key="id" data="{{item, busy, field: 'debts'}}"/>
+        </block>
+      </view>
+      <view class="hint copy" wx:else>借给别人的钱或欠他人的借款单独记录，不会混入付款账户</view>
+    </block>
    </block>
    <view wx:if="{{missingCount || earlier}}" class="sheet list-sheet">
     <button class="menu-row" bindtap="toggleMissing" wx:if="{{missingCount}}">

@@ -31,6 +31,7 @@ Page({
     invite: '', incomingInvite: '', code: '', challenge: '', joining: false, manage: false, tab: 'expenses',
     viewTab: 'bills', detailWho: 'all',
     autoFunds: true, showLiveFunds: false, signedOut: false,
+    collapsedAssetGroups: {}, expandedAssetMembers: {}, allAssetsExpanded: false,
     periodKey: 'month', rangeOpen: false, customRangeOpen: false, rangeStart: '', rangeEnd: '', rangeError: '',
     periodLabel: '', periodSpan: '', isMultiMonth: false, todayMonth: '',
     flowKind: 'expense', spendWho: 'all', spendPie: null, spendCategories: [], spendTotal: '', categoryDetail: null,

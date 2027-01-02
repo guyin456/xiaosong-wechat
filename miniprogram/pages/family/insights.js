@@ -411,6 +411,44 @@ module.exports={
       if(open&&this.familyPieSlices?.length)this.paintFamilyPie(version);
     });
   },
+  toggleAssetGroup(e){
+    const key=e.currentTarget.dataset.key;
+    if(!key)return;
+    const next={...(this.data.collapsedAssetGroups||{}),[key]:!this.data.collapsedAssetGroups?.[key]};
+    const allOpen=this.computeAllAssetsExpanded(next,this.data.expandedAssetMembers||{});
+    this.setData({collapsedAssetGroups:next,allAssetsExpanded:allOpen});
+  },
+  toggleAssetMember(e){
+    const key=e.currentTarget.dataset.key;
+    if(!key)return;
+    const next={...(this.data.expandedAssetMembers||{}),[key]:!this.data.expandedAssetMembers?.[key]};
+    const allOpen=this.computeAllAssetsExpanded(this.data.collapsedAssetGroups||{},next);
+    this.setData({expandedAssetMembers:next,allAssetsExpanded:allOpen});
+  },
+  computeAllAssetsExpanded(collapsedGroups,expandedMembers){
+    const groups=this.data.liveFunds?.groups||[];
+    if(!groups.length)return false;
+    for(const g of groups){
+      if(collapsedGroups[g.key])return false;
+      for(const m of g.members||[]){
+        if(!expandedMembers[g.key+':'+m.side])return false;
+      }
+    }
+    return true;
+  },
+  toggleAllAssets(){
+    const groups=this.data.liveFunds?.groups||[];
+    if(!groups.length)return;
+    if(this.data.allAssetsExpanded){
+      this.setData({collapsedAssetGroups:{},expandedAssetMembers:{},allAssetsExpanded:false});
+      return;
+    }
+    const expanded={};
+    for(const g of groups){
+      for(const m of g.members||[])expanded[g.key+':'+m.side]=true;
+    }
+    this.setData({collapsedAssetGroups:{},expandedAssetMembers:expanded,allAssetsExpanded:true});
+  },
   openAssets(){wx.navigateTo({url:'/statements/assets?month='+this.data.month})},
   editRole(){
     this.setData({editingRole:!this.data.editingRole,roleDraft:this.data.role});

@@ -364,3 +364,47 @@ test('overview hides hero summary and month picker, and member-jar expenses are 
   assert.equal(summary.other, '¥30');
   assert.deepEqual(details.get('other').map((r) => r.id), ['e_other1']);
 });
+
+test('family assets and personal assets support group and member folding with expand-all toggle', async (t) => {
+  const f = cloudFixture(t);
+  const store = f.loadStore();
+  await store.connect(true);
+  await store.updateJournal((draft) => {
+    draft.tools = {
+      accounts: {
+        card: { day: '2027-01-01', opening: 100000, channel: 'bank', name: '工资卡' },
+        yeb: { day: '2027-01-01', opening: 200000, channel: '', name: '余额宝' },
+      },
+    };
+  });
+  const assets = f.open('statements/assets', { month: '2027-01' });
+  await assets.onLoad({ month: '2027-01' });
+  assert.equal(!!assets.data.collapsedGroups.daily, false);
+  assets.toggleGroup(tap({ group: 'daily' }));
+  assert.equal(assets.data.collapsedGroups.daily, true);
+  assets.toggleGroup(tap({ group: 'daily' }));
+  assert.equal(assets.data.collapsedGroups.daily, false);
+
+  const fam = f.open('pages/family/index', { month: '2027-01' });
+  await fam.read();
+  await fam.create();
+  await fam.read();
+  fam.switchViewTab(tap({ view: 'assets' }));
+  assert.ok(fam.data.liveFunds.groups.length >= 2);
+  assert.equal(fam.data.allAssetsExpanded, false);
+  // Collapse & re-expand a top-level group
+  fam.toggleAssetGroup(tap({ key: 'daily' }));
+  assert.equal(fam.data.collapsedAssetGroups.daily, true);
+  fam.toggleAssetGroup(tap({ key: 'daily' }));
+  assert.equal(fam.data.collapsedAssetGroups.daily, false);
+  // Expand a member's accounts
+  fam.toggleAssetMember(tap({ key: 'daily:self' }));
+  assert.equal(fam.data.expandedAssetMembers['daily:self'], true);
+  // Toggle expand-all and collapse-all
+  fam.toggleAllAssets();
+  assert.equal(fam.data.allAssetsExpanded, true);
+  assert.equal(fam.data.expandedAssetMembers['savings:self'], true);
+  fam.toggleAllAssets();
+  assert.equal(fam.data.allAssetsExpanded, false);
+  assert.deepEqual(fam.data.expandedAssetMembers, {});
+});
