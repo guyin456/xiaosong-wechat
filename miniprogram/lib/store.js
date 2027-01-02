@@ -163,6 +163,34 @@ function homeView(today, build) {
   } catch { /* A full storage quota must never prevent opening the ledger. */ }
   return view;
 }
+function localHomePreview(today) {
+  context();
+  if (connected || active === 'device' || active === 'signed-out') return null;
+  try {
+    const cached = wx.getStorageSync(PREFIX + active + '-home');
+    const view = cached?.view;
+    if (!view || typeof view.netValue !== 'string' || !Array.isArray(view.recent)) return null;
+    const month = today.slice(0, 7);
+    if (view.month === month) return { ...view, today, isCurrent: true };
+    return {
+      ...view,
+      today,
+      month,
+      isCurrent: true,
+      monthName: today.slice(0, 4) + ' 年 ' + Number(today.slice(5, 7)) + ' 月',
+      net: '¥0',
+      netValue: '0',
+      income: '¥0',
+      balance: '¥0',
+      recent: [],
+      recentCount: 0,
+      recentPages: 0,
+      recentPage: 0,
+      recentNet: '',
+      hasMonth: false,
+    };
+  } catch { return null; }
+}
 // This is only called after WeChat confirmed BOTH account identifiers.
 // Reveal the matching totals before the batch reads, keeping every record
 // action locked until all pages have passed the existing integrity checks.
@@ -665,7 +693,15 @@ async function connect(enroll = false, expected = '', forceDownload = false) {
   const attempt = ++generation;
   background = null;
   syncMessage = '';
-  const session = await request('session', { enroll, expected, sync:1, journalVersion:2 });
+  let session;
+  try {
+    session = await request('session', { enroll, expected, sync:1, journalVersion:2 });
+  } catch (err) {
+    if (['AUTH', 'CLOSED', 'CLOSING'].includes(err.code) && active !== 'device' && active !== 'signed-out') {
+      try { wx.removeStorageSync(PREFIX + active + '-home'); } catch {}
+    }
+    throw err;
+  }
   assertAttempt(attempt);
   if (!/^[a-f0-9]{32}$/.test(session.scope) || (expected && expected !== session.scope))
     throw new Error('无法识别当前微信账户。');
@@ -674,10 +710,12 @@ async function connect(enroll = false, expected = '', forceDownload = false) {
   const info = session.startup;
   const [page, header] = info ? [info.page,info.notes] :
     await Promise.all([request('getPlan', credentials), request('getJournal', {...credentials,paged:true})]);
-  const { notes, fromLocal } = await downloadNotes(header,credentials,attempt,scope);
-  assertAttempt(attempt);
-  const cache = await verifiedCache(scope,credentials.actor,info,attempt,
-    !connected && active===scope && !!expected && session.catalogSync===true);
+  const [notesRes, cache] = await Promise.all([
+    downloadNotes(header, credentials, attempt, scope),
+    verifiedCache(scope, credentials.actor, info, attempt,
+      !connected && active === scope && !!expected && session.catalogSync === true),
+  ]);
+  const { notes, fromLocal } = notesRes;
   assertAttempt(attempt);
   const minimum = info && Number.isSafeInteger(info.count) ? info.count : Math.max(cache?.entries.length || 0, info?.count || 0);
   const defer = !!(!forceDownload && expected && cache?.entries.length && !cache.current);
@@ -1182,7 +1220,7 @@ module.exports = {
   allowSpeech: value => write(agentScope() + '-speech', value === true),
   ledger,
   notebook,
-  checkedLedger, homeView,
+  checkedLedger, homeView, localHomePreview,
   savingGoal: () => checked ? checked.saving : notebook().saving,
   catalogLocalOnly: () => connected && !catalogSync,
   orderLocalOnly: () => connected && !orderSync,

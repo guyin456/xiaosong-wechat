@@ -22,6 +22,13 @@ function identity(db, scope, env, AppError) {
     user.log = [{ action, time: Date.now() }, ...(user.log || [])].slice(0, 24);
   }
   async function touch(action, event = {}) {
+    if (action === 'session' && !event.enroll) {
+      const user = await db.get(id);
+      if (user && !user.closed && !user.closing && user.day === dayOf(Date.now())) {
+        check(user, event.actor);
+        return user.uid;
+      }
+    }
     return db.transaction(async tx => {
       const now = Date.now(), today = dayOf(now);
       let user = await tx.get(id);

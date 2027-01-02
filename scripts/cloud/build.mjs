@@ -4,7 +4,7 @@ import { join, relative, sep } from 'node:path';
 
 export const functions = ['wealth', 'speech'];
 export const native = {
-  wealth: ['@napi-rs/canvas-linux-x64-gnu/skia.linux-x64-gnu.node'],
+  wealth: [],
   speech: ['sherpa-onnx-linux-x64/sherpa-onnx.node', 'sherpa-onnx-linux-x64/libonnxruntime.so',
     'sherpa-onnx-linux-x64/libsherpa-onnx-c-api.so'],
 };
@@ -12,7 +12,7 @@ export const native = {
 export async function verifyFiles(dir, name) {
   const files = ['index.js', 'node_modules/wx-server-sdk/package.json',
     ...native[name].map(p => 'node_modules/' + p),
-    ...(name === 'speech' ? ['tokens.txt', 'model.int8.onnx'] : ['vault.js', 'vendor/pdf.worker.min.mjs'])];
+    ...(name === 'speech' ? ['tokens.txt', 'model.int8.onnx'] : ['vault.js', 'vendor/xlsx-0.20.3.min.js'])];
   for (const file of files) {
     const info = await stat(join(dir, file));
     if (!info.isFile() || !info.size) throw new Error(name + ' 文件异常 ' + file);

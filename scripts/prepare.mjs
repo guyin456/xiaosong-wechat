@@ -77,16 +77,8 @@ for (const dir of ['miniprogram/statements/vendor', 'cloudfunctions/wealth/vendo
 for (const f of [
   'zip-2.25.1.min.js',
   'zip-LICENSE.txt',
-  'pdf.min.mjs',
-  'pdf.worker.min.mjs',
-  'pdfjs-LICENSE.txt',
 ])
   await output('cloudfunctions/wealth/vendor/' + f, await readFile(resolve(root, 'web/vendor', f)));
-const doc = (await load('web/bank-pdf.mjs')).replace('globalThis.CashBills', 'bills');
-await output(
-  'cloudfunctions/wealth/bank-pdf.mjs',
-  "import engine from './engine.js';\nconst bills = engine.CashBills;\n" + doc,
-);
 const table = await load('web/bank-table.mjs');
 await output('cloudfunctions/wealth/bank-table.mjs', table);
 await output(

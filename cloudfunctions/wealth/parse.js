@@ -31,30 +31,7 @@ async function parseFile(name, bytes, password = '') {
     return { entries, skipped };
   }
   if (/\.pdf$/i.test(name)) {
-    // The PDF engine initializes graphics primitives even for text-only extraction.
-    const canvas = require('@napi-rs/canvas');
-    for (const key of ['DOMMatrix', 'Path2D', 'ImageData'])
-      if (!globalThis[key]) globalThis[key] = canvas[key];
-    if (!Promise.withResolvers)
-      Promise.withResolvers = () => {
-        let resolve, reject;
-        const promise = new Promise((a, b) => {
-          resolve = a;
-          reject = b;
-        });
-        return { promise, resolve, reject };
-      };
-    const { parseBankPdf } = await import('./bank-pdf.mjs');
-    try {
-      return await parseBankPdf(bytes, 'auto', name, async (_, retry) => {
-        if (!password || retry) throw passwordNeeded();
-        return password;
-      });
-    } catch (e) {
-      if (e.code === 'PASSWORD' || e.name === 'PasswordException' || /PDF 有打开密码/.test(e.message))
-        throw passwordNeeded();
-      throw e;
-    }
+    throw new Error('暂不支持云端 PDF 对账单解析，请先导出 CSV、Excel 或 ZIP 账单。');
   }
   if (/\.zip$/i.test(name)) {
     const { parseBillZip } = await import('./bill-zip.mjs');

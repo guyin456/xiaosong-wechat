@@ -1,18 +1,12 @@
 const crypto = require('node:crypto');
-const engine = require('./engine');
-const pages=require('./journal-db');
-const journal = require('./journal');
-const { interpret } = require('./basic-plan');
-const { turn } = require('./dialog');
-const { familyActions, preference, syncNote } = require('./household');
-const { financeModel, classifyWithModel, complete, verify, MODEL, redactText } = require('./model');
-const { CashPlan: plan, PayrollTax: tax, CashBills: bills } = engine;
-const assessment = require('./plan').assessment;
 const APPID = 'wxe43555aa79fc9974';
 const LIMIT = 60;
 const IMPORT_BLOCK = 10;
 const keyPattern = /^[a-z0-9:-]{1,100}$/;
 const digest = (str) => crypto.createHash('sha256').update(str).digest('hex');
+const familyPref = (link) =>
+  link?.id ? { id: link.id, enabled: link.autoSync !== false, autoFunds: link.autoFunds !== false,
+    linked: link.linked || [], jarKeys: link.jarKeys || [], rules: link.rules || [], allowed: link.allowed || [] } : null;
 class AppError extends Error {
   constructor(message, code = 'INVALID') {
     super(message);
@@ -21,6 +15,7 @@ class AppError extends Error {
 }
 function normalizeProfile(p) {
   if (!p || !p.settings) throw new AppError('资金规划不能为空。');
+  const { CashPlan: plan, PayrollTax: tax } = require('./engine');
   try {
     return {
       settings: plan.settingsFrom(p.settings),
@@ -32,6 +27,8 @@ function normalizeProfile(p) {
   }
 }
 function clean(raw) {
+  const { CashBills: bills } = require('./engine');
+  const { redactText } = require('./model');
   const e = bills.normalize({ entries: [raw], files: [] }).entries[0];
   if (!e || !keyPattern.test(e.key) || !e.key.startsWith(e.source + ':'))
     throw new AppError('这笔交易的来源、日期或金额无效。');
@@ -60,9 +57,9 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
     throw new AppError('请在小松账本里使用本人微信登录。', 'AUTH');
   const scope = digest(appid + '|' + openid).slice(0, 32),
     prefix = scope + '-b-',
-    pid = scope + '-plan',
-    // The WeChat trial has a fixed 3 second invocation timeout.
-    model = { ...financeModel(env), deadline: Date.now() + 2470 };
+    pid = scope + '-plan';
+  let cachedModel = null;
+  const getModel = () => cachedModel || (cachedModel = { ...require('./model').financeModel(env), deadline: Date.now() + 2470 });
   const base = require('./vault').vault(raw, env);
   const identity = require('./identity').identity(base, scope, env, AppError);
   const personal = ['putJournalPart','savePlan','saveJournal','saveFamilyNote','familyPreference','familySyncFunds','familyPurgeBefore','importBills','classifyBills','correct','purgeBillsBefore','fileStart','fileFinish','filePart','fileBatch'].includes(action);
@@ -100,7 +97,7 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
     return { revision: row?.revision || 0, profile: row?.profile || null, ...(row?.starter && { starter:row.starter }) };
   };
   async function budget(use, max) {
-    const day = plan.today(),
+    const day = require('./engine').CashPlan.today(),
       id = scope + '-limit-' + use;
     return storage.transaction(async (tx) => {
       const old = await tx.get(id);
@@ -112,7 +109,7 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
   }
   // Transactions enforce a shared cap even when both partners send requests at once.
   async function reserveAI() {
-    const day = plan.today();
+    const day = require('./engine').CashPlan.today();
     const id = 'ai-global-limit', own = scope + '-limit-ai';
     return storage.transaction(async (tx) => {
       const global = await tx.get(id), personal = await tx.get(own);
@@ -177,12 +174,13 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
         getPlan(), api.getJournal({paged:event.journalVersion===2}), storage.countBills(prefix).catch(() => null), storage.get(updateId), storage.get('hm-'+scope),
       ]).catch(err => ({ __readErr: err })) : null;
       const uid = await touchPromise;
-      const session = { scope, uid, aiEnabled: !!model.key, catalogSync:true, expenseCategory:true, categoryOrder:true, journalVersion:2, fundsVersion:1 };
+      const aiEnabled = !!((env.DEEPSEEK_API_KEY || '').trim() && env.ALLOW_PAID_AI === 'yes');
+      const session = { scope, uid, aiEnabled, catalogSync:true, expenseCategory:true, categoryOrder:true, journalVersion:2, fundsVersion:1 };
       if (readsPromise) {
         const res = await readsPromise;
         if (res?.__readErr) throw res.__readErr;
         const [page, notes, count, updates, household] = res;
-        session.startup = {page,notes,count,family:preference(household),version:updates?.version || 0,changes:updates?.changes || []};
+        session.startup = {page,notes,count,family:familyPref(household),version:updates?.version || 0,changes:updates?.changes || []};
       }
       return session;
     },
@@ -190,9 +188,11 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
       await base.transaction(async tx => {
         for (const p of ['u-', 'hp-', 'hm-']) await tx.get(p + 'health-check');
       });
-      return { schema: 2, personalPlanning: true, encrypted: base.encrypted, ai: !!model.key, familyPageSize: require('./family-pages').SIZE };
+      return { schema: 2, personalPlanning: true, encrypted: base.encrypted, ai: !!getModel().key, familyPageSize: require('./family-pages').SIZE };
     },
     async aiStatus(event = {}) {
+      const { verify, MODEL } = require('./model');
+      const model = getModel();
       const result = { state: model.state, model: MODEL };
       if (event.verify !== true || !model.key) return result;
       if (!await budget('verify', 15)) throw new AppError('今天验证次数已用完，明天再试。');
@@ -207,6 +207,8 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
     async getJournal(event={}) {
       const saved = await storage.get(scope + '-journal');
       if(saved?.pages&&event.paged) return {revision:saved.revision,pages:saved.pages};
+      const journal = require('./journal');
+      const pages = require('./journal-db');
       return saved ? journal.validate(await pages.read(storage,scope,saved)) : journal.empty();
     },
     saveFamilyNote(event) {
@@ -214,6 +216,8 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
       return api.saveJournal(event, true);
     },
     async saveJournal(event, share = false) {
+      const journal = require('./journal');
+      const pages = require('./journal-db');
       let next;
       try { if(!event.upload) next = journal.validate(event.journal); }
       catch (error) { throw new AppError(error.message); }
@@ -244,7 +248,7 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
         if (current?.catalog?.icons && !next.catalog?.icons) next.catalog.icons = current.catalog.icons;
         next = journal.validate(next);
         const result = { ...next, revision: next.revision + 1 };
-        const family = share && await syncNote(tx,scope,event.family,current,result,AppError);
+        const family = share && await require('./household').syncNote(tx,scope,event.family,current,result,AppError);
         await pages.write(tx,scope,head,result,event.upload);
         const reply=event.upload?{revision:result.revision,committed:true}:result;
         return share ? {journal:reply,family} : reply;
@@ -255,12 +259,14 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
       if (!body || typeof body.message !== 'string' || !body.message.trim() ||
           body.message.length > 1800 || JSON.stringify(body).length > 110000)
         throw new AppError('请精简这次对话。');
+      const model = getModel();
+      const { complete, redactText } = require('./model');
       // This path has no write access. Amounts, dates, matching and the
       // decision to book a transaction all stay in the client.
       if (body.task==='expenseCategory') {
         const none={path:''};
         if (event.useAI!==true || !model.key || body.message.length>50) return none;
-        const label=require('./model').redactText(body.message,50);
+        const label=redactText(body.message,50);
         if (!label || !await reserveAI()) return none;
         const choices=Object.entries(require('./catalog').tree('expense',body))
           .flatMap(([name,subs])=>subs.map(sub=>name+' / '+sub));
@@ -276,12 +282,13 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
           return choices.includes(path) ? {path} : none;
         } catch { return none; }
       }
+      const { interpret } = require('./basic-plan');
       if (event.useAI !== true) return interpret(body);
       const basic = (reason) => ({ ...interpret(body), fallback: reason });
       if (!model.key) return basic('云端未启用 DeepSeek');
       try {
         if (!await reserveAI()) return basic('今日 AI 次数已用完');
-        return await turn(body, model);
+        return await require('./dialog').turn(body, model);
       } catch (error) {
         return basic(error.hint || 'DeepSeek 暂时不可用');
       }
@@ -363,6 +370,8 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
       return { removed, next, done: !next };
     },
     async classifyBills(e) {
+      const model = getModel();
+      const { classifyWithModel } = require('./model');
       const empty = { entries: [], unavailable: true };
       if (!model.key || e.useAI !== true) return empty;
       if (!Array.isArray(e.keys) || !e.keys.length || e.keys.length > 10 ||
@@ -388,6 +397,7 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
       });
     },
     async correct(e) {
+      const { CashBills: bills } = require('./engine');
       const all =
         e.field === 'chosenKind' ? bills.kinds : e.field === 'chosenCategory' ? bills.categories : null;
       if (!keyPattern.test(e.key) || !all || (e.value !== '' && !all.includes(e.value)))
@@ -403,6 +413,11 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
       });
     },
     async ask(e) {
+      const model = getModel();
+      const { complete, redactText } = require('./model');
+      const engine = require('./engine');
+      const journal = require('./journal');
+      const assessment = require('./plan').assessment;
       const q = redactText(String(e.message || ''), 600);
       if (!q) throw new AppError('请写下想测算的问题。');
       const { profile } = await getPlan();
@@ -438,8 +453,16 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
       }
     },
   };
-  const files = require('./files').fileActions(storage, scope, importBills, budget, AppError);
-  const actions = { ...pages.actions(storage,scope,actor,AppError), ...api, ...files, ...familyActions(storage, scope, budget, AppError, { base, guard: () => identity.guard(base, actor, false) }) };
+  const actions = { ...api };
+  if (!action || action === 'getJournalPart' || action === 'putJournalPart') {
+    Object.assign(actions, require('./journal-db').actions(storage, scope, actor, AppError));
+  }
+  if (!action || action.startsWith('file')) {
+    Object.assign(actions, require('./files').fileActions(storage, scope, importBills, budget, AppError));
+  }
+  if (!action || action.startsWith('family')) {
+    Object.assign(actions, require('./household').familyActions(storage, scope, budget, AppError, { base, guard: () => identity.guard(base, actor, false) }));
+  }
   const activity = new Set(['familyCreate', 'familyJoin', 'familyLeave', 'familyApprove', 'familyForget', 'familyInvite']);
   const reads = new Set(['getJournalPart','getPlan', 'getJournal', 'listBills', 'ask', 'fileFinish', 'fileBatch', 'filePart']);
   for (const [name, original] of Object.entries(actions)) {

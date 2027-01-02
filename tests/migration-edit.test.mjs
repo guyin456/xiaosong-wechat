@@ -1085,9 +1085,10 @@ test('a slow cold start admits a draft immediately, shares one session and resto
   wx.navigateTo=({url})=>{destination=url;};
   const start=cold.ensureOnline();
   const home=page('pages/home/index');
-  assert.equal(home.data.locked,true);
-  assert.equal(home.data.preview,null);
-  assert.equal(home.data.net,'');
+  assert.equal(home.data.locked,false);
+  assert.equal(home.data.warming,true);
+  assert.equal(home.data.syncing,true);
+  assert.equal(home.data.net,'¥35');
   home.navigate(tap({to:'summary'}));
   assert.equal(destination,undefined);
   home.navigate(tap({to:'entry'}));
@@ -1144,8 +1145,9 @@ test('a verified summary precedes async reads, skips full reconciliation, and ex
   const screen=page('pages/home/index');
   await tick();
   assert.equal(queue.length,6);
-  assert.equal(screen.data.preview.netValue,net.slice(1));
-  assert.deepEqual(screen.data.recent,[]);
+  assert.equal(screen.data.warming,true);
+  assert.equal(screen.data.net,net);
+  assert.equal(screen.data.recent.length,5);
   assert.equal(cold.status().connected,false);
   while (queue.length) {
     for (const {key,success} of queue.splice(0)) success({data:structuredClone(cache.get(key))});
@@ -1153,6 +1155,7 @@ test('a verified summary precedes async reads, skips full reconciliation, and ex
   }
   delete wx.getStorage;
   assert.deepEqual(calls,['session']);
+  assert.equal(screen.data.warming,false);
   assert.equal(screen.data.net,net);
   assert.equal(screen.data.recent.length,5);
   assert.equal(builds,0);
@@ -1249,7 +1252,7 @@ test('the same calculator edits bills and notes and respects the linked refund b
   assert.equal(store.notebook().refunds['manual:'+refund.id],'manual:'+paid.id);
 });
 
-test('wrong identity cannot see the saved summary, and clearing the book cancels pending local reads',async t=>{
+test('wrong identity wipes any cached summary on AUTH rejection, and clearing the book cancels pending local reads',async t=>{
   const {load,page,cache}=fixture(t);
   const first=load();
   await first.connect();
@@ -1258,24 +1261,28 @@ test('wrong identity cannot see the saved summary, and clearing the book cancels
   const key='squirrel-v1-'+first.agentScope()+'-home';
   assert.ok(cache.has(key));
   const request=wx.cloud.callFunction, read=wx.getStorageSync;
-  const reads=[];
-  wx.getStorageSync=k=>{reads.push(k);return read(k);};
   wx.cloud.callFunction=async()=>({result:{ok:false,code:'AUTH',error:'微信身份已切换'}});
   load();
   const locked=page('pages/home/index');
   await tick();
+  assert.equal(locked.data.locked,true);
+  assert.equal(locked.data.warming,false);
   assert.equal(locked.data.preview,null);
   assert.equal(locked.data.net,'');
   assert.deepEqual(locked.data.recent,[]);
-  assert.equal(reads.includes(key),false);
+  assert.equal(cache.has(key),false);
   locked.onUnload();
   wx.cloud.callFunction=request;
+  await load().connect();
+  page('pages/home/index').onUnload();
+  assert.ok(cache.has(key));
   const cold=load();
   let release;
   wx.getStorage=({key,success})=>{const data=read(key);release=()=>success({data});};
   const home=page('pages/home/index');
   await tick();
-  assert.ok(home.data.preview);
+  assert.equal(home.data.warming,true);
+  assert.ok(home.data.net);
   cold.clearCloud();
   release();
   await tick();

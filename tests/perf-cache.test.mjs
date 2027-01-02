@@ -311,3 +311,22 @@ test('family cache persists across cold restart, paints immediately without read
   store2.clearCloud();
   assert.equal(store2.cachedFamily(), null);
 });
+
+test('same-day repeat session avoids DB transaction, and cloud PDF parser rejects gracefully without canvas', async (t) => {
+  const { api, dbTxs } = fixture(t);
+  const first = api('first', '', 'session');
+  // First session of the day records daily active stats in a transaction
+  const s1 = await first.session({ sync: 1, journalVersion: 2 });
+  assert.ok(s1.uid);
+  assert.equal(dbTxs.length, 1);
+
+  // Repeat session on the same day should use 0 DB transactions (fast plain read!)
+  dbTxs.length = 0;
+  const s2 = await api('first', s1.uid, 'session').session({ sync: 1, journalVersion: 2 });
+  assert.equal(s2.uid, s1.uid);
+  assert.equal(dbTxs.length, 0);
+
+  // Cloud parseFile rejects PDF cleanly without needing @napi-rs/canvas
+  const { parseFile } = require('../cloudfunctions/wealth/parse');
+  await assert.rejects(parseFile('招商银行.pdf', new Uint8Array([1, 2, 3])), /暂不支持云端 PDF/);
+});
