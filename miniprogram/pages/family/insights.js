@@ -114,20 +114,14 @@ function summary(book,m,annual){
 module.exports={
   resolveMonths,
   formatPeriodLabel,
-  insights(book,stats,budget,rangeExpenses,rangeRecords,isMultiMonth){
+  insights(book,stats,rangeExpenses,rangeRecords,isMultiMonth){
     const m=this.data.month;
     const {pending,decisions}=plan.matches(book,m);
     const view=x=>({...x,key:x.ref+'|'+x.other,value:cash(x.cents)});
     this.dupes=pending.concat(decisions);
-    const lines=plan.budget(book,m,stats).lines;
-    this.funds=lines;
+    this.funds=null;
     const names=plan.labels(book);
-    const holdings=require('../../lib/holdings');
-    const sheets=book.coop?.sheets||{},last=holdings.latest(sheets,m);
-    const worth=last&&holdings.report(sheets[last],sheets[holdings.previous(last)]);
-    const assets=book.coop?.assets||{},side=book.self,partner=family.other(side);
-    const sharedAssets=[side,partner].filter(k=>assets[k]).map(k=>({side:k,name:names[k],
-      day:assets[k].day,value:cash(assets[k].cents)}));
+    const side=book.self,partner=family.other(side);
     const who=['all',side,partner].includes(this.data.spendWho)?this.data.spendWho:'all';
     const flowKind=this.data.flowKind==='income'?'income':'expense';
     const expList=rangeExpenses||stats.expenses;
@@ -257,39 +251,53 @@ module.exports={
     const pieNote = familyPie.slices.length && totalDebt ? '按正资产 ' + familyPie.totalText + ' 计算占比，另含负债 ' + cash(totalDebt) : '';
     this.familyPieSlices = familyPie.slices;
     const pieVersion = this.familyPieVersion = (this.familyPieVersion || 0) + 1;
+    return {
+      data: {
+        flowKind,spendWho:who,spendPie:flowView.pie,spendCategories:flowView.rows,spendTotal:flowView.total,
+        whoExpense:cash(whoExpenseCents),whoIncome:cash(whoIncomeCents),whoNet:cash(whoIncomeCents-whoExpenseCents),
+        categoryDetail:null,
+        liveFunds: hasLive ? {
+          total: cash(liveTotal),
+          summary: groups.map(g => g.title + ' ' + g.total).join(' · '),
+          groups,
+          providentTotal: cash(providentCents), providentRows,
+          members: memberLegacy,
+          debtTotal: cash(debtNet), debtRows,
+          pie: familyPie.slices.length ? familyPie : null, pieNote,
+        } : null,
+        role:book.coop?.roles?.[side]||'',selfName:names[side],partnerName:names[partner],
+        canPublish:m<=require('../../lib/engine').CashPlan.today().slice(0,7),
+        ownFunds:!!book.coop?.funds?.[m]?.[side],
+        ownAssets:!!book.coop?.assets?.[side],
+        dupes:pending.map(view),resolved:decisions.map(view),
+      },
+      afterPaint: () => {
+        if(this.data.viewTab==='assets'&&this.data.showLiveFunds&&familyPie.slices.length)this.paintFamilyPie(pieVersion);
+        if(this.data.viewTab==='report'&&this.spendPieSlices?.length)this.paintSpendPie(spendVersion);
+      },
+    };
+  },
+  updateFlowBreakdown(flowKind,who){
+    if(!this.book)return;
+    const names=this.flowMeta?.names||plan.labels(this.book);
+    const isMultiMonth=!!this.flowMeta?.isMultiMonth;
+    const expList=this.aggExpenses||[];
+    const recList=this.aggRecords||[];
+    const flowView=buildFlowBreakdown(expList,recList,flowKind,who);
+    const whoExpenseCents=expList.reduce((n,r)=>!r.payment||(who!=='all'&&r.payment.payer!==who)?n:n+r.amount,0);
+    const whoIncomeCents=recList.reduce((n,r)=>r.kind!=='receipt'||(who!=='all'&&r.owner!==who)?n:n+r.cents,0);
+    this.spendPieSlices=flowView.pie?.slices||[];
+    this.flowCatItems=flowView.byCat;
+    this.flowCatRows=flowView.rows;
+    this.flowMeta={flowKind,who,names,isMultiMonth};
+    const spendVersion=this.spendPieVersion=(this.spendPieVersion||0)+1;
+    const kindWord=flowKind==='income'?'收入':'支出';
+    this.spendPieTitle=who==='all'?'合计'+kindWord:names[who]+kindWord;
     this.setData({
       flowKind,spendWho:who,spendPie:flowView.pie,spendCategories:flowView.rows,spendTotal:flowView.total,
       whoExpense:cash(whoExpenseCents),whoIncome:cash(whoIncomeCents),whoNet:cash(whoIncomeCents-whoExpenseCents),
       categoryDetail:null,
-      liveFunds: hasLive ? {
-        total: cash(liveTotal),
-        summary: groups.map(g => g.title + ' ' + g.total).join(' · '),
-        groups,
-        providentTotal: cash(providentCents), providentRows,
-        members: memberLegacy,
-        debtTotal: cash(debtNet), debtRows,
-        pie: familyPie.slices.length ? familyPie : null, pieNote,
-      } : null,
-      worthTotal:worth?cash(worth.total.cents):'',worthCommon:worth?cash(worth.common.cents):'',
-      worthAsOf:last?sheets[last].day:'',worthStale:!!last&&last!==m,
-      role:book.coop?.roles?.[side]||'',selfName:names[side],partnerName:names[partner],
-      canPublish:m<=require('../../lib/engine').CashPlan.today().slice(0,7),
-      ownFunds:!!book.coop?.funds?.[m]?.[side],
-      channelReports:[side,partner].flatMap(k=>{
-        const report=book.coop?.funds?.[m]?.[k];
-        if(!report)return [];
-        return [{side:k,owner:names[k],day:report.day,total:cash(report.list.reduce((n,x)=>n+x.balance,0)),
-          rows:report.list.map(a=>({name:a.name,balance:cash(a.balance),income:cash(a.income),expense:cash(a.expense),
-            refund:cash(a.refund),incoming:cash(a.incoming),outgoing:cash(a.outgoing)}))}];
-      }),
-      sharedAssets,ownAssets:!!assets[side],assetsSum:sharedAssets.length===2?cash(assets.a.cents+assets.b.cents):'',
-      insightsRows:this.data.showSummary?summary(book,m,this.data.summaryAnnual):[],
-      dupes:pending.map(view),resolved:decisions.map(view),canSave:cash(require('../../lib/saving-budget').available(budget)),
-      funds:lines.map(x=>({key:x.key,name:x.name,canStop:book.self===x.author,due:x.next===m,
-        current:x.paid?'已付 · 抵回 '+cash(x.release):'预留 '+cash(x.amount),
-        sub:names[x.payer]+' · '+x.next+' 到期 '+cash(x.cents)}))
     },()=>{
-      if(this.data.viewTab==='assets'&&this.data.showLiveFunds&&familyPie.slices.length)this.paintFamilyPie(pieVersion);
       if(this.data.viewTab==='report'&&this.spendPieSlices?.length)this.paintSpendPie(spendVersion);
     });
   },
@@ -304,14 +312,12 @@ module.exports={
   pickFlowKind(e){
     const flowKind=e.currentTarget.dataset.kind;
     if(!flowKind||flowKind===this.data.flowKind||!this.book)return;
-    this.setData({flowKind,categoryDetail:null});
-    this.paint(this.book);
+    this.updateFlowBreakdown(flowKind,this.data.spendWho||'all');
   },
   pickSpendWho(e){
     const who=e.currentTarget.dataset.who;
     if(!who||who===this.data.spendWho||!this.book)return;
-    this.setData({spendWho:who,categoryDetail:null});
-    this.paint(this.book);
+    this.updateFlowBreakdown(this.data.flowKind||'expense',who);
   },
   openCategoryDetail(e){
     const name=e.currentTarget.dataset.name;
@@ -507,7 +513,8 @@ module.exports={
     });
   },
   setPayment(e){
-    const fund=this.funds.find(x=>x.key===e.currentTarget.dataset.key);
+    const lines=this.funds||plan.budget(this.book,this.data.month,family.report(this.book,this.data.month)).lines;
+    const fund=lines.find(x=>x.key===e.currentTarget.dataset.key);
     if(!fund)return;
     const paid=family.report(this.book,this.data.month).expenses.filter(r=>r.kind==='expense'&&
       (fund.payer==='joint'||fund.payer===r.payer));

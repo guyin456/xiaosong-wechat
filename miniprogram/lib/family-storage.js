@@ -36,7 +36,14 @@ function save(book) {
 }
 async function receive(request, action, args = {}, current) {
   const delta = !!(current?.blocks && action === 'familyChange');
-  const head = await request(action, { ...args, paged: true, delta });
+  const canSkipPage = !!(action === 'familyGet' && current?.blocks && !current.archived &&
+    current.id && Number.isInteger(current.revision) && !args.knownId);
+  let head = await request(action, {
+    ...args,
+    paged: true,
+    delta,
+    ...(canSkipPage && { knownId: current.id, knownRevision: current.revision }),
+  });
   if (!head || !Number.isInteger(head.pages)) return head;
   // Always revalidate membership. Only reuse pages of the same verified
   // snapshot. Preferences and pending invitations come from the fresh header.
@@ -44,7 +51,12 @@ async function receive(request, action, args = {}, current) {
       head.id && head.id === current.id && head.self === current.self && head.paired === current.paired &&
       Number.isInteger(head.revision) && head.revision === current.revision &&
       current.blocks.length === head.pages && current.items.length === head.count) {
-    return {...head,blocks:current.blocks,items:current.items};
+    const { unchanged, ...cleanHead } = head;
+    return { ...cleanHead, blocks: current.blocks, items: current.items };
+  }
+  if (head.unchanged && action === 'familyGet') {
+    head = await request(action, { ...args, paged: true, delta: false });
+    if (!head || !Number.isInteger(head.pages)) return head;
   }
   const blocks = delta && head.id === current.id && head.revision === current.revision + 1
     ? current.blocks.slice() : [];

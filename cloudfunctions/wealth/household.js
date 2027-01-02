@@ -130,7 +130,9 @@ async function syncNote(tx, scope, target, previous, next, AppError) {
   return preference(link);
 }
 
-function familyActions(storage, scope, budget, AppError) {
+function familyActions(storage, scope, budget, AppError, fast = {}) {
+  const reader = fast.base || storage;
+  const checkIdentity = fast.guard || (() => Promise.resolve());
   function check(value, message, code) {
     if (!value) throw new AppError(message, code);
   }
@@ -188,7 +190,30 @@ function familyActions(storage, scope, budget, AppError) {
     });
   }
   return {
-    familyGet(event = {}) { return operate(event); },
+    async familyGet(event = {}) {
+      const guardPromise = checkIdentity();
+      const linkPromise = reader.get(member(scope)).catch(err => ({ __readErr: err }));
+      await guardPromise;
+      const link = await linkPromise;
+      if (link?.__readErr) throw link.__readErr;
+      if (!link?.id) return null;
+      const book = await reader.get(record(link.id));
+      check(book && book.members.includes(scope), '家庭关系已变更，请刷新。', 'MEMBERSHIP');
+      const paged = event.paged === true;
+      const totalPages = book.pages ?? Math.ceil((book.items || []).length / SIZE);
+      const totalCount = book.count ?? (book.items || []).length;
+      if (paged && !book.archived && event.knownId === book.id &&
+          Number.isInteger(event.knownRevision) && event.knownRevision === book.revision) {
+        return {
+          ...present(book, { pages: totalPages, page: 0, count: totalCount, items: [] }),
+          unchanged: true,
+          sync: preference(link),
+        };
+      }
+      const parts = partition(book, reader);
+      const content = await parts.read(paged);
+      return { ...present(book, content), sync: preference(link) };
+    },
     familyPreference(event) {
       return storage.transaction(async tx => {
         const link = await tx.get(member(scope));
@@ -244,25 +269,27 @@ function familyActions(storage, scope, budget, AppError) {
         });
         const next = { day, list, ...(debts.length && { debts }) };
         const prev = book.coop?.live?.[side];
-        if (JSON.stringify(prev) === JSON.stringify(next)) return { synced: true, changed: false };
+        if (JSON.stringify(prev) === JSON.stringify(next)) return { synced: true, changed: false, live: book.coop?.live || null };
         const live = { ...(book.coop?.live || {}), [side]: next };
         book.coop = { ...(book.coop || {}), live };
         await tx.put(record(book.id), book);
-        return { synced: true, changed: true };
+        return { synced: true, changed: true, live };
       });
     },
     async familyPage(event) {
-      return storage.transaction(async (tx) => {
-        const link = await tx.get(event.archived === true ? 'ha-' + scope : member(scope));
-        check(link?.id && link.id === event.id, '家庭账本已切换。', 'MEMBERSHIP');
-        const book = await tx.get(record(link.id));
-        check(book && (event.archived === true ? !book.members.length : book.members.includes(scope)),
-          '你已不在这个家庭账本中。', 'MEMBERSHIP');
-        check(book.revision === event.revision, '记录已更新，请刷新后重试。', 'CONFLICT');
-        check(Number.isSafeInteger(event.page) && event.page >= 0 &&
-          event.page < (book.pages ?? Math.ceil(book.items.length / SIZE)), '分页无效。');
-        return partition(book, tx).read(true, event.page);
-      });
+      const guardPromise = checkIdentity();
+      const linkPromise = reader.get(event.archived === true ? 'ha-' + scope : member(scope)).catch(err => ({ __readErr: err }));
+      await guardPromise;
+      const link = await linkPromise;
+      if (link?.__readErr) throw link.__readErr;
+      check(link?.id && link.id === event.id, '家庭账本已切换。', 'MEMBERSHIP');
+      const book = await reader.get(record(link.id));
+      check(book && (event.archived === true ? !book.members.length : book.members.includes(scope)),
+        '你已不在这个家庭账本中。', 'MEMBERSHIP');
+      check(book.revision === event.revision, '记录已更新，请刷新后重试。', 'CONFLICT');
+      check(Number.isSafeInteger(event.page) && event.page >= 0 &&
+        event.page < (book.pages ?? Math.ceil(book.items.length / SIZE)), '分页无效。');
+      return partition(book, reader).read(true, event.page);
     },
     async familyCreate(event) {
       let initial = family.empty();

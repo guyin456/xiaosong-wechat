@@ -171,12 +171,17 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
   const api = {
     async session(event = {}) {
       if (event.expected && event.expected !== scope) throw new AppError('微信身份已切换，请手动连接自己的账本。', 'AUTH');
-      const uid = await identity.touch('session', event);
+      const startup = event.sync === 1 && storage.countBills;
+      const touchPromise = identity.touch('session', event);
+      const readsPromise = startup ? Promise.all([
+        getPlan(), api.getJournal({paged:event.journalVersion===2}), storage.countBills(prefix).catch(() => null), storage.get(updateId), storage.get('hm-'+scope),
+      ]).catch(err => ({ __readErr: err })) : null;
+      const uid = await touchPromise;
       const session = { scope, uid, aiEnabled: !!model.key, catalogSync:true, expenseCategory:true, categoryOrder:true, journalVersion:2, fundsVersion:1 };
-      if (event.sync === 1 && storage.countBills) {
-        const [page, notes, count, updates, household] = await Promise.all([
-          getPlan(), api.getJournal({paged:event.journalVersion===2}), storage.countBills(prefix).catch(() => null), storage.get(updateId), storage.get('hm-'+scope),
-        ]);
+      if (readsPromise) {
+        const res = await readsPromise;
+        if (res?.__readErr) throw res.__readErr;
+        const [page, notes, count, updates, household] = res;
         session.startup = {page,notes,count,family:preference(household),version:updates?.version || 0,changes:updates?.changes || []};
       }
       return session;
@@ -434,7 +439,7 @@ function service(raw, appid, openid, env = {}, actor = '', action = '') {
     },
   };
   const files = require('./files').fileActions(storage, scope, importBills, budget, AppError);
-  const actions = { ...pages.actions(storage,scope,actor,AppError), ...api, ...files, ...familyActions(storage, scope, budget, AppError) };
+  const actions = { ...pages.actions(storage,scope,actor,AppError), ...api, ...files, ...familyActions(storage, scope, budget, AppError, { base, guard: () => identity.guard(base, actor, false) }) };
   const activity = new Set(['familyCreate', 'familyJoin', 'familyLeave', 'familyApprove', 'familyForget', 'familyInvite']);
   const reads = new Set(['getJournalPart','getPlan', 'getJournal', 'listBills', 'ask', 'fileFinish', 'fileBatch', 'filePart']);
   for (const [name, original] of Object.entries(actions)) {

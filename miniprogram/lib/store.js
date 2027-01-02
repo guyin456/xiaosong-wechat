@@ -13,12 +13,16 @@ let actor = '', generation = 0, chatVersion = 0;
 let personalOnly=false,fundsVersion=0;
 function startPersonal(){
   personalOnly=true;
+  clearMemo();
   if(snapshot&&active==='device')device();
   context();
 }
 let active = 'device',
   connected = false,
-  snapshot = null;
+  snapshot = null,
+  notebookCache = null,
+  ledgerCache = null;
+function clearMemo() { notebookCache = ledgerCache = null; }
 function read(key, fallback) {
   if (active !== 'device' && !connected && key.startsWith(active + '-')) return fallback;
   const value = wx.getStorageSync(PREFIX + key);
@@ -37,15 +41,20 @@ function context() {
 }
 function ledger() {
   context();
+  if (ledgerCache && ledgerCache.scope === active && ledgerCache.connected === connected) return ledgerCache.entries;
   const index = read(active + '-ledger', {});
-  return Object.keys(index).flatMap((month) => read(active + '-batch-' + index[month], []));
+  const entries = Object.keys(index).flatMap((month) => read(active + '-batch-' + index[month], []));
+  if (active === 'device' || connected) ledgerCache = { scope: active, connected, entries };
+  return entries;
 }
 function notebook() {
   context();
+  if (notebookCache && notebookCache.scope === active && notebookCache.connected === connected) return notebookCache.book;
   const book=readNotes(active)||journal.empty();
   if(personalOnly&&active!=='device')book.catalog={...(book.catalog||journal.emptyCatalog()),preset:'couple'};
   const legacy=read(active+'-jar-choices',null);
   if(legacy)book.tools={...book.tools,pins:{...legacy,...book.tools?.pins}};
+  if (active === 'device' || connected) notebookCache = { scope: active, connected, book };
   return book;
 }
 function readNotes(scope){
@@ -71,6 +80,7 @@ function writeNotes(scope,book){
   }
   const keep=new Set(blocks);
   for(const id of old)if(!keep.has(id))wx.removeStorageSync(PREFIX+scope+'-jp-'+id);
+  if (scope === active) notebookCache = null;
 }
 async function saveNotes(next,old,family){
   const action=family?'saveFamilyNote':'saveJournal';
@@ -99,11 +109,11 @@ async function saveNotes(next,old,family){
   return family?{...response,journal:saved}:saved;
 }
 async function downloadNotes(head,credentials,attempt,scope){
-  if(!head?.pages)return head;
+  if(!head?.pages)return { notes: head, fromLocal: false };
   const local=wx.getStorageSync(PREFIX+scope+'-journal');
   if(local?.blocks?.length===head.pages&&head.revision===local.revision&&
       wx.getStorageSync(PREFIX+scope+'-uid')===credentials.actor){
-    try{return parts.join(local.blocks.map(id=>wx.getStorageSync(PREFIX+scope+'-jp-'+id)),head.revision)}catch{}
+    try{return { notes: parts.join(local.blocks.map(id=>wx.getStorageSync(PREFIX+scope+'-jp-'+id)),head.revision), fromLocal: true }}catch{}
   }
   const chunks=[];
   for(let i=0;i<head.pages;i+=3){
@@ -111,7 +121,7 @@ async function downloadNotes(head,credentials,attempt,scope){
     chunks.push(...await Promise.all(Array.from({length:Math.min(3,head.pages-i)},(_,j)=>
       request('getJournalPart',{...credentials,i:i+j,revision:head.revision}))));
   }
-  return parts.join(chunks,head.revision);
+  return { notes: parts.join(chunks,head.revision), fromLocal: false };
 }
 let checked = null, openedRows = null;
 function checkedLedger() {
@@ -167,30 +177,126 @@ function verifiedHome(scope,uid,info,index) {
     Array.isArray(view.recent) && [view.netValue,view.income,view.balance].every(v=>typeof v==='string')
     ? {today,view} : null;
 }
-let writingNotes = false, currentFamily = null, familySnapshot = null, lastFundsStamp = '';
-function cachedFamily() { return connected && currentFamily?.id === familySnapshot?.id ? familySnapshot : null; }
+let writingNotes = false, currentFamily = null, familySnapshot = null, lastFundsStamp = '', lastFamilyLive = null, fundsLiveSeq = 0;
+function removeFamilyCache(scope) {
+  if (!scope || scope === 'device' || scope === 'signed-out') return;
+  try {
+    const key = PREFIX + scope + '-family';
+    const old = wx.getStorageSync(key);
+    if (Array.isArray(old?.blockIds)) {
+      for (const id of old.blockIds) wx.removeStorageSync(PREFIX + scope + '-fp-' + id);
+    }
+    wx.removeStorageSync(key);
+  } catch {}
+}
+function writeFamilyCache(scope, uid, book) {
+  if (!scope || !uid || scope === 'device' || !book?.id || book.archived || !Array.isArray(book.blocks)) return;
+  const key = PREFIX + scope + '-family';
+  const created = [];
+  try {
+    const old = wx.getStorageSync(key);
+    const oldIds = Array.isArray(old?.blockIds) ? old.blockIds : [];
+    const blockIds = [];
+    const nonce = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    const count = Array.isArray(book.items) ? book.items.length : (book.count || 0);
+    const canReuseBlocks = old?.uid === uid && old?.id === book.id && old?.revision === book.revision &&
+      old?.count === count && oldIds.length === book.blocks.length;
+    for (let i = 0; i < book.blocks.length; i++) {
+      if (canReuseBlocks && oldIds[i] && Array.isArray(wx.getStorageSync(PREFIX + scope + '-fp-' + oldIds[i]))) {
+        blockIds.push(oldIds[i]);
+        continue;
+      }
+      const id = nonce + '-' + i;
+      wx.setStorageSync(PREFIX + scope + '-fp-' + id, book.blocks[i]);
+      blockIds.push(id);
+      created.push(id);
+    }
+    wx.setStorageSync(key, {
+      v: 1, uid, id: book.id, revision: book.revision, self: book.self, paired: !!book.paired,
+      pending: book.pending || '', goal: book.goal || null,
+      ...(book.coop && { coop: book.coop }), ...(book.events && { events: book.events }),
+      ...(book.jars && { jars: book.jars }), ...(book.views && { views: book.views }),
+      pages: book.blocks.length, count: Array.isArray(book.items) ? book.items.length : (book.count || 0),
+      ...(book.sync && { sync: book.sync }), blockIds,
+    });
+    const keep = new Set(blockIds);
+    for (const id of oldIds) if (!keep.has(id)) wx.removeStorageSync(PREFIX + scope + '-fp-' + id);
+  } catch {
+    for (const id of created) wx.removeStorageSync(PREFIX + scope + '-fp-' + id);
+  }
+}
+function readFamilyCache(scope, uid, familyId) {
+  if (!scope || !uid || !familyId || scope === 'device') return null;
+  try {
+    const saved = wx.getStorageSync(PREFIX + scope + '-family');
+    if (!saved || saved.v !== 1 || saved.uid !== uid || saved.id !== familyId ||
+        !Number.isInteger(saved.revision) || !Array.isArray(saved.blockIds) ||
+        saved.blockIds.length !== saved.pages) return null;
+    const blocks = [];
+    for (const id of saved.blockIds) {
+      const part = wx.getStorageSync(PREFIX + scope + '-fp-' + id);
+      if (!Array.isArray(part)) return null;
+      blocks.push(part);
+    }
+    const items = blocks.flat();
+    if (items.length !== saved.count) return null;
+    return {
+      id: saved.id, revision: saved.revision, self: saved.self, paired: !!saved.paired,
+      pending: saved.pending || '', goal: saved.goal || null,
+      ...(saved.coop && { coop: saved.coop }), ...(saved.events && { events: saved.events }),
+      ...(saved.jars && { jars: saved.jars }), ...(saved.views && { views: saved.views }),
+      pages: saved.pages, page: 0, count: saved.count,
+      ...(saved.sync && { sync: saved.sync }), blocks, items,
+    };
+  } catch { return null; }
+}
+function cachedFamily() {
+  if (!connected || !currentFamily?.id) return null;
+  if (familySnapshot && familySnapshot.id === currentFamily.id) return familySnapshot;
+  if (actor && active !== 'device') {
+    const diskBook = readFamilyCache(active, actor, currentFamily.id);
+    if (diskBook) {
+      familySnapshot = diskBook;
+      return familySnapshot;
+    }
+  }
+  return null;
+}
 function cacheFamily(book,owner) {
-  if (connected && owner === active && !book.archived && book.blocks && book.id === currentFamily?.id)
+  if (connected && owner === active && !book.archived && book.blocks && book.id === currentFamily?.id) {
+    const same = familySnapshot && familySnapshot.id === book.id &&
+      familySnapshot.revision === book.revision &&
+      familySnapshot.blocks === book.blocks &&
+      JSON.stringify(familySnapshot.coop) === JSON.stringify(book.coop) &&
+      JSON.stringify(familySnapshot.sync) === JSON.stringify(book.sync);
     familySnapshot = book;
+    if (!same && actor && owner !== 'device') writeFamilyCache(owner, actor, book);
+  }
 }
 function familyLink() { return connected ? currentFamily : null; }
 function rememberFamily(link, owner) {
   if (connected && owner === active) {
     if(JSON.stringify(currentFamily)!==JSON.stringify(link)) { home=checked=null; lastFundsStamp=''; }
     currentFamily = link || null;
-    if (!link || link.id !== familySnapshot?.id) familySnapshot = null;
+    if (!link || link.id !== familySnapshot?.id) {
+      familySnapshot = null;
+      if (!link || link.id !== lastFamilyLive?.id) lastFamilyLive = null;
+      if (!link) removeFamilyCache(owner);
+    }
   }
 }
 const hasFunds = book => Object.keys(book.tools?.accounts || {}).length || Object.keys(book.tools?.debts || {}).length;
-let fundsQueue = Promise.resolve();
+let fundsQueue = Promise.resolve(), fundsPending = 0;
 function syncFamilyFunds(force = false, clearLast = false) {
   // A slow response to an earlier switch must not overwrite a newer balance.
   const scope = active, familyId = currentFamily?.id;
-  const job = fundsQueue.then(() => {
-    if (scope !== active || familyId !== currentFamily?.id) return false;
-    return publishFamilyFunds(force,clearLast);
-  });
-  fundsQueue = job.catch(() => {});
+  const exec = () => {
+    if (scope !== active || familyId !== currentFamily?.id) return Promise.resolve(false);
+    return publishFamilyFunds(force, clearLast);
+  };
+  const job = fundsPending > 0 ? fundsQueue.then(exec) : exec();
+  fundsPending++;
+  fundsQueue = job.catch(() => {}).finally(() => { fundsPending--; });
   return job;
 }
 async function publishFamilyFunds(force,clearLast) {
@@ -213,7 +319,18 @@ async function publishFamilyFunds(force,clearLast) {
   const res = await request('familySyncFunds', { id: familyId, day: today, list, debts });
   if (scope === active && currentFamily?.id === familyId && res?.synced) {
     lastFundsStamp = stamp;
-    if (res.changed) familySnapshot = null;
+    if (res.changed) {
+      if (res.live) {
+        lastFamilyLive = { id: familyId, live: res.live };
+        fundsLiveSeq++;
+      }
+      if (res.live && familySnapshot && familySnapshot.id === familyId) {
+        familySnapshot = { ...familySnapshot, coop: { ...(familySnapshot.coop || {}), live: res.live } };
+        if (actor && scope !== 'device') writeFamilyCache(scope, actor, familySnapshot);
+      } else {
+        familySnapshot = null;
+      }
+    }
   }
   return !!res?.changed;
 }
@@ -241,6 +358,7 @@ async function updateJournal(change, expectedRevision, expectedScope, family) {
         const result = await saveNotes(next,old,family);
         rememberFamily(result.family,scope);
         familySnapshot=null;
+        removeFamilyCache(scope);
         saved = result.journal;
       } else if (connected) {
         // During the client rollout an older cloud function still syncs the base journal.
@@ -335,6 +453,7 @@ function saveLedger(entries) {
     write(active + '-ledger', swap);
     ledgerRevision++;
     home = checked = openedRows = null;
+    ledgerCache = (active === 'device' || connected) ? { scope: active, connected, entries: entries.slice() } : null;
   } catch (e) {
     for (const doc of Object.values(swap)) wx.removeStorageSync(PREFIX + active + '-batch-' + doc);
     throw e;
@@ -377,6 +496,7 @@ function appendMigration(entries,added,batch,offset) {
     rememberImport(batch,added,offset);
     ledgerRevision++;
     home = checked = openedRows = null;
+    ledgerCache = null;
   } catch (err) {
     wx.removeStorageSync(PREFIX + active + '-batch-' + id);
     throw err;
@@ -509,6 +629,7 @@ function installBills(entries, info, dirty) {
   }
   home = checked = null;
   openedRows = entries;
+  ledgerCache = (active === 'device' || connected) ? { scope: active, connected, entries } : null;
 }
 async function refreshInBackground(credentials,attempt,info,minimum) {
   try {
@@ -522,6 +643,7 @@ async function refreshInBackground(credentials,attempt,info,minimum) {
       connected = false;
       actor = '';
       home = checked = openedRows = null;
+      clearMemo();
       snapshot = {profile:null,revision:0};
       syncMessage = '请重新验证微信身份。';
     } else syncMessage = '显示上次同步的流水，下拉重试';
@@ -552,7 +674,7 @@ async function connect(enroll = false, expected = '', forceDownload = false) {
   const info = session.startup;
   const [page, header] = info ? [info.page,info.notes] :
     await Promise.all([request('getPlan', credentials), request('getJournal', {...credentials,paged:true})]);
-  const notes=await downloadNotes(header,credentials,attempt,scope);
+  const { notes, fromLocal } = await downloadNotes(header,credentials,attempt,scope);
   assertAttempt(attempt);
   const cache = await verifiedCache(scope,credentials.actor,info,attempt,
     !connected && active===scope && !!expected && session.catalogSync===true);
@@ -567,30 +689,37 @@ async function connect(enroll = false, expected = '', forceDownload = false) {
   actor = credentials.actor;
   connected = true;
   home = checked = openedRows = null;
+  clearMemo();
   try {
     const priorUid = read(scope + '-uid', '');
     if (priorUid && priorUid !== actor) purge(scope);
-    let priorNotes;
-    try{priorNotes=readNotes(scope)}catch{priorNotes=null}
+    let priorNotes = null;
+    if (fromLocal && priorUid === actor) priorNotes = notes;
+    else { try{priorNotes=readNotes(scope)}catch{priorNotes=null} }
     const localCatalog = priorNotes?.catalog;
     catalogSync = session.catalogSync === true;
     let cachedNotes = !notes.catalog && localCatalog ? { ...notes, catalog:localCatalog } : notes;
     if (notes.catalog && !notes.catalog.order && localCatalog?.order)
       cachedNotes={...notes,catalog:{...notes.catalog,order:localCatalog.order}};
-    const validated = journal.validate(cachedNotes);
+    const validated = fromLocal && cachedNotes === notes ? notes : journal.validate(cachedNotes);
     const cached = read(scope + '-profile', {});
     snapshot = { profile: page.profile, starter: starterFrom(page.starter), revision: page.revision, composer: cached.composer || '' };
     if (cached.agent?.baseRevision === page.revision) snapshot.agent = cached.agent;
-    if (defer) openedRows = entries;
-    else installBills(entries,info,!reuse || cache.dirty);
+    if (defer) {
+      openedRows = entries;
+      ledgerCache = { scope: active, connected: true, entries };
+    } else installBills(entries,info,!reuse || cache.dirty);
     if (cache?.summary) home=cache.summary;
-    if (!priorNotes || priorNotes.revision !== validated.revision || !info ||
-        JSON.stringify(priorNotes) !== JSON.stringify(validated)) writeNotes(scope,validated);
+    const notesUnchanged = priorNotes && priorUid === actor && info && cachedNotes === notes &&
+      (fromLocal || (priorNotes.revision > 0 && priorNotes.revision === validated.revision));
+    if (!notesUnchanged && (!priorNotes || priorNotes.revision !== validated.revision || !info ||
+        JSON.stringify(priorNotes) !== JSON.stringify(validated))) writeNotes(scope,validated);
     if (JSON.stringify(cached) !== JSON.stringify(snapshot)) write(scope + '-profile',snapshot);
     if (priorUid !== actor) write(scope + '-uid',actor);
     if (read('last-account','') !== scope) write('last-account',scope);
     familySnapshot = null;
     currentFamily = info?.family || null;
+    if (!currentFamily) removeFamilyCache(scope);
     expenseCategory=session.expenseCategory===true;
     orderSync=session.categoryOrder===true;
     journalVersion=session.journalVersion||0;
@@ -600,6 +729,7 @@ async function connect(enroll = false, expected = '', forceDownload = false) {
   } catch (e) {
     ({ active, snapshot, connected, actor, catalogSync } = previous);
     home = checked = openedRows = null;
+    clearMemo();
     throw e;
   }
   if (defer) background = refreshInBackground(credentials,attempt,info,minimum);
@@ -610,6 +740,7 @@ async function connect(enroll = false, expected = '', forceDownload = false) {
 function keys() { return wx.getStorageInfoSync?.().keys || []; }
 function purge(scope) {
   if (!/^wx-[0-9a-f]{32}$/.test(scope) && scope !== 'device') return;
+  clearMemo();
   const prefix = PREFIX + scope + '-';
   const pending = wx.getStorageSync(prefix + 'qing-job');
   if (pending?.id && Number.isSafeInteger(pending.total))
@@ -623,8 +754,9 @@ function purge(scope) {
   wx.removeStorageSync('squirrel-wallet-' + scope);
 }
 function device() {
-  currentFamily = familySnapshot = null;
+  currentFamily = familySnapshot = lastFamilyLive = null;
   background = reconnecting = home = checked = openedRows = null;
+  clearMemo();
   syncMessage = '';
   generation++;
   chatVersion++;
@@ -994,6 +1126,7 @@ async function purgeBefore(cutoff = '2027-01-01', onProgress) {
         removedFamily += res.removed || 0;
         if (res.sync !== undefined) rememberFamily(res.sync, scope);
         familySnapshot = null;
+        removeFamilyCache(scope);
         done = res.done !== false;
       }
     }
@@ -1032,12 +1165,15 @@ async function purgeBefore(cutoff = '2027-01-01', onProgress) {
 }
 function deviceDraft() {
   context();
-  const was = active;
+  const was = active, savedNotes = notebookCache, savedLedger = ledgerCache;
   active = 'device';
+  notebookCache = ledgerCache = null;
   try {
     return { profile: read('device-profile', {}).profile, starter: read('device-profile', {}).starter || null, entries: ledger(), journal: notebook() };
   } finally {
     active = was;
+    notebookCache = savedNotes;
+    ledgerCache = savedLedger;
   }
 }
 module.exports = {
@@ -1052,6 +1188,8 @@ module.exports = {
   orderLocalOnly: () => connected && !orderSync,
   canSuggestCategory: () => connected && expenseCategory,
   updateJournal, familyLink, rememberFamily, cachedFamily, cacheFamily, syncFamilyFunds,
+  familyLiveSeq: () => fundsLiveSeq,
+  latestFamilyLive: (id) => (connected && id && lastFamilyLive?.id === id ? lastFamilyLive.live : null),
   mergeJournal,
   failedDraft, lastSync:()=>connected?lastSync:0,
   jarChoices,

@@ -64,7 +64,16 @@ Page({
     return { title: '小松账本 · 一起记，一起存', path: '/pages/home/index' };
   },
   onShow() {
-    if (this.scope !== store.agentScope() || this.book?.id) this.setData({ready:false});
+    const owner = store.agentScope();
+    if (this.scope !== owner) {
+      this.setData({ ready: false });
+      this._paintStamp = '';
+    } else if (this.data.enabled && !store.status().signedOut) {
+      const cached = (!this.book?.archived && this.book?.id ? this.book : null) || store.cachedFamily();
+      if (cached && (!this.data.ready || this.book !== cached)) {
+        this.paint(cached);
+      }
+    }
     return this.refresh();
   },
   onHide() {
@@ -93,6 +102,7 @@ Page({
       this.setData({editingRole:false,roleDraft:'',ready:false,invite:'',code:'',challenge:'',joining:false,manage:false});
       this.clearDraft();
       this.book = this.imported = null;
+      this._paintStamp = '';
     }
     this.closeFunds();
     this.scope = owner;
@@ -104,14 +114,27 @@ Page({
       }
       try {
         await store.ensureOnline();
-        await store.syncFamilyFunds().catch(() => {});
-        remote = await disk.receive(store.request, 'familyGet', {},store.cachedFamily());
+        const cached = store.cachedFamily();
+        if (cached && !this.data.ready) this.paint(cached);
+        const hadLink = !!store.familyLink()?.id;
+        const seqBefore = store.familyLiveSeq();
+        const syncPromise = hadLink ? store.syncFamilyFunds().catch(() => false) : Promise.resolve(false);
+        const [fetched, syncedEarly] = await Promise.all([
+          disk.receive(store.request, 'familyGet', {}, cached),
+          syncPromise,
+        ]);
+        remote = fetched;
         if (owner !== store.agentScope()) throw new Error('账本已切换，请重新打开。');
         store.rememberFamily(remote?.sync,owner);
-        if (remote?.id && remote.sync?.autoFunds !== false &&
+        let synced = syncedEarly;
+        if (!hadLink && remote?.id && remote.sync?.autoFunds !== false &&
             (Object.keys(store.notebook().tools?.accounts || {}).length || Object.keys(store.notebook().tools?.debts || {}).length)) {
-          const synced = await store.syncFamilyFunds().catch(() => false);
-          if (synced) remote = await disk.receive(store.request, 'familyGet', {}, null);
+          synced = await store.syncFamilyFunds().catch(() => false);
+        }
+        if ((synced || store.familyLiveSeq() !== seqBefore) && remote?.id) {
+          const freshLive = store.latestFamilyLive(remote.id) || store.cachedFamily()?.coop?.live;
+          if (freshLive) remote = { ...remote, coop: { ...(remote.coop || {}), live: freshLive } };
+          else remote = await disk.receive(store.request, 'familyGet', {}, remote);
         }
       }
       catch (e) {
@@ -119,13 +142,15 @@ Page({
         if (store.status().personalOnly||!['CLOSED','CLOSING'].includes(e.code)) throw e;
       }
     }
-    this.setData({ signedOut: false });
+    if (this.data.signedOut) this.setData({ signedOut: false });
     if (this.book?.id !== remote?.id) {
       this.clearDraft();
       this.setData({ invite: '', code: '', challenge: '', joining: false });
     }
-    if (remote?.paired) this.setData({ invite: '', incomingInvite: '', challenge: '', joining: false,manage:!!this.book?.paired && !!this.data.manage });
-    if (remote?.id) this.setData({ incomingInvite: '' });
+    if (remote?.paired && (this.data.invite || this.data.incomingInvite || this.data.challenge || this.data.joining || (!this.book?.paired && this.data.manage))) {
+      this.setData({ invite: '', incomingInvite: '', challenge: '', joining: false, manage: !!this.book?.paired && !!this.data.manage });
+    }
+    if (remote?.id && this.data.incomingInvite) this.setData({ incomingInvite: '' });
     if (remote?.id && !remote.paired && !this.data.invite && !remote.pending && !remote.archived) {
       try {
         const inv = await disk.receive(store.request, 'familyInvite', { id: remote.id, revision: remote.revision }, remote);
@@ -135,8 +160,27 @@ Page({
         }
       } catch {}
     }
-    this.paint(remote || unlinked());
+    const target = remote || unlinked();
+    const stamp = this.bookStamp(target);
+    if (this.data.ready && this._paintStamp === stamp) {
+      this.book = target;
+      if (target.sync && !target.archived) {
+        store.rememberFamily(target.sync, this.scope);
+        store.cacheFamily(target, this.scope);
+      }
+    } else {
+      this.paint(target);
+    }
     if (this.imported) this.prepareImport();
+  },
+  bookStamp(book) {
+    return (book.id || 'local') + '|' + (book.revision || 0) + '|' + (book.items?.length || 0) + '|' +
+      store.notebook().revision + '|' +
+      this.data.month + '|' + this.data.periodKey + '|' + this.data.rangeStart + '|' + this.data.rangeEnd + '|' +
+      (book.paired ? 1 : 0) + '|' + (book.pending || '') + '|' + (book.archived ? 1 : 0) + '|' +
+      JSON.stringify(book.coop || null) + '|' + JSON.stringify(book.sync || null) + '|' +
+      JSON.stringify(book.goal || null) + '|' + JSON.stringify(book.jars || null) + '|' +
+      (book.events?.length || 0);
   },
   prepareImport() {
     const entry = this.imported;
@@ -194,10 +238,10 @@ Page({
     const allocation=require('../../lib/jars').household(book,this.data.month,singleStats);
     const {summary,routes,routeKeys}=allocation;
     const historic=!!book.archived && !goal?.reviews;
-    const budget=require('../../lib/saving-budget').familyBudget(book,this.data.month,today,singleStats,allocation);
-    this.insights(book,singleStats,budget,agg.expenses,agg.records,isMultiMonth);
+    const budget=(goal || book.archived)?require('../../lib/saving-budget').familyBudget(book,this.data.month,today,singleStats,allocation):null;
+    const insight=this.insights(book,singleStats,agg.expenses,agg.records,isMultiMonth);
     const curve=this.curve=historic?savings.series(book,this.data.month,today)
-      :savings.progress(goal,this.data.month,today,{budget});
+      :goal?savings.progress(goal,this.data.month,today,{budget}):null;
     const received=agg.receipts.a+agg.receipts.b;
     const personalCatalog=store.notebook()?.catalog;
     const rows = agg.expenses.map((item) => {
@@ -248,13 +292,19 @@ Page({
           item.kind === 'income' ? '月收入计划' : item.kind === 'receipt' ? '收入' : '历史存入'].filter(Boolean).join(' · '),
       };
     }).reverse();
+    this.allRows = rows;
+    this.allRecords = allRecords;
+    this.aggExpenses = agg.expenses;
+    this.aggRecords = agg.records;
     const detailWho = ['all', self, partner].includes(this.data.detailWho) ? this.data.detailWho : 'all';
     const filteredRows = detailWho === 'all' ? rows : rows.filter((r) => r.actorSide === detailWho);
     const filteredRecords = detailWho === 'all' ? allRecords : allRecords.filter((r) => r.actorSide === detailWho);
     const start = this.offset || 0;
     const periodLabel = this.formatPeriodLabel(this.data.periodKey, months);
     const periodSpan = months.length > 1 ? months[0] + ' ~ ' + months[months.length - 1] + ' · 共 ' + months.length + ' 个月' : periodLabel;
+    this._paintStamp = this.bookStamp(book);
     this.setData({
+      ...insight.data,
       events:(book.events||[]).map(e=>({who:labels[e.side],what:e.what,
         note:[new Date(e.at).toLocaleDateString(),e.month,e.cents!=null?currency(e.cents):''].filter(Boolean).join(' · ')})),
       monthLabel:this.data.month.slice(0,4)+' 年 '+Number(this.data.month.slice(5))+' 月',
@@ -285,8 +335,28 @@ Page({
       })),
       rows: filteredRows.slice(start, start + 50),
       records: filteredRecords.slice(start, start + 50),
-    });
+    }, insight.afterPaint);
     this.drawCurve();
+  },
+  updateListSlice(extra = {}) {
+    const detailWho = extra.detailWho ?? this.data.detailWho;
+    const rows = this.allRows || [];
+    const allRecords = this.allRecords || [];
+    const filteredRows = detailWho === 'all' ? rows : rows.filter((r) => r.actorSide === detailWho);
+    const filteredRecords = detailWho === 'all' ? allRecords : allRecords.filter((r) => r.actorSide === detailWho);
+    const start = this.offset || 0;
+    this.setData({
+      ...extra,
+      detailWho,
+      first: start + 1,
+      hasPrev: start > 0,
+      hasExpenses: filteredRows.length > start + 50,
+      hasRecords: filteredRecords.length > start + 50,
+      rowCount: filteredRows.length,
+      recordCount: filteredRecords.length,
+      rows: filteredRows.slice(start, start + 50),
+      records: filteredRecords.slice(start, start + 50),
+    });
   },
   drawCurve() {
     wx.nextTick?.(()=>{});
@@ -339,8 +409,7 @@ Page({
     const detailWho = e.currentTarget.dataset.who;
     if (!detailWho || detailWho === this.data.detailWho || !this.book) return;
     this.offset = 0;
-    this.setData({ detailWho });
-    this.paint(this.book);
+    this.updateListSlice({ detailWho });
   },
   chooseName(e) {
     const name=e.currentTarget.dataset.name;
@@ -392,12 +461,11 @@ Page({
   },
   switchTab(event) {
     this.offset = 0;
-    this.setData({ tab: event.currentTarget.dataset.tab });
-    this.paint(this.book);
+    this.updateListSlice({ tab: event.currentTarget.dataset.tab });
   },
   flip(event) {
     this.offset = Math.max(0, (this.offset || 0) + Number(event.currentTarget.dataset.step));
-    this.paint(this.book);
+    this.updateListSlice();
     wx.pageScrollTo?.({ selector: '#details', duration: 120 });
   },
   events(){this.setData({showEvents:!this.data.showEvents})},

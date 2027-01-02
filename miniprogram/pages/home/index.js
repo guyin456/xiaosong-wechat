@@ -95,6 +95,7 @@ Page({
     const state = store.status();
     const today = CashPlan.today();
     if (state.cloud && !state.connected) {
+      this._lastView = null;
       this.chosen = '';
       this.resetRecent();
       this.setData({
@@ -118,6 +119,10 @@ Page({
     this.revision=store.notebook().revision;
     this.listToken=store.importToken(this.revision);
     this.recentIndex=view.recentPage;
+    if (!this.data.locked && this._lastView === view &&
+        this.data.cloud === state.cloud && this.data.syncing === state.syncing &&
+        this.data.syncMessage === state.syncMessage && !this.data.lockError) return;
+    this._lastView = view;
     this.setData({locked:false,signedOut:false,preview:null,lockError:'',cloud:state.cloud,syncing:state.syncing,syncMessage:state.syncMessage,...view});
   },
   async reconnect(refresh = false) {
