@@ -226,23 +226,30 @@ module.exports={
       });
     };
     const groups = [
-      { key: 'savings', title: '储蓄', color: tones.blue.mark, cents: savingsCents, total: cash(savingsCents),
+      { key: 'savings', title: '储蓄', color: tones.blue.mark, fill: tones.blue.fill, cents: savingsCents, total: cash(savingsCents),
+        posCents: savingsRows.reduce((n, x) => n + Math.max(0, x.cents), 0),
         share: fmtPct(savingsRows.reduce((n, x) => n + Math.max(0, x.cents), 0), posTotal),
         members: buildMembers(savingsRows),
         rows: savingsRows.map(x => ({ name: x.name, badge: x.owner, side: x.side, balance: x.balance, owed: x.cents < 0 })) },
-      { key: 'provident', title: '公积金', color: tones.apricot.mark, cents: providentCents, total: cash(providentCents),
+      { key: 'provident', title: '公积金', color: tones.apricot.mark, fill: tones.apricot.fill, cents: providentCents, total: cash(providentCents),
+        posCents: providentRows.reduce((n, x) => n + Math.max(0, x.cents), 0),
         share: fmtPct(providentRows.reduce((n, x) => n + Math.max(0, x.cents), 0), posTotal),
         members: buildMembers(providentRows),
         rows: providentRows.map(x => ({ name: x.name, badge: x.owner, side: x.side, balance: x.balance, owed: x.cents < 0 })) },
-      { key: 'daily', title: '日常流动', color: tones.mint.mark, cents: dailyCents, total: cash(dailyCents),
+      { key: 'daily', title: '日常流动', color: tones.mint.mark, fill: tones.mint.fill, cents: dailyCents, total: cash(dailyCents),
+        posCents: dailyRows.reduce((n, x) => n + Math.max(0, x.cents), 0),
         share: fmtPct(dailyRows.reduce((n, x) => n + Math.max(0, x.cents), 0), posTotal),
         members: buildMembers(dailyRows),
         rows: dailyRows.map(x => ({ name: x.name, badge: x.owner + (x.credit ? ' · 信用卡' : ''), side: x.side, balance: x.balance, owed: x.cents < 0 })) },
-      { key: 'debt', title: '外债', color: tones.violet.mark, cents: debtNet, total: cash(debtNet),
+      { key: 'debt', title: '外债', color: tones.violet.mark, fill: tones.violet.fill, cents: debtNet, total: cash(debtNet),
+        posCents: lentCents,
         share: fmtPct(lentCents, posTotal),
         members: buildMembers(debtRows, true),
         rows: debtRows.map(x => ({ name: x.name, badge: x.badge, side: x.side, balance: x.balance, owed: x.owed })) },
     ].filter(g => g.rows.length > 0);
+    const segments = posTotal > 0 ? groups.filter(g => g.posCents > 0).map(g => ({
+      key: g.key, title: g.title, color: g.fill, pct: Math.max(3, Math.round(g.posCents * 100 / posTotal)),
+    })) : [];
     const hasLive = groups.length > 0;
     const negAccounts = [...savingsRows, ...providentRows, ...dailyRows]
       .reduce((n, x) => n - Math.min(0, x.cents), 0);
@@ -259,7 +266,7 @@ module.exports={
         liveFunds: hasLive ? {
           total: cash(liveTotal),
           summary: groups.map(g => g.title + ' ' + g.total).join(' · '),
-          groups,
+          groups, segments,
           providentTotal: cash(providentCents), providentRows,
           members: memberLegacy,
           debtTotal: cash(debtNet), debtRows,

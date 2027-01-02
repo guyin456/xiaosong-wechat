@@ -43,22 +43,22 @@
       </view>
       <view class="stmt-body">
       <block wx:if="{{mode === '统计'}}">
-        <view class="sheet report-card">
-          <view class="row hero-caption"><text>支出 · {{summary.count}} 笔收支</text><text class="cmp-pill" wx:if="{{summary.comparison}}">{{summary.comparison}}</text></view>
+        <view class="brand-hero report-card">
+          <view class="row hero-kicker-row"><text class="hero-kicker">支出 · {{summary.count}} 笔收支</text><text class="cmp-pill" wx:if="{{summary.comparison}}">{{summary.comparison}}</text></view>
           <view class="hero-amount {{net.length > 11 ? 'compact' : ''}}">{{net}}</view>
-          <view class="hint breakdown-sub" wx:if="{{hasRefund}}">付款 {{spent}} · 退款 {{refunded}}</view>
+          <view class="breakdown-sub" wx:if="{{hasRefund}}">付款 {{spent}} · 退款 {{refunded}}</view>
           <view class="report-meta">
-            <view><text class="hint">收入</text><view class="amount">{{income}}</view></view>
-            <view><text class="hint">结余</text><view class="amount">{{summary.balance}}</view></view>
+            <view class="glass-tile"><view class="meta-cap"><view class="meta-dot dot-mint"></view>收入</view><view class="amount">{{income}}</view></view>
+            <view class="glass-tile"><view class="meta-cap"><view class="meta-dot dot-honey"></view>结余</view><view class="amount">{{summary.balance}}</view></view>
           </view>
         </view>
       </block>
       <block wx:else>
-      <view class="sheet compact-summary">
-        <view bindtap="mode" data-mode="统计" role="button"><view class="hint">支出 <view class="chevron"></view></view><view class="amount">{{net}}</view></view>
-        <view class="summary-col-right"><view class="hint">收入</view><view class="amount">{{income}}</view></view>
-        <view wx:if="{{hasRefund && mode !== '对账'}}" class="hint breakdown">付款 {{spent}} · 退款 {{refunded}}</view>
-        <view wx:if="{{mode === '对账'}}" class="hint breakdown">已配对 {{check.matched}} 笔 · 待核对 {{check.pending}} 笔{{check.duplicates ? ' · 已排重 ' + check.duplicates + ' 笔' : ''}}</view>
+      <view class="brand-hero compact-summary">
+        <view class="glass-tile summary-tile" bindtap="mode" data-mode="统计" role="button"><view class="meta-cap"><view class="meta-dot dot-coral"></view>支出 <view class="chevron"></view></view><view class="amount">{{net}}</view></view>
+        <view class="glass-tile summary-tile"><view class="meta-cap"><view class="meta-dot dot-mint"></view>收入</view><view class="amount">{{income}}</view></view>
+        <view wx:if="{{hasRefund && mode !== '对账'}}" class="breakdown">付款 {{spent}} · 退款 {{refunded}}</view>
+        <view wx:if="{{mode === '对账'}}" class="breakdown">已配对 {{check.matched}} 笔 · 待核对 {{check.pending}} 笔{{check.duplicates ? ' · 已排重 ' + check.duplicates + ' 笔' : ''}}</view>
       </view>
       </block>
       </view>
@@ -79,15 +79,18 @@
     </view>
     <block wx:if="{{mode === '对账'}}"><include src="./check.wxml"/></block>
     <block wx:elif="{{mode === '统计'}}">
-      <view wx:if="{{funds}}" class="sheet list-sheet">
-        <button class="menu-row" bindtap="funds">
-          <view>资金渠道 · 净资产<view class="hint">截至 {{funds.day}}{{funds.unassigned?' · '+funds.unassigned+' 笔待分配':''}}</view></view>
-          <view class="amount">{{funds.list.length?funds.total:'设置资金余额'}} <view class="chevron"/></view>
+      <view wx:if="{{funds}}" class="sheet funds-panel">
+        <button class="row funds-panel-head" bindtap="funds">
+          <view><view class="section-title">资金渠道 · 净资产</view><view class="hint">截至 {{funds.day}}{{funds.unassigned?' · '+funds.unassigned+' 笔待分配':''}}</view></view>
+          <view class="amount funds-total-val">{{funds.list.length?funds.total:'设置资金余额'}} <view class="chevron"/></view>
         </button>
-        <button class="menu-row channel-total" wx:for="{{funds.list}}" wx:key="id" bindtap="drill" data-kind="fund" data-key="{{item.id}}">
-          <view>{{item.name}}<view class="hint">收入 {{item.income}} · 支出 {{item.net}}</view></view>
-          <view class="amount">{{item.balance}} <view class="chevron"/></view>
-        </button>
+        <view wx:if="{{funds.list.length}}" class="channel-grid">
+          <button class="channel-tile" wx:for="{{funds.list}}" wx:key="id" bindtap="drill" data-kind="fund" data-key="{{item.id}}">
+            <view class="row channel-top"><text class="channel-name">{{item.name}}</text><view class="chevron"/></view>
+            <view class="channel-bal">{{item.balance}}</view>
+            <view class="channel-sub">收 {{item.income}} · 支 {{item.net}}</view>
+          </button>
+        </view>
       </view>
       <view class="sheet chart-sheet">
         <view class="row">
@@ -128,7 +131,7 @@
             <view class="row rank-title"><category-icon class="cat-icon" value="{{item.icon}}" label="{{item.key}}"/><view class="key-name">{{item.key}}<view class="row-note"><text class="swatch" style="background:{{item.color}}"></text>{{item.share}}</view></view></view>
             <view class="amount">{{item.value}} <view class="chevron"></view></view>
           </view>
-          <view wx:if="{{signedChart}}" class="cat-track"><view class="cat-fill {{item.refund?'refund-bar':''}}" style="width:{{item.width}}%"></view></view>
+          <view class="cat-track"><view class="cat-fill {{item.refund?'refund-bar':''}}" style="width:{{item.width}}%;background:{{item.refund?'':item.color}}"></view></view>
         </button>
       </view>
       <block wx:if="{{!dateRange && !annual}}">

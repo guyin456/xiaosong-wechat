@@ -109,6 +109,23 @@ Page({
       return this.setData({ hasBonus: false, hasStock: false, preview: null });
     }
     const preview = estimate(draft, this.data.year);
+    if (preview) {
+      const annualInsCents = ((draft.social || 0) + (draft.provident || 0)) * 12;
+      const totalGross = preview.annualNetCents + annualInsCents + preview.annualTaxCents;
+      if (totalGross > 0) {
+        const pct = v => Math.max(v > 0 ? 2 : 0, Math.round(v * 100 / totalGross));
+        preview.split = {
+          netPct: pct(preview.annualNetCents),
+          insPct: pct(annualInsCents),
+          taxPct: pct(preview.annualTaxCents),
+          netLabel: Math.round(preview.annualNetCents * 100 / totalGross) + '%',
+          insLabel: Math.round(annualInsCents * 100 / totalGross) + '%',
+          taxLabel: Math.round(preview.annualTaxCents * 100 / totalGross) + '%',
+        };
+      }
+      const maxMonth = Math.max(1, ...preview.months.map(m => m.netCents || 0));
+      preview.months = preview.months.map(m => ({ ...m, barPct: Math.max(8, Math.round((m.netCents || 0) * 100 / maxMonth)) }));
+    }
     this.setData({ hasBonus: draft.bonus > 0, hasStock: draft.stock > 0, preview });
   },
   input(e) {

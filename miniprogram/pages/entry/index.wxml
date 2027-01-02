@@ -15,18 +15,18 @@
   </block>
   <block wx:else>
   <view class="switcher" wx:if="{{!editingMove}}">
-    <button wx:for="{{kinds}}" wx:key="key" class="{{kind === item.key ? 'selected' : ''}}" data-key="kind" data-value="{{item.key}}" bindtap="select">{{item.label}}</button>
+    <button wx:for="{{kinds}}" wx:key="key" class="kind-tab-{{item.key}} {{kind === item.key ? 'selected' : ''}}" data-key="kind" data-value="{{item.key}}" bindtap="select">{{item.label}}</button>
   </view>
-  <view class="sheet slip">
+  <view class="sheet slip slip-{{kind}}">
     <view class="row">
       <text wx:if="{{expression}}" class="equation">{{expression}}</text>
-      <text wx:else class="caption">{{kind==='expense' ? '支出金额' : kind==='income' ? '收入金额' : kind==='refund' ? '退款金额' : kind==='move' ? '周转金额' : '金额'}}</text>
+      <text wx:else class="caption caption-{{kind}}">{{kind==='expense' ? '支出金额' : kind==='income' ? '收入金额' : kind==='refund' ? '退款金额' : kind==='move' ? '周转金额' : '金额'}}</text>
       <picker mode="date" value="{{date}}" end="{{today}}" data-key="date" bindchange="input">
         <view class="date"><image class="small-icon" src="/assets/pine/calendar.svg" aria-hidden="true"/>{{date === today ? '今天' : date}} <view class="chevron"></view></view>
       </picker>
     </view>
-    <view class="price" aria-live="polite">
-      <text>¥</text>
+    <view class="price price-{{kind}}" aria-live="polite">
+      <text class="yen-sign">¥</text>
       <text class="number {{(expression ? total.length : amount.length)>9?'long':''}} {{!amount?'ghost':''}}">{{expression ? (total || '––') : (amount || '0.00')}}</text>
     </view>
     <view wx:if="{{kind!=='move'}}" class="memo"><image class="small-icon" src="/assets/pine/pen.svg" aria-hidden="true"/><input class="note" value="{{note}}" data-key="note" bindinput="input" maxlength="{{imported ? 120 : 50}}" placeholder="添加备注" placeholder-class="ghost" aria-label="备注（选填）"/></view>
@@ -35,7 +35,7 @@
     <view class="sheet list-sheet options">
       <block wx:if="{{walletLabels.length < 2}}">
         <button class="row option" bindtap="openFunds" disabled="{{busy || waiting}}">
-          <image class="small-icon" src="/assets/pine/book.svg" aria-hidden="true"/>
+          <view class="opt-ico tone-blue"><image class="small-icon" src="/assets/pine/book.svg" aria-hidden="true"/></view>
           <text>资金账户</text>
           <view>需至少 2 个账户，去添加 <view class="chevron"/></view>
         </button>
@@ -43,26 +43,26 @@
       <block wx:else>
         <view class="row move-pair">
           <picker class="move-side" range="{{walletLabels}}" value="{{moveFrom}}" data-side="from" bindchange="pickMoveAccount">
-            <view class="move-box">
+            <view class="move-box from-box">
               <view class="hint">转出账户</view>
               <view class="move-name">{{walletLabels[moveFrom]}} <view class="chevron"/></view>
             </view>
           </picker>
           <button class="move-swap" bindtap="swapMove" disabled="{{busy}}" aria-label="互换转出与转入账户">⇄</button>
           <picker class="move-side" range="{{walletLabels}}" value="{{moveTo}}" data-side="to" bindchange="pickMoveAccount">
-            <view class="move-box right">
+            <view class="move-box to-box right">
               <view class="hint">转入账户</view>
               <view class="move-name">{{walletLabels[moveTo]}} <view class="chevron"/></view>
             </view>
           </picker>
         </view>
         <view class="row option fee-row">
-          <image class="small-icon" src="/assets/pine/pay.svg" aria-hidden="true"/>
+          <view class="opt-ico tone-apricot"><image class="small-icon" src="/assets/pine/pay.svg" aria-hidden="true"/></view>
           <text>手续费</text>
           <view class="fee-input calc-trigger {{!moveFee ? 'ghost' : ''}}" role="button" bindtap="openCalc" data-field="moveFee" data-handler="inputMoveFee" data-label="周转手续费" data-unit="¥" data-allow-zero="1" aria-label="手续费（选填）">{{moveFee || '选填，0.00'}}</view>
         </view>
         <button wx:if="{{canSync && hasMoveFee}}" class="share row" disabled="{{busy}}" bindtap="toggle" role="switch" aria-checked="{{sharing}}">
-          <image class="small-icon" src="/assets/pine/shared.svg" aria-hidden="true"/><text>同步手续费到家庭账本</text><view class="tick {{sharing ? 'on' : ''}}"><view/></view>
+          <view class="opt-ico tone-rose"><image class="small-icon" src="/assets/pine/shared.svg" aria-hidden="true"/></view><text>同步手续费到家庭账本</text><view class="tick {{sharing ? 'on' : ''}}"><view/></view>
         </button>
       </block>
     </view>
@@ -103,23 +103,23 @@
   </view>
   <view class="sheet list-sheet options">
     <block wx:if="{{imported}}">
-      <view class="row option"><image class="small-icon" src="/assets/pine/pay.svg" aria-hidden="true"/><text>{{source}}</text><text class="merchant">{{merchant}}</text></view>
+      <view class="row option"><view class="opt-ico tone-blue"><image class="small-icon" src="/assets/pine/pay.svg" aria-hidden="true"/></view><text>{{source}}</text><text class="merchant">{{merchant}}</text></view>
       <picker wx:if="{{walletNames.length && (kind==='expense'||kind==='income'||kind==='refund')}}" range="{{walletNames}}" value="{{walletIndex}}" bindchange="wallet">
-        <view class="row option"><image class="small-icon" src="/assets/pine/book.svg" aria-hidden="true"/><text>归属账户</text><view class="merchant">{{walletNames[walletIndex]}} <view class="chevron"/></view></view>
+        <view class="row option"><view class="opt-ico tone-mint"><image class="small-icon" src="/assets/pine/book.svg" aria-hidden="true"/></view><text>归属账户</text><view class="merchant">{{walletNames[walletIndex]}} <view class="chevron"/></view></view>
       </picker>
     </block>
     <picker wx:elif="{{walletNames.length}}" range="{{walletNames}}" value="{{walletIndex}}" bindchange="wallet">
-      <view class="row option"><image class="small-icon" src="/assets/pine/pay.svg" aria-hidden="true"/><text>{{kind === 'expense' ? '付款账户' : kind === 'income' ? '收款账户' : '退回账户'}}</text><view class="merchant">{{walletNames[walletIndex]}} <view class="chevron"/></view></view>
+      <view class="row option"><view class="opt-ico tone-mint"><image class="small-icon" src="/assets/pine/pay.svg" aria-hidden="true"/></view><text>{{kind === 'expense' ? '付款账户' : kind === 'income' ? '收款账户' : '退回账户'}}</text><view class="merchant">{{walletNames[walletIndex]}} <view class="chevron"/></view></view>
     </picker>
     <picker wx:else range="{{channels}}" range-key="label" value="{{channelIndex}}" bindchange="channel">
-      <view class="row option"><image class="small-icon" src="/assets/pine/pay.svg" aria-hidden="true"/><text>{{kind === 'expense' ? '支付方式' : '收款方式'}}</text><view>{{channelName}} <view class="chevron"></view></view></view>
+      <view class="row option"><view class="opt-ico tone-mint"><image class="small-icon" src="/assets/pine/pay.svg" aria-hidden="true"/></view><text>{{kind === 'expense' ? '支付方式' : '收款方式'}}</text><view>{{channelName}} <view class="chevron"></view></view></view>
     </picker>
-    <view wx:if="{{original}}" class="row option"><image class="small-icon" src="/assets/pine/grid.svg" aria-hidden="true"/><text>跟随原分类</text><text class="merchant">{{category}}</text></view>
+    <view wx:if="{{original}}" class="row option"><view class="opt-ico tone-apricot"><image class="small-icon" src="/assets/pine/grid.svg" aria-hidden="true"/></view><text>跟随原分类</text><text class="merchant">{{category}}</text></view>
     <button wx:else class="row option category" bindtap="category" disabled="{{busy || waiting}}">
-      <image class="small-icon" src="/assets/pine/grid.svg" aria-hidden="true"/><text>分类</text><view class="row"><category-icon wx:if="{{category && icon || autoIcon}}" class="cat-icon" value="{{category ? icon : autoIcon}}" label="{{category || autoCategory}}"/><text>{{category || autoCategory || '自动分类'}}</text> <view class="chevron"></view></view>
+      <view class="opt-ico tone-apricot"><image class="small-icon" src="/assets/pine/grid.svg" aria-hidden="true"/></view><text>分类</text><view class="row"><category-icon wx:if="{{category && icon || autoIcon}}" class="cat-icon" value="{{category ? icon : autoIcon}}" label="{{category || autoCategory}}"/><text>{{category || autoCategory || '自动分类'}}</text> <view class="chevron"></view></view>
     </button>
     <button wx:if="{{canSync}}" class="share row" disabled="{{busy}}" bindtap="toggle" role="switch" aria-checked="{{sharing}}">
-      <image class="small-icon" src="/assets/pine/shared.svg" aria-hidden="true"/><text>同步到家庭账本</text><view class="tick {{sharing ? 'on' : ''}}"><view/></view>
+      <view class="opt-ico tone-rose"><image class="small-icon" src="/assets/pine/shared.svg" aria-hidden="true"/></view><text>同步到家庭账本</text><view class="tick {{sharing ? 'on' : ''}}"><view/></view>
     </button>
   </view>
   <view wx:if="{{personalJar || sharedJar}}" class="jar-targets">

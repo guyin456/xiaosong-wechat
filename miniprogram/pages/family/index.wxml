@@ -151,19 +151,25 @@
     </view>
 
     <view class="sheet editor" id="entry" wx:if="{{kind}}">
-      <view class="row"><view class="section-title">{{title}}</view><text class="hint">双方可见</text></view>
-      <view class="entry family-amount calc-field full {{!draft ? 'is-empty' : ''}}" role="button" bindtap="openCalc" data-field="draft" data-handler="type" data-label="{{title || '金额'}}" data-unit="¥" data-allow-zero="0" aria-label="金额">{{draft || '金额（元）'}}</view>
+      <view class="row editor-head"><view class="section-title">{{title}}</view><text class="editor-badge">双方可见</text></view>
+      <view class="editor-amount-card" role="button" bindtap="openCalc" data-field="draft" data-handler="type" data-label="{{title || '金额'}}" data-unit="¥" data-allow-zero="0" aria-label="金额">
+        <view class="editor-amount-cap">点击输入金额（支持加减乘除）</view>
+        <view class="editor-amount-line"><text class="editor-yen">¥</text><text class="editor-amount-val {{!draft ? 'is-empty' : ''}}">{{draft || '0.00'}}</text></view>
+      </view>
       <view wx:if="{{kind === 'expense' && !fromBill && !editing}}" class="actions presets">
         <button wx:for="{{shortcuts}}" wx:key="*this" data-name="{{item}}" class="{{itemName === item ? 'active' : ''}}" bindtap="chooseName">{{item}}</button>
       </view>
-      <input wx:if="{{placeholder}}" class="entry" data-field="itemName" value="{{itemName}}" maxlength="32" placeholder="{{placeholder}}" bindinput="type" aria-label="名称" />
+      <view wx:if="{{placeholder}}" class="editor-field">
+        <view class="editor-field-lbl">名称 / 备注</view>
+        <input class="editor-input" data-field="itemName" value="{{itemName}}" maxlength="32" placeholder="{{placeholder}}" bindinput="type" aria-label="名称" />
+      </view>
       <picker wx:if="{{refundMonth}}" mode="date" fields="month" value="{{refundMonth}}" start="{{refundStart}}" end="{{today}}" data-field="refundMonth" bindchange="type">
-        <view class="row category-pick"><text>退款到账月份</text><view>{{refundMonth}} <view class="chevron"/></view></view>
+        <view class="row editor-pick-tile"><text>退款到账月份</text><view class="pick-right">{{refundMonth}} <view class="chevron"/></view></view>
       </picker>
       <picker wx:elif="{{kind==='expense' || kind==='receipt' || kind==='income' || (kind==='refund' && !editing)}}" range="{{kind==='receipt' || kind==='income' ? incomeCategories : categories}}" bindchange="pickCategory">
-        <view class="row category-pick"><text>分类</text><view>{{category || '按名称匹配'}} <view class="chevron"/></view></view>
+        <view class="row editor-pick-tile"><text>收支分类</text><view class="pick-right">{{category || '按名称匹配'}} <view class="chevron"/></view></view>
       </picker>
-      <view class="hint">{{fromBill ? (remote ? '仅共享名称、月份、金额、付款人和关联标识，私人备注保留在个人账本。' : '私人备注保留在个人账本。') : hint}}</view>
+      <view class="hint editor-hint">{{fromBill ? (remote ? '仅共享名称、月份、金额、付款人和关联标识，私人备注保留在个人账本。' : '私人备注保留在个人账本。') : hint}}</view>
       <view wx:if="{{!editing && (kind === 'fixed' || (!paired && (kind === 'income' || kind === 'deposit')))}}" class="switcher">
         <button wx:if="{{kind === 'fixed'}}" class="{{owner === 'joint' ? 'selected' : ''}}" data-key="owner" data-side="joint" bindtap="select">共同</button>
         <button class="{{owner === self ? 'selected' : ''}}" data-key="owner" data-side="{{self}}" bindtap="select">{{selfName}}</button>
@@ -178,24 +184,28 @@
     <block wx:if="{{!kind && !showJoinCard}}">
       <!-- 视图 1：明细（首屏默认） -->
       <block wx:if="{{viewTab === 'bills'}}">
-        <view class="sheet float-hero">
+        <view class="brand-hero float-hero">
           <view class="row hero-top-row">
-            <text class="hint">家庭支出 · {{periodSpan}}</text>
-            <button wx:if="{{liveFunds}}" class="mini-asset-chip" data-view="assets" bindtap="switchViewTab">总资产 {{liveFunds.total}} ›</button>
+            <text class="hero-kicker">家庭支出 · {{periodSpan}}</text>
+            <button wx:if="{{liveFunds}}" class="mini-asset-chip" data-view="assets" bindtap="switchViewTab"><view class="chip-dot dot-mint"></view>总资产 {{liveFunds.total}} ›</button>
           </view>
           <view class="float-hero-num">{{paid}}</view>
           <view class="float-hero-meta">
-            <view class="meta-col"><text class="hint">合计收入</text><text class="meta-val">{{income}}</text></view>
-            <view class="meta-col"><text class="hint">合计结余</text><text class="meta-val primary">{{net}}</text></view>
+            <view class="glass-tile meta-col"><view class="meta-cap"><view class="chip-dot dot-mint"></view>合计收入</view><text class="meta-val">{{income}}</text></view>
+            <view class="glass-tile meta-col"><view class="meta-cap"><view class="chip-dot dot-honey"></view>合计结余</view><text class="meta-val">{{net}}</text></view>
+          </view>
+          <view wx:if="{{hasMemberSplit}}" class="seg-bar split-bar">
+            <view wx:for="{{members}}" wx:key="side" wx:if="{{item.pct > 0}}" class="seg-piece {{index === 0 ? 'dot-mint' : 'dot-rose'}}" style="flex:{{item.pct}}"></view>
           </view>
           <view class="member-strip">
             <view class="member-chip" wx:for="{{members}}" wx:key="side">
               <view class="member-dot {{index === 0 ? 'self' : 'partner'}}"></view>
               <text class="member-chip-name">{{item.name}}</text>
-              <text class="member-chip-val">支 {{item.paid}}</text>
+              <text wx:if="{{item.hasPct}}" class="member-chip-pct">{{item.pct}}%</text>
+              <text class="member-chip-val">{{item.paid}}</text>
             </view>
           </view>
-          <view wx:if="{{hasHeld}}" class="row-note">另有 {{held}} 待付预留，暂未计入支出</view>
+          <view wx:if="{{hasHeld}}" class="hero-held-note">另有 {{held}} 待付预留，暂未计入支出</view>
         </view>
 
         <view class="sheet dupes-card" wx:if="{{!archive && (dupes.length || resolved.length)}}">
@@ -258,11 +268,11 @@
 
         <view class="sheet report-card">
           <view class="report-radio-bar">
-            <button class="radio-col {{flowKind === 'expense' ? 'active' : ''}}" data-kind="expense" bindtap="pickFlowKind">
+            <button class="radio-col kind-expense {{flowKind === 'expense' ? 'active' : ''}}" data-kind="expense" bindtap="pickFlowKind">
               <view class="radio-lbl"><view class="radio-dot"></view><text>支出</text></view>
               <view class="radio-val">{{whoExpense}}</view>
             </button>
-            <button class="radio-col {{flowKind === 'income' ? 'active' : ''}}" data-kind="income" bindtap="pickFlowKind">
+            <button class="radio-col kind-income {{flowKind === 'income' ? 'active' : ''}}" data-kind="income" bindtap="pickFlowKind">
               <view class="radio-lbl"><view class="radio-dot"></view><text>收入</text></view>
               <view class="radio-val credit">{{whoIncome}}</view>
             </button>
@@ -311,22 +321,32 @@
       <!-- 视图 3：资产（独立家庭总资产页） -->
       <block wx:elif="{{viewTab === 'assets'}}">
         <block wx:if="{{liveFunds}}">
-          <view class="sheet float-hero">
+          <view class="brand-hero float-hero">
             <view class="row hero-top-row">
-              <view class="live-caption-row"><text class="hint">家庭总资产</text><text class="live-now-tag">最新</text></view>
+              <view class="live-caption-row"><text class="hero-kicker">家庭总资产</text><text class="live-now-tag">最新</text></view>
               <view class="row hero-pill-group">
                 <button class="live-toggle subtle" bindtap="toggleAllAssets">{{allAssetsExpanded ? '收起明细' : '展开明细'}}</button>
-                <button wx:if="{{liveFunds.pie}}" class="live-toggle" bindtap="toggleLiveFunds">{{showLiveFunds ? '收起占比图' : '占比图'}} <view class="chevron {{showLiveFunds ? 'open' : ''}}"/></button>
+                <button wx:if="{{liveFunds.pie}}" class="live-toggle" bindtap="toggleLiveFunds">{{showLiveFunds ? '收起图表' : '占比图'}} <view class="chevron {{showLiveFunds ? 'open' : ''}}"/></button>
               </view>
             </view>
             <view class="float-hero-num">{{liveFunds.total}}</view>
+            <view wx:if="{{liveFunds.segments && liveFunds.segments.length}}" class="seg-bar asset-seg-bar">
+              <view wx:for="{{liveFunds.segments}}" wx:key="key" class="seg-piece" style="flex:{{item.pct}};background:{{item.color}}"></view>
+            </view>
             <view class="funds-overview">
-              <view class="overview-tile" wx:for="{{liveFunds.groups}}" wx:key="key">
-                <view class="tile-label"><view class="swatch" style="background:{{item.color}}"></view><text>{{item.title}}</text></view>
+              <view class="glass-tile overview-tile" wx:for="{{liveFunds.groups}}" wx:key="key">
+                <view class="tile-label">
+                  <view class="swatch" style="background:{{item.fill || item.color}}"></view>
+                  <text>{{item.title}}</text>
+                  <text wx:if="{{item.share}}" class="tile-share">{{item.share}}</text>
+                </view>
                 <view class="tile-val">{{item.total}}</view>
               </view>
             </view>
-            <view wx:if="{{showLiveFunds && liveFunds.pie && liveFunds.pie.slices.length}}" class="family-chart">
+          </view>
+          <view wx:if="{{showLiveFunds && liveFunds.pie && liveFunds.pie.slices.length}}" class="sheet family-chart-card">
+            <view class="row chart-card-head"><text class="section-title">资产构成占比</text><text class="hint">四大类分布</text></view>
+            <view class="family-chart">
               <view class="chart-body">
                 <canvas type="2d" id="familyAssetPie" class="pie" aria-label="家庭资产占比饼状图"/>
                 <view class="chart-key">
@@ -343,7 +363,7 @@
             </view>
           </view>
 
-          <view class="sheet asset-group-card {{collapsedAssetGroups[item.key] ? 'collapsed' : ''}}" wx:for="{{liveFunds.groups}}" wx:key="key">
+          <view class="sheet asset-group-card tone-{{item.key}} {{collapsedAssetGroups[item.key] ? 'collapsed' : ''}}" wx:for="{{liveFunds.groups}}" wx:key="key">
             <button class="row cat-group-head" data-key="{{item.key}}" bindtap="toggleAssetGroup" aria-expanded="{{!collapsedAssetGroups[item.key]}}">
               <view class="cat-group-title">
                 <view class="swatch" style="background:{{item.color}}"></view>

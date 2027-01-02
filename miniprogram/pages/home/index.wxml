@@ -16,23 +16,23 @@
     <button class="link" data-to="{{job.state === 'done' ? 'imported' : 'account'}}" bindtap="navigate">{{job.title}} · {{job.done}} / {{job.total}} 笔 <view class="chevron"></view></button>
     <button wx:if="{{job.state === 'done'}}" class="link" bindtap="dismiss">收起</button>
   </view>
-  <view class="sheet home-summary-card">
+  <view class="brand-hero home-summary-card">
     <view class="row summary-head">
       <view class="caption" bindtap="navigate" data-to="summary" role="button" aria-disabled="{{locked}}" aria-label="{{locked ? (preview ? '支出 ' + preview.netValue : '本月收支待同步') : '支出 ' + net + '，查看月度和年度汇总'}}">{{isCurrent?'本月':'当月'}}支出 <view wx:if="{{!locked}}" class="chevron"/></view>
       <button wx:if="{{!signedOut}}" class="asset-pill" disabled="{{locked}}" data-to="assets" bindtap="navigate">
-        <text>{{isCurrent?'净资产':'月末净资产'}}{{locked ? '' : funds ? ' ' + funds : ' · 设置'}}</text><text wx:if="{{unassigned}}" class="asset-dot">·{{unassigned}}</text><view class="chevron"/>
+        <view class="pill-dot dot-mint"></view><text>{{isCurrent?'净资产':'月末净资产'}}{{locked ? '' : funds ? ' ' + funds : ' · 设置'}}</text><text wx:if="{{unassigned}}" class="asset-dot">·{{unassigned}}</text><view class="chevron"/>
       </button>
     </view>
     <view class="{{locked && !preview ? 'waiting' : ''}}" bindtap="navigate" data-to="summary" role="button">
       <view class="net {{netValue.length>12?'tiny':netValue.length>9?'compact':''}}"><text class="currency">¥</text>{{locked ? (preview.netValue || '––') : netValue}}</view>
       <view class="totals {{income.length>11 || balance.length>11?'stack':income.length+balance.length>15?'condensed':''}}">
-        <view><view class="caption">收入</view><view class="figure">{{locked ? (preview.income || '––') : income}}</view></view>
-        <view><view class="caption">结余</view><view class="figure">{{locked ? (preview.balance || '––') : balance}}</view></view>
+        <view class="glass-tile"><view class="caption"><view class="metric-dot dot-mint"></view>收入</view><view class="figure">{{locked ? (preview.income || '––') : income}}</view></view>
+        <view class="glass-tile"><view class="caption"><view class="metric-dot dot-honey"></view>结余</view><view class="figure">{{locked ? (preview.balance || '––') : balance}}</view></view>
       </view>
     </view>
     <view wx:if="{{!signedOut}}" class="actions shortcuts">
-      <button class="primary" data-to="entry" bindtap="navigate"><text class="plus" aria-hidden="true">＋</text>记一笔</button>
-      <button class="secondary action-icon" bindtap="importBills" loading="{{busy}}" disabled="{{busy || locked}}"><image wx:if="{{!busy}}" src="/assets/pine/scan.svg" aria-hidden="true"/>导入对账</button>
+      <button class="hero-cta" data-to="entry" bindtap="navigate"><text class="plus" aria-hidden="true">＋</text>记一笔</button>
+      <button class="hero-secondary action-icon" bindtap="importBills" loading="{{busy}}" disabled="{{busy || locked}}"><image wx:if="{{!busy}}" src="/assets/pine/scan.svg" aria-hidden="true"/>导入对账</button>
     </view>
   </view>
   <view wx:if="{{signedOut}}" class="sheet reconnect">

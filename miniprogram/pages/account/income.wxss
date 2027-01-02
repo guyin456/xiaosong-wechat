@@ -1,41 +1,54 @@
-.income-page .income-hero { padding: 32rpx 32rpx 28rpx; margin-bottom: 22rpx; }
+.income-page .income-hero { padding: 32rpx 30rpx 28rpx; margin-bottom: 22rpx; }
 .income-page .hero-top { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; }
-.income-page .hero-badge { font-size: 22rpx; padding: 5rpx 14rpx; border-radius: 999rpx; background: var(--surface); color: var(--primary); font-weight: 560; }
-.income-page .hero-amount { margin: 10rpx 0 0; font-size: 62rpx; }
-.income-page .hero-empty { margin-top: 14rpx; font-size: 24rpx; color: var(--caption); }
-.income-page .hero-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14rpx; margin-top: 24rpx; padding-top: 20rpx; border-top: 1rpx solid var(--divider); }
-.income-page .metric-label { font-size: 22rpx; color: var(--caption); }
-.income-page .metric-val { font-size: 28rpx; font-weight: 630; color: var(--deep); margin-top: 4rpx; overflow-wrap: anywhere; }
+.income-page .hero-kicker { font-size: 24rpx; color: rgba(255, 255, 255, .78); font-weight: 500; }
+.income-page .hero-badge { font-size: 21rpx; padding: 6rpx 16rpx; border-radius: 999rpx; background: rgba(255, 255, 255, .16); border: 1rpx solid rgba(255, 255, 255, .22); color: var(--surface); font-weight: 580; }
+.income-page .hero-amount { margin: 10rpx 0 0; font-size: 66rpx; font-weight: 680; color: var(--surface); letter-spacing: -2.2rpx; }
+.income-page .hero-empty { margin-top: 14rpx; font-size: 24rpx; color: rgba(255, 255, 255, .76); }
+.income-page .hero-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12rpx; margin-top: 22rpx; }
+.income-page .metric-item { padding: 14rpx 16rpx; }
+.income-page .metric-label { display: flex; align-items: center; gap: 6rpx; font-size: 20rpx; color: rgba(255, 255, 255, .76); }
+.income-page .m-dot { width: 10rpx; height: 10rpx; border-radius: 50%; flex: none; }
+.income-page .metric-val { font-size: 26rpx; font-weight: 640; color: var(--surface); margin-top: 6rpx; overflow-wrap: anywhere; }
+.income-page .income-seg-bar { margin: 18rpx 0 10rpx; }
+.income-page .split-legend { display: flex; flex-wrap: wrap; gap: 8rpx 18rpx; }
+.income-page .split-item { display: flex; align-items: center; gap: 7rpx; font-size: 21rpx; color: rgba(255, 255, 255, .86); }
 
-.income-page .card { padding: 26rpx 28rpx; margin-bottom: 20rpx; }
-.income-page .field-label { font-size: 24rpx; color: var(--muted); font-weight: 520; }
-.income-page .field-block { padding-bottom: 20rpx; border-bottom: 1rpx solid var(--line); }
-.income-page .big-input-row { display: flex; align-items: baseline; gap: 8rpx; margin-top: 8rpx; }
-.income-page .yen { font-size: 38rpx; font-weight: 600; color: var(--deep); }
-.income-page .big-input { flex: 1; min-width: 0; font-size: 48rpx; font-weight: 650; color: var(--deep); height: 78rpx; line-height: 78rpx; }
+.income-page .card { padding: 24rpx 24rpx 26rpx; margin-bottom: 20rpx; }
+.income-page .field-label { font-size: 23rpx; color: var(--caption); font-weight: 540; }
+.income-page .base-hero-tile { padding: 22rpx 24rpx; border-radius: 24rpx; background: linear-gradient(145deg, var(--sky) 0%, var(--mist) 100%); box-shadow: inset 0 0 0 1rpx var(--glass); }
+.income-page .calc-pill { font-size: 20rpx; font-weight: 580; padding: 4rpx 14rpx; border-radius: 999rpx; background: var(--surface); color: var(--primary); box-shadow: var(--lift); }
+.income-page .big-input-row { display: flex; align-items: baseline; gap: 8rpx; margin-top: 10rpx; }
+.income-page .yen { font-size: 38rpx; font-weight: 600; color: var(--primary); }
+.income-page .big-input { flex: 1; min-width: 0; font-size: 52rpx; font-weight: 680; color: var(--deep); height: 74rpx; line-height: 74rpx; letter-spacing: -1.4rpx; }
 .income-page .calc-val-box.is-empty, .income-page .mini-val-box.is-empty { color: var(--faint); font-weight: 450; }
-.income-page .unit { font-size: 24rpx; color: var(--muted); flex: none; }
+.income-page .unit { font-size: 23rpx; color: var(--muted); flex: none; }
 
-.income-page .compact-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16rpx; margin-top: 20rpx; }
-.income-page .compact-cell { background: var(--paper); border-radius: 20rpx; padding: 16rpx 20rpx; }
+.income-page .compact-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14rpx; margin-top: 16rpx; }
+.income-page .compact-cell { background: var(--paper); border-radius: 22rpx; padding: 18rpx 20rpx; box-shadow: inset 0 0 0 1rpx var(--line); }
+.income-page .compact-cell.tone-mint { background: linear-gradient(145deg, var(--mint-base) 0%, var(--surface) 100%); box-shadow: inset 0 0 0 1rpx var(--mint-fill); }
+.income-page .compact-cell.tone-honey { background: linear-gradient(145deg, var(--honey-base) 0%, var(--surface) 100%); box-shadow: inset 0 0 0 1rpx var(--honey-fill); }
+.income-page .compact-cell.tone-blue { background: linear-gradient(145deg, var(--blue-base) 0%, var(--surface) 100%); box-shadow: inset 0 0 0 1rpx var(--blue-fill); }
+.income-page .compact-cell.tone-apricot { background: linear-gradient(145deg, var(--apricot-base) 0%, var(--surface) 100%); box-shadow: inset 0 0 0 1rpx var(--apricot-fill); }
 .income-page .mini-input-row { display: flex; align-items: center; gap: 6rpx; margin-top: 6rpx; }
-.income-page .mini-input-row .mini-val-box { flex: 1; min-width: 0; font-size: 34rpx; font-weight: 620; color: var(--deep); height: 56rpx; line-height: 56rpx; }
+.income-page .mini-input-row .mini-val-box { flex: 1; min-width: 0; font-size: 36rpx; font-weight: 640; color: var(--deep); height: 56rpx; line-height: 56rpx; }
 
-.income-page .bonus-strip { margin-top: 16rpx; padding: 16rpx 20rpx; border-radius: 18rpx; background: var(--soft); }
-.income-page .bonus-text { font-size: 24rpx; font-weight: 580; color: var(--deep); }
-.income-page .bonus-month { display: flex; align-items: center; gap: 4rpx; font-size: 24rpx; color: var(--primary); font-weight: 600; flex: none; }
+.income-page .bonus-strip { margin-top: 14rpx; padding: 16rpx 20rpx; border-radius: 18rpx; background: var(--soft); }
+.income-page .bonus-strip.tone-honey { background: var(--honey-base); }
+.income-page .bonus-strip.tone-violet { background: var(--violet-base); }
+.income-page .bonus-text { font-size: 24rpx; font-weight: 600; color: var(--deep); }
+.income-page .bonus-month { display: flex; align-items: center; gap: 4rpx; font-size: 23rpx; color: var(--primary); font-weight: 600; flex: none; background: var(--surface); padding: 4rpx 14rpx; border-radius: 999rpx; }
 .income-page .bonus-strip .hint { margin-top: 6rpx; font-size: 22rpx; }
-.income-page .stock-cell { margin-top: 16rpx; background: var(--paper); border-radius: 20rpx; padding: 16rpx 20rpx; }
+.income-page .stock-cell { margin-top: 14rpx; background: linear-gradient(145deg, var(--violet-base) 0%, var(--surface) 100%); box-shadow: inset 0 0 0 1rpx var(--violet-fill); border-radius: 22rpx; padding: 18rpx 20rpx; }
 
-.income-page .rate-section { margin-top: 24rpx; padding-top: 22rpx; border-top: 1rpx solid var(--line); }
+.income-page .rate-section { margin-top: 22rpx; padding-top: 20rpx; border-top: 1rpx solid var(--line); }
 .income-page .rate-head { gap: 10rpx; flex-wrap: wrap; }
 .income-page .city-chips { display: flex; gap: 10rpx; flex-wrap: wrap; }
 .income-page .city-chip { padding: 8rpx 16rpx; border-radius: 999rpx; background: var(--paper); color: var(--muted); font-size: 22rpx; min-height: auto; }
-.income-page .city-chip.active { background: var(--soft); color: var(--primary); font-weight: 600; }
-.income-page .cap-row { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; margin-top: 16rpx; padding: 14rpx 18rpx; border-radius: 16rpx; background: var(--paper); }
+.income-page .city-chip.active { background: var(--primary); color: var(--surface); font-weight: 600; }
+.income-page .cap-row { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; margin-top: 16rpx; padding: 14rpx 18rpx; border-radius: 18rpx; background: var(--paper); }
 .income-page .cap-label { font-size: 24rpx; color: var(--muted); flex: none; }
 .income-page .cap-input { flex: 1; min-width: 120rpx; text-align: right; font-size: 27rpx; font-weight: 600; color: var(--deep); height: 52rpx; line-height: 52rpx; }
-.income-page .deduct-summary { margin-top: 14rpx; font-size: 23rpx; color: var(--primary); background: var(--soft); padding: 12rpx 18rpx; border-radius: 14rpx; }
+.income-page .deduct-summary { margin-top: 14rpx; font-size: 23rpx; color: var(--primary); background: var(--soft); padding: 12rpx 18rpx; border-radius: 16rpx; font-weight: 520; }
 
 .income-page .schedule-card { padding: 20rpx 28rpx; }
 .income-page .sched-toggle { width: 100%; text-align: left; padding: 4rpx 0; gap: 12rpx; }
@@ -44,13 +57,16 @@
 .income-page .toggle-pill .chevron { width: 10rpx; height: 10rpx; transform: rotate(135deg); margin-top: -4rpx; }
 .income-page .toggle-pill .chevron.open { transform: rotate(-45deg); margin-top: 4rpx; }
 .income-page .sched-list { margin-top: 14rpx; border-top: 1rpx solid var(--line); }
-.income-page .sched-row { display: flex; align-items: center; justify-content: space-between; gap: 14rpx; padding: 16rpx 0; border-bottom: 1rpx solid var(--line); }
+.income-page .sched-row { display: flex; align-items: center; justify-content: space-between; gap: 18rpx; padding: 18rpx 0; border-bottom: 1rpx solid var(--line); }
 .income-page .sched-row:last-child { border-bottom: none; }
 .income-page .sched-left { min-width: 0; flex: 1; }
 .income-page .sched-month { display: flex; align-items: center; gap: 10rpx; font-size: 27rpx; font-weight: 600; color: var(--deep); }
 .income-page .sched-sub { font-size: 22rpx; margin-top: 4rpx; }
+.income-page .sched-track { height: 8rpx; border-radius: 999rpx; background: var(--track); overflow: hidden; margin-top: 10rpx; }
+.income-page .sched-bar { height: 100%; border-radius: inherit; background: var(--mint-mark); }
+.income-page .sched-bar.is-bonus { background: var(--apricot-mark); }
 .income-page .bonus-tag { font-size: 19rpx; padding: 2rpx 10rpx; border-radius: 8rpx; background: var(--attention); color: var(--warning); font-weight: 580; }
-.income-page .sched-net { font-size: 30rpx; font-weight: 640; color: var(--deep); flex: none; }
+.income-page .sched-net { font-size: 30rpx; font-weight: 660; color: var(--deep); flex: none; }
 
 .income-page .save-btn { margin-top: 26rpx; }
 .income-page .clear-btn { color: var(--danger); margin-top: 12rpx; }

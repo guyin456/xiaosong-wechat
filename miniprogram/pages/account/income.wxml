@@ -2,36 +2,49 @@
   <view wx:if="{{error}}" class="warn" role="alert">{{error}}</view>
   <view wx:if="{{!ready}}" class="hint">正在读取收入设置…</view>
   <block wx:if="{{ready}}">
-    <view class="hero income-hero">
-      <image class="scene" src="/assets/pine/ridges.svg" aria-hidden="true"/>
+    <view class="brand-hero income-hero">
       <view class="foreground">
         <view class="hero-top">
-          <text class="hero-caption">{{year}} 年预估月均到手</text>
+          <text class="hero-kicker">{{year}} 年预估月均到手</text>
           <text wx:if="{{preview && (hasBonus || hasStock)}}" class="hero-badge">平时约 {{preview.avgWageNet}}/月</text>
         </view>
         <view class="hero-amount">{{preview ? preview.avgMonthlyNet : '¥0'}}</view>
-        <view wx:if="{{preview}}" class="hero-metrics">
-          <view class="metric-item">
-            <view class="metric-label">全年税后</view>
-            <view class="metric-val">{{preview.annualNet}}</view>
+        <block wx:if="{{preview}}">
+          <view class="hero-metrics">
+            <view class="glass-tile metric-item">
+              <view class="metric-label"><view class="m-dot dot-mint"></view>全年税后</view>
+              <view class="metric-val">{{preview.annualNet}}</view>
+            </view>
+            <view class="glass-tile metric-item">
+              <view class="metric-label"><view class="m-dot dot-apricot"></view>全年个税</view>
+              <view class="metric-val">{{preview.annualTax}}</view>
+            </view>
+            <view class="glass-tile metric-item">
+              <view class="metric-label"><view class="m-dot dot-blue"></view>全年公积金</view>
+              <view class="metric-val">{{preview.annualProvident}}</view>
+            </view>
           </view>
-          <view class="metric-item">
-            <view class="metric-label">全年个税</view>
-            <view class="metric-val">{{preview.annualTax}}</view>
-          </view>
-          <view class="metric-item">
-            <view class="metric-label">全年公积金</view>
-            <view class="metric-val">{{preview.annualProvident}}</view>
-          </view>
-        </view>
+          <block wx:if="{{preview.split}}">
+            <view class="seg-bar income-seg-bar">
+              <view wx:if="{{preview.split.netPct}}" class="seg-piece dot-mint" style="flex:{{preview.split.netPct}}"></view>
+              <view wx:if="{{preview.split.insPct}}" class="seg-piece dot-blue" style="flex:{{preview.split.insPct}}"></view>
+              <view wx:if="{{preview.split.taxPct}}" class="seg-piece dot-apricot" style="flex:{{preview.split.taxPct}}"></view>
+            </view>
+            <view class="split-legend">
+              <view class="split-item"><view class="m-dot dot-mint"></view>税后到手 {{preview.split.netLabel}}</view>
+              <view class="split-item"><view class="m-dot dot-blue"></view>五险一金 {{preview.split.insLabel}}</view>
+              <view class="split-item"><view class="m-dot dot-apricot"></view>个税 {{preview.split.taxLabel}}</view>
+            </view>
+          </block>
+        </block>
         <view wx:else class="hero-empty">填好税前月薪和五险一金比例，自动算每月税后收入</view>
       </view>
     </view>
 
     <view class="sheet card">
-      <view class="field-block">
-        <view class="field-label">税前月薪（Base）</view>
-        <view class="big-input-row" role="button" bindtap="openCalc" data-field="base" data-handler="input" data-label="税前月薪 Base" data-unit="¥" data-allow-zero="1">
+      <view class="field-block base-hero-tile" role="button" bindtap="openCalc" data-field="base" data-handler="input" data-label="税前月薪 Base" data-unit="¥" data-allow-zero="1">
+        <view class="row"><view class="field-label">税前月薪（Base）</view><text class="calc-pill">计算器输入</text></view>
+        <view class="big-input-row">
           <text class="yen">¥</text>
           <view class="big-input calc-val-box {{!base ? 'is-empty' : ''}}">{{base || '如 25000'}}</view>
           <text class="unit">/月</text>
@@ -39,23 +52,23 @@
       </view>
 
       <view class="compact-grid">
-        <view class="compact-cell">
+        <view class="compact-cell tone-mint" role="button" bindtap="openCalc" data-field="housing" data-handler="input" data-label="每月补贴" data-unit="¥" data-allow-zero="1">
           <view class="field-label">每月补贴（选填）</view>
-          <view class="mini-input-row" role="button" bindtap="openCalc" data-field="housing" data-handler="input" data-label="每月补贴" data-unit="¥" data-allow-zero="1">
+          <view class="mini-input-row">
             <view class="mini-val-box {{!housing ? 'is-empty' : ''}}">{{housing || '0'}}</view>
             <text class="unit">元</text>
           </view>
         </view>
-        <view class="compact-cell">
+        <view class="compact-cell tone-honey" role="button" bindtap="openCalc" data-field="bonusMonths" data-handler="input" data-label="年终奖月数" data-unit="个月" data-allow-zero="1">
           <view class="field-label">年终奖（月数）</view>
-          <view class="mini-input-row" role="button" bindtap="openCalc" data-field="bonusMonths" data-handler="input" data-label="年终奖月数" data-unit="个月" data-allow-zero="1">
+          <view class="mini-input-row">
             <view class="mini-val-box {{!bonusMonths ? 'is-empty' : ''}}">{{bonusMonths || '如 3'}}</view>
             <text class="unit">个月</text>
           </view>
         </view>
       </view>
 
-      <view wx:if="{{hasBonus && preview}}" class="bonus-strip">
+      <view wx:if="{{hasBonus && preview}}" class="bonus-strip tone-honey">
         <view class="row">
           <text class="bonus-text">年终奖 {{preview.bonusGross}} · 扣税 {{preview.bonusTax}} → 到手 {{preview.bonusNet}}</text>
           <picker range="{{monthNames}}" value="{{bonusMonthIndex}}" bindchange="pickBonusMonth">
@@ -65,14 +78,14 @@
         <view class="hint">已自动优选「{{preview.modeLabel}}」（2027 年底前支持单独计税）</view>
       </view>
 
-      <view class="stock-cell">
+      <view class="stock-cell" role="button" bindtap="openCalc" data-field="stock" data-handler="input" data-label="全年税前股票" data-unit="¥" data-allow-zero="1">
         <view class="field-label">全年税前股票 / 股权激励（选填）</view>
-        <view class="mini-input-row" role="button" bindtap="openCalc" data-field="stock" data-handler="input" data-label="全年税前股票" data-unit="¥" data-allow-zero="1">
+        <view class="mini-input-row">
           <view class="mini-val-box {{!stock ? 'is-empty' : ''}}">{{stock || '如 200000'}}</view>
           <text class="unit">元/年</text>
         </view>
       </view>
-      <view wx:if="{{hasStock && preview}}" class="bonus-strip">
+      <view wx:if="{{hasStock && preview}}" class="bonus-strip tone-violet">
         <view class="bonus-text">股票税前 {{preview.stockGross}} · 扣税 {{preview.stockTax}} → 预计到手 {{preview.stockNet}}</view>
         <view class="hint">按上市公司股权激励全年全额单独适用综合所得税率表（3%~45%）</view>
       </view>
@@ -85,16 +98,16 @@
           </view>
         </view>
         <view class="compact-grid">
-          <view class="compact-cell">
+          <view class="compact-cell tone-blue" role="button" bindtap="openCalc" data-field="socialRate" data-handler="input" data-label="个人社保比例" data-unit="%" data-allow-zero="1">
             <view class="field-label">个人社保</view>
-            <view class="mini-input-row" role="button" bindtap="openCalc" data-field="socialRate" data-handler="input" data-label="个人社保比例" data-unit="%" data-allow-zero="1">
+            <view class="mini-input-row">
               <view class="mini-val-box {{!socialRate ? 'is-empty' : ''}}">{{socialRate || '10.5'}}</view>
               <text class="unit">%</text>
             </view>
           </view>
-          <view class="compact-cell">
+          <view class="compact-cell tone-apricot" role="button" bindtap="openCalc" data-field="providentRate" data-handler="input" data-label="公积金比例" data-unit="%" data-allow-zero="1">
             <view class="field-label">公积金（双边同比例）</view>
-            <view class="mini-input-row" role="button" bindtap="openCalc" data-field="providentRate" data-handler="input" data-label="公积金比例" data-unit="%" data-allow-zero="1">
+            <view class="mini-input-row">
               <view class="mini-val-box {{!providentRate ? 'is-empty' : ''}}">{{providentRate || '7'}}</view>
               <text class="unit">%</text>
             </view>
@@ -126,6 +139,7 @@
               <text wx:if="{{item.hasBonus}}" class="bonus-tag">含年终</text>
             </view>
             <view class="hint sched-sub">个税 {{item.tax}} · 五险一金 {{item.insurance}}</view>
+            <view class="sched-track"><view class="sched-bar {{item.hasBonus ? 'is-bonus' : ''}}" style="width:{{item.barPct}}%"></view></view>
           </view>
           <view class="sched-net">{{item.net}}</view>
         </view>

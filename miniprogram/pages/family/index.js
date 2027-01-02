@@ -347,11 +347,20 @@ Page({
       hasLegacy:!!wx.getStorageSync('squirrel-family-device-v1'),
       showJoinCard:this.data.enabled && !book.id && !book.items.length && !book.goal && !book.jars?.length,
       ready: true, remote: !!book.id, paired: !!book.paired, pending: book.pending || '',
-      archive: !!book.archived, self, partner, members: [self, partner].map((side) => ({
-        side, name: labels[side], saved: currency(agg.deposits[side]), paid: currency(agg.paidBy[side]),
-        received:currency(agg.receipts[side]),net:currency(agg.receipts[side]-agg.paidBy[side]),
-        income: agg.incomes[side] === null ? '未填写' : currency(agg.incomes[side]),
-      })),
+      archive: !!book.archived, self, partner, members: (() => {
+        const totalPaid = Math.max(0, agg.paidBy[self]) + Math.max(0, agg.paidBy[partner]);
+        return [self, partner].map((side) => {
+          const paidCents = Math.max(0, agg.paidBy[side]);
+          const pct = totalPaid > 0 ? Math.round(paidCents * 100 / totalPaid) : 0;
+          return {
+            side, name: labels[side], saved: currency(agg.deposits[side]), paid: currency(agg.paidBy[side]),
+            pct, hasPct: totalPaid > 0,
+            received:currency(agg.receipts[side]),net:currency(agg.receipts[side]-agg.paidBy[side]),
+            income: agg.incomes[side] === null ? '未填写' : currency(agg.incomes[side]),
+          };
+        });
+      })(),
+      hasMemberSplit: (Math.max(0, agg.paidBy[self]) + Math.max(0, agg.paidBy[partner])) > 0,
       goal: goal?.name || '一起攒钱', target: goal ? currency(goal.cents) : '',
       saved: currency(agg.saved), total: currency(agg.total),
       held: currency(agg.held), paid: currency(agg.paid),

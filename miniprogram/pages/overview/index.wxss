@@ -36,9 +36,38 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
+  --bar: var(--slate-mark);
+  --bar-bg: var(--slate-base);
 }
+.jar-grid .money-jar.tone-apricot { background: linear-gradient(180deg, var(--apricot-base) 0%, var(--surface) 44%); --bar: var(--apricot-mark); --bar-bg: var(--apricot-base); }
+.jar-grid .money-jar.tone-blue { background: linear-gradient(180deg, var(--blue-base) 0%, var(--surface) 44%); --bar: var(--blue-mark); --bar-bg: var(--blue-base); }
+.jar-grid .money-jar.tone-rose { background: linear-gradient(180deg, var(--rose-base) 0%, var(--surface) 44%); --bar: var(--rose-mark); --bar-bg: var(--rose-base); }
+.jar-grid .money-jar.tone-violet { background: linear-gradient(180deg, var(--violet-base) 0%, var(--surface) 44%); --bar: var(--violet-mark); --bar-bg: var(--violet-base); }
+.jar-grid .money-jar.tone-honey { background: linear-gradient(180deg, var(--honey-base) 0%, var(--surface) 44%); --bar: var(--honey-mark); --bar-bg: var(--honey-base); }
+.jar-grid .money-jar.tone-mint { background: linear-gradient(180deg, var(--mint-base) 0%, var(--surface) 44%); --bar: var(--mint-mark); --bar-bg: var(--mint-base); }
+.jar-grid .money-jar.tone-coral { background: linear-gradient(180deg, var(--coral-base) 0%, var(--surface) 44%); --bar: var(--coral-mark); --bar-bg: var(--coral-base); }
+.jar-grid .money-jar.tone-amber { background: linear-gradient(180deg, var(--amber-base) 0%, var(--surface) 44%); --bar: var(--amber-mark); --bar-bg: var(--amber-base); }
+.jar-grid .money-jar.tone-teal { background: linear-gradient(180deg, var(--teal-base) 0%, var(--surface) 44%); --bar: var(--teal-mark); --bar-bg: var(--teal-base); }
+.jar-grid .money-jar.tone-indigo { background: linear-gradient(180deg, var(--indigo-base) 0%, var(--surface) 44%); --bar: var(--indigo-mark); --bar-bg: var(--indigo-base); }
 .jar-grid .money-jar.over {
-  box-shadow: var(--shadow), inset 0 0 0 2rpx var(--alert);
+  background: linear-gradient(180deg, var(--coral-base) 0%, var(--surface) 46%);
+  box-shadow: var(--shadow), inset 0 0 0 2rpx var(--coral-fill);
+  --bar: var(--danger);
+  --bar-bg: var(--alert);
+}
+.jar-progress {
+  height: 10rpx;
+  border-radius: 999rpx;
+  background: var(--bar-bg);
+  overflow: hidden;
+  margin-bottom: 14rpx;
+  grid-column: 1 / -1;
+}
+.jar-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--bar);
+  transition: width 260ms ease;
 }
 .jar-name {
   font-size: 30rpx;
@@ -244,9 +273,16 @@
 .household-other { margin-top:24rpx; }
 .family-line { padding:20rpx 0; border-bottom:1rpx solid var(--line); }
 .capacity { margin:-15rpx 0 14rpx; }
-.jar-form input { font-size:32rpx; height:92rpx; border-bottom:1rpx solid var(--line); }
-.budget-value text:first-child { flex:auto; }
-.budget-value input { width:235rpx; text-align:right; }
+.jar-form .jar-amount-hero { background:linear-gradient(145deg,var(--apricot-base) 0%,var(--surface) 100%); border-radius:24rpx; padding:22rpx 24rpx; margin-bottom:16rpx; box-shadow:inset 0 0 0 1rpx var(--apricot-fill); }
+.jar-form .jar-amount-lbl { font-size:23rpx; font-weight:580; color:var(--apricot-ink); }
+.jar-form .jar-calc-pill { font-size:20rpx; font-weight:580; padding:4rpx 14rpx; border-radius:999rpx; background:var(--surface); color:var(--primary); }
+.jar-form .jar-amount-line { display:flex; align-items:baseline; gap:8rpx; margin-top:8rpx; }
+.jar-form .jar-yen { font-size:36rpx; font-weight:600; color:var(--apricot-mark); }
+.jar-form .jar-amount-val { font-size:58rpx; font-weight:680; color:var(--deep); letter-spacing:-1.8rpx; }
+.jar-form .jar-amount-val.is-empty { color:var(--faint); font-weight:460; }
+.jar-form .jar-name-box { background:var(--paper); border-radius:20rpx; padding:16rpx 20rpx; margin-bottom:10rpx; }
+.jar-form .jar-field-lbl { font-size:22rpx; color:var(--muted); margin-bottom:4rpx; }
+.jar-form input.jar-name-input { font-size:30rpx; font-weight:580; height:60rpx; border-bottom:none; color:var(--deep); }
 .jar-form .hint { margin:12rpx 0; font-size:24rpx; }
 .more-path { font-size:25rpx; color:var(--primary); padding:14rpx 0; }
 .category-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10rpx; margin:18rpx 0; }

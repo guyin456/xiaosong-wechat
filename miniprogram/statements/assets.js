@@ -158,15 +158,25 @@ Page({
       {name:'储蓄',cents:savingsAccounts.reduce((n,a)=>a.exclude?n:n+Math.max(0,a.cents),0),tone:'blue'},
       {name:'公积金',cents:providentAccounts.reduce((n,a)=>a.exclude?n:n+Math.max(0,a.cents),0),tone:'apricot'},
       {name:'日常流动',cents:dailyAccounts.reduce((n,a)=>a.exclude?n:n+Math.max(0,a.cents),0),tone:'mint'},
-      {name:'外债（借出）',cents:lent,tone:'violet'},
+      {name:'借出',cents:lent,tone:'violet'},
     ];
     const pie=assetPie.buildSlices(chartRaw);
+    const {tones}=require('../lib/accents');
+    const posGross=chartRaw.reduce((n,x)=>n+Math.max(0,x.cents),0);
+    const assetSegments=posGross>0?chartRaw.filter(x=>x.cents>0).map(x=>{
+      const rawPct=x.cents*100/posGross;
+      return {
+        name:x.name,color:tones[x.tone].fill,
+        pct:Math.max(4,Math.round(rawPct)),
+        share:(rawPct<1?'<1':Math.round(rawPct))+'%',
+      };
+    }):[];
     this.pieSlices=pie.slices;
     const chartVersion=this.chartVersion=(this.chartVersion||0)+1;
     const assetPieNote=pie.slices.length&&debt?'按正资产 '+pie.totalText+' 计算占比，另含负债 '+cash(debt):'';
     this.setData({month,dayEnd:day,deposit:cash(deposit),debt:cash(debt),grossAssets:cash(total+debt),excludedCount,prior,
       heroSummary:summaryParts.join(' · ')||('存款 '+cash(deposit)),
-      assetPie:pie.slices.length?pie:null,assetPieNote,
+      assetPie:pie.slices.length?pie:null,assetPieNote,assetSegments,
       dailyAccounts,savingsAccounts,providentAccounts,
       dailyTotal:cash(dailySum),savingsTotal:cash(savingsSum),providentTotal:cash(providentSum),
       activeDebts,settledDebts,hasDebts:debts.length>0,
