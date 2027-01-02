@@ -1,10 +1,10 @@
 <view class="page {{!assistant ? 'account-page' : ''}}">
   <block wx:if="{{!assistant}}">
-    <view class="account-top-band"></view>
     <view class="account-body">
     <view class="brand-hero identity-card">
+      <image class="scene" src="/assets/pine/valley.svg" aria-hidden="true"/>
       <view class="row identity">
-        <view class="avatar-badge"><image class="book" src="/assets/pine/book.svg" aria-hidden="true"/></view>
+        <view class="avatar-badge"><image class="squirrel-logo" src="/assets/pine/song.svg" mode="aspectFit" aria-hidden="true"/></view>
         <view class="name">
           <view class="row id-title-row">
             <text class="id-brand-title">小松账本</text>

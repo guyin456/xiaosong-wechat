@@ -1,8 +1,8 @@
-.jar-page { padding: 0 28rpx calc(54rpx + env(safe-area-inset-bottom)); }
-.jar-top-band { background: var(--wash); margin: 0 -28rpx; padding: 14rpx 30rpx 56rpx; border-radius: 0 0 42rpx 42rpx; }
-.jar-top-band .scope-switch { margin: 0; background: var(--surface); box-shadow: var(--lift); }
+.jar-page { padding: 16rpx 28rpx calc(54rpx + env(safe-area-inset-bottom)); }
+.jar-top-band { background: transparent; margin: 0 0 16rpx; padding: 0; border-radius: 0; }
+.jar-top-band .scope-switch { margin: 0; background: var(--surface); box-shadow: var(--shadow), inset 0 0 0 1rpx var(--line); }
 .jar-top-band .scope-switch button.selected { background: var(--primary); color: var(--surface); box-shadow: none; }
-.jar-body.has-band { margin-top: -34rpx; }
+.jar-body.has-band { margin-top: 0; }
 .jar-body .section:first-child { margin-top: 16rpx; }
 .pair, .saving-parts, .jar-grid {
   display: grid;
@@ -39,19 +39,18 @@
   --bar: var(--slate-mark);
   --bar-bg: var(--slate-base);
 }
-.jar-grid .money-jar.tone-apricot { background: linear-gradient(180deg, var(--apricot-base) 0%, var(--surface) 44%); --bar: var(--apricot-mark); --bar-bg: var(--apricot-base); }
-.jar-grid .money-jar.tone-blue { background: linear-gradient(180deg, var(--blue-base) 0%, var(--surface) 44%); --bar: var(--blue-mark); --bar-bg: var(--blue-base); }
-.jar-grid .money-jar.tone-rose { background: linear-gradient(180deg, var(--rose-base) 0%, var(--surface) 44%); --bar: var(--rose-mark); --bar-bg: var(--rose-base); }
-.jar-grid .money-jar.tone-violet { background: linear-gradient(180deg, var(--violet-base) 0%, var(--surface) 44%); --bar: var(--violet-mark); --bar-bg: var(--violet-base); }
-.jar-grid .money-jar.tone-honey { background: linear-gradient(180deg, var(--honey-base) 0%, var(--surface) 44%); --bar: var(--honey-mark); --bar-bg: var(--honey-base); }
-.jar-grid .money-jar.tone-mint { background: linear-gradient(180deg, var(--mint-base) 0%, var(--surface) 44%); --bar: var(--mint-mark); --bar-bg: var(--mint-base); }
-.jar-grid .money-jar.tone-coral { background: linear-gradient(180deg, var(--coral-base) 0%, var(--surface) 44%); --bar: var(--coral-mark); --bar-bg: var(--coral-base); }
-.jar-grid .money-jar.tone-amber { background: linear-gradient(180deg, var(--amber-base) 0%, var(--surface) 44%); --bar: var(--amber-mark); --bar-bg: var(--amber-base); }
-.jar-grid .money-jar.tone-teal { background: linear-gradient(180deg, var(--teal-base) 0%, var(--surface) 44%); --bar: var(--teal-mark); --bar-bg: var(--teal-base); }
-.jar-grid .money-jar.tone-indigo { background: linear-gradient(180deg, var(--indigo-base) 0%, var(--surface) 44%); --bar: var(--indigo-mark); --bar-bg: var(--indigo-base); }
+.jar-grid .money-jar.tone-apricot { --bar: var(--apricot-mark); --bar-bg: var(--apricot-base); }
+.jar-grid .money-jar.tone-blue { --bar: var(--blue-mark); --bar-bg: var(--blue-base); }
+.jar-grid .money-jar.tone-rose { --bar: var(--rose-mark); --bar-bg: var(--rose-base); }
+.jar-grid .money-jar.tone-violet { --bar: var(--violet-mark); --bar-bg: var(--violet-base); }
+.jar-grid .money-jar.tone-honey { --bar: var(--honey-mark); --bar-bg: var(--honey-base); }
+.jar-grid .money-jar.tone-mint { --bar: var(--mint-mark); --bar-bg: var(--mint-base); }
+.jar-grid .money-jar.tone-coral { --bar: var(--coral-mark); --bar-bg: var(--coral-base); }
+.jar-grid .money-jar.tone-amber { --bar: var(--amber-mark); --bar-bg: var(--amber-base); }
+.jar-grid .money-jar.tone-teal { --bar: var(--teal-mark); --bar-bg: var(--teal-base); }
+.jar-grid .money-jar.tone-indigo { --bar: var(--indigo-mark); --bar-bg: var(--indigo-base); }
 .jar-grid .money-jar.over {
-  background: linear-gradient(180deg, var(--coral-base) 0%, var(--surface) 46%);
-  box-shadow: var(--shadow), inset 0 0 0 2rpx var(--coral-fill);
+  box-shadow: var(--shadow), inset 0 0 0 2rpx var(--alert);
   --bar: var(--danger);
   --bar-bg: var(--alert);
 }
@@ -273,11 +272,11 @@
 .household-other { margin-top:24rpx; }
 .family-line { padding:20rpx 0; border-bottom:1rpx solid var(--line); }
 .capacity { margin:-15rpx 0 14rpx; }
-.jar-form .jar-amount-hero { background:linear-gradient(145deg,var(--apricot-base) 0%,var(--surface) 100%); border-radius:24rpx; padding:22rpx 24rpx; margin-bottom:16rpx; box-shadow:inset 0 0 0 1rpx var(--apricot-fill); }
-.jar-form .jar-amount-lbl { font-size:23rpx; font-weight:580; color:var(--apricot-ink); }
-.jar-form .jar-calc-pill { font-size:20rpx; font-weight:580; padding:4rpx 14rpx; border-radius:999rpx; background:var(--surface); color:var(--primary); }
+.jar-form .jar-amount-hero { background:var(--wash); border-radius:24rpx; padding:22rpx 24rpx; margin-bottom:16rpx; box-shadow:inset 0 0 0 1rpx rgba(255,255,255,.75); }
+.jar-form .jar-amount-lbl { font-size:23rpx; font-weight:560; color:var(--caption); }
+.jar-form .jar-calc-pill { font-size:20rpx; font-weight:580; padding:4rpx 14rpx; border-radius:999rpx; background:rgba(255,255,255,.78); color:var(--primary); }
 .jar-form .jar-amount-line { display:flex; align-items:baseline; gap:8rpx; margin-top:8rpx; }
-.jar-form .jar-yen { font-size:36rpx; font-weight:600; color:var(--apricot-mark); }
+.jar-form .jar-yen { font-size:36rpx; font-weight:580; color:var(--primary); }
 .jar-form .jar-amount-val { font-size:58rpx; font-weight:680; color:var(--deep); letter-spacing:-1.8rpx; }
 .jar-form .jar-amount-val.is-empty { color:var(--faint); font-weight:460; }
 .jar-form .jar-name-box { background:var(--paper); border-radius:20rpx; padding:16rpx 20rpx; margin-bottom:10rpx; }

@@ -1,5 +1,3 @@
-.wallet-top-band{background:var(--wash);margin:-24rpx -32rpx 0;padding:12rpx 32rpx 88rpx;border-radius:0 0 42rpx 42rpx}
-.wallet-content{margin-top:-72rpx}
 .wallets .sheet{margin-bottom:20rpx}
 .wallets .sheet .row{min-height:84rpx;gap:14rpx;overflow-wrap:anywhere}
 .wallets input{min-height:80rpx;padding:8rpx 20rpx;background:var(--mist);border-radius:16rpx}
@@ -8,44 +6,43 @@
 .wallets .actions{margin-top:26rpx}
 .wallets .amount{white-space:nowrap}
 .wallets .warn{position:sticky;top:0;z-index:3}
-.wallets .fund-head{margin:0}
+.wallets .fund-head{margin:0 0 16rpx}
 .wallets .fund-head .month-button{font-size:35rpx;color:var(--deep);min-height:70rpx}
-.page button.add-pill{padding:10rpx 22rpx;border-radius:999rpx;background:var(--surface);color:var(--primary);font-size:24rpx;font-weight:580;min-height:56rpx;box-shadow:var(--lift)}
+.page button.add-pill{padding:10rpx 22rpx;border-radius:999rpx;background:var(--surface);color:var(--primary);font-size:24rpx;font-weight:580;min-height:56rpx;box-shadow:var(--shadow),inset 0 0 0 1rpx var(--line)}
 .wallets .fund-hero{padding:30rpx 28rpx 26rpx;margin-bottom:22rpx}
 .wallets .hero-head-line{min-height:50rpx;gap:12rpx}
-.wallets .hero-kicker{font-size:24rpx;color:rgba(255,255,255,.78);font-weight:500}
-.wallets .fund-hero .hero-amount{font-size:62rpx;font-weight:680;color:var(--surface);letter-spacing:-2rpx;margin:8rpx 0 22rpx}
+.wallets .hero-kicker{font-size:24rpx;color:var(--caption);font-weight:520}
+.wallets .fund-hero .hero-amount{font-size:60rpx;font-weight:660;color:var(--deep);letter-spacing:-2rpx;margin:8rpx 0 20rpx}
 .wallets .fund-hero-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14rpx}
-.wallets .fund-hero-meta>view{display:flex;flex-direction:column;gap:6rpx}
-.wallets .meta-cap{display:flex;align-items:center;gap:8rpx;font-size:22rpx;color:rgba(255,255,255,.76)}
+.wallets .fund-hero-meta>view{display:flex;flex-direction:column;gap:4rpx}
+.wallets .meta-cap{display:flex;align-items:center;gap:8rpx;font-size:22rpx;color:var(--caption)}
 .wallets .meta-dot,.wallets .group-dot{width:11rpx;height:11rpx;border-radius:50%;flex:none}
-.wallets .meta-amount{font-size:30rpx;font-weight:640;color:var(--surface);overflow-wrap:anywhere}
-.wallets .asset-seg-bar{margin:20rpx 0 12rpx}
+.wallets .meta-amount{font-size:29rpx;font-weight:630;color:var(--deep);overflow-wrap:anywhere}
+.wallets .asset-seg-bar{margin:18rpx 0 10rpx}
 .wallets .seg-legend{display:flex;flex-wrap:wrap;gap:8rpx 18rpx}
-.wallets .seg-item{display:flex;align-items:center;gap:7rpx;font-size:21rpx;color:rgba(255,255,255,.84);font-weight:500}
+.wallets .seg-item{display:flex;align-items:center;gap:7rpx;font-size:21rpx;color:var(--caption);font-weight:500}
 .wallets .seg-dot{width:10rpx;height:10rpx;border-radius:50%;flex:none}
-.wallets .excluded-summary{font-size:21rpx;color:rgba(255,255,255,.72);margin-top:14rpx}
-.page button.composition-pill{display:flex;align-items:center;gap:6rpx;padding:8rpx 18rpx;border-radius:999rpx;background:rgba(255,255,255,.16);border:1rpx solid rgba(255,255,255,.22);color:var(--surface);font-size:22rpx;font-weight:580;min-height:48rpx}
-.wallets .composition-pill .chevron{width:10rpx;height:10rpx;transform:rotate(135deg);margin-top:-3rpx;color:var(--surface)}
+.wallets .excluded-summary{font-size:21rpx;color:var(--caption);margin-top:12rpx}
+.page button.composition-pill{display:flex;align-items:center;gap:6rpx;padding:8rpx 18rpx;border-radius:999rpx;background:rgba(255,255,255,.74);border:1rpx solid rgba(255,255,255,.9);color:var(--primary);font-size:22rpx;font-weight:580;min-height:48rpx}
+.wallets .composition-pill .chevron{width:10rpx;height:10rpx;transform:rotate(135deg);margin-top:-3rpx;color:var(--primary)}
 .wallets .composition-pill .chevron.up{transform:rotate(-45deg);margin-top:3rpx}
 .wallets .sub-head{margin-bottom:18rpx}
 .wallets .debt-hero{padding:32rpx 30rpx 28rpx;margin-bottom:20rpx}
-.wallets .debt-hero .hero-amount{font-size:60rpx;font-weight:680;color:var(--surface);margin:10rpx 0 16rpx}
-.wallets .debt-hero-tag{font-size:20rpx;padding:4rpx 14rpx;border-radius:999rpx;background:rgba(255,255,255,.18);color:var(--surface)}
-.wallets .debt-hero-foot{font-size:23rpx;color:rgba(255,255,255,.78);padding-top:16rpx;border-top:1rpx solid rgba(255,255,255,.16)}
+.wallets .debt-hero .hero-amount{font-size:58rpx;font-weight:660;color:var(--deep);margin:10rpx 0 16rpx}
+.wallets .debt-hero-tag{font-size:20rpx;padding:4rpx 14rpx;border-radius:999rpx;background:rgba(255,255,255,.74);color:var(--caption)}
+.wallets .debt-hero-foot{font-size:23rpx;color:var(--caption);padding-top:16rpx;border-top:1rpx solid var(--divider)}
 .wallets .form-switcher{background:var(--surface);box-shadow:var(--shadow),inset 0 0 0 1rpx var(--line)}
 .wallets .form-switcher button.selected{background:var(--primary);color:var(--surface);box-shadow:none}
-.wallets .form-amount-card{border-radius:30rpx;padding:28rpx 30rpx;margin-bottom:20rpx;background:linear-gradient(145deg,var(--sky) 0%,var(--surface) 100%);box-shadow:var(--shadow),inset 0 0 0 1rpx var(--glass)}
-.wallets .form-amount-card.tone-rose{background:linear-gradient(145deg,var(--rose-base) 0%,var(--surface) 100%);box-shadow:var(--shadow),inset 0 0 0 1rpx var(--rose-fill)}
-.wallets .form-amount-card.tone-violet{background:linear-gradient(145deg,var(--violet-base) 0%,var(--surface) 100%);box-shadow:var(--shadow),inset 0 0 0 1rpx var(--violet-fill)}
-.wallets .form-amount-card.tone-mint{background:linear-gradient(145deg,var(--mint-base) 0%,var(--surface) 100%);box-shadow:var(--shadow),inset 0 0 0 1rpx var(--mint-fill)}
-.wallets .form-amount-lbl{font-size:24rpx;font-weight:580;color:var(--caption)}
-.wallets .calc-hint-pill{font-size:20rpx;font-weight:580;padding:4rpx 14rpx;border-radius:999rpx;background:var(--surface);color:var(--primary);box-shadow:var(--lift)}
+.wallets .form-amount-card{border-radius:30rpx;padding:28rpx 30rpx;margin-bottom:20rpx;background:var(--wash);box-shadow:var(--shadow),inset 0 0 0 1rpx rgba(255,255,255,.75)}
+.wallets .form-amount-card.tone-rose{background:linear-gradient(145deg,var(--alert) 0%,var(--surface) 100%);box-shadow:var(--shadow),inset 0 0 0 1rpx var(--line)}
+.wallets .form-amount-card.tone-violet,.wallets .form-amount-card.tone-mint{background:var(--wash);box-shadow:var(--shadow),inset 0 0 0 1rpx rgba(255,255,255,.75)}
+.wallets .form-amount-lbl{font-size:24rpx;font-weight:560;color:var(--caption)}
+.wallets .calc-hint-pill{font-size:20rpx;font-weight:580;padding:4rpx 14rpx;border-radius:999rpx;background:rgba(255,255,255,.78);color:var(--primary)}
 .wallets .form-amount-line{display:flex;align-items:baseline;gap:10rpx;margin-top:12rpx}
-.wallets .form-yen{font-size:40rpx;font-weight:600;color:var(--primary)}
-.wallets .form-amount-val{font-size:66rpx;font-weight:680;color:var(--deep);letter-spacing:-2rpx;line-height:1.15;overflow-wrap:anywhere}
+.wallets .form-yen{font-size:40rpx;font-weight:580;color:var(--primary)}
+.wallets .form-amount-val{font-size:64rpx;font-weight:660;color:var(--deep);letter-spacing:-2rpx;line-height:1.15;overflow-wrap:anywhere}
 .wallets .form-amount-val.is-empty{color:var(--faint);font-weight:460}
-.wallets .form-amount-tip{margin-top:14rpx;font-size:22rpx;color:var(--muted);line-height:1.5}
+.wallets .form-amount-tip{margin-top:14rpx;font-size:22rpx;color:var(--caption);line-height:1.5}
 .wallets .form-card{padding:22rpx 24rpx;display:flex;flex-direction:column;gap:14rpx}
 .wallets .field-tile{background:var(--paper);border-radius:20rpx;padding:16rpx 20rpx}
 .wallets .field-lbl{font-size:22rpx;color:var(--muted);margin-bottom:6rpx;font-weight:500}

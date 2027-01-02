@@ -44,6 +44,7 @@
       <view class="stmt-body">
       <block wx:if="{{mode === '统计'}}">
         <view class="brand-hero report-card">
+          <image class="scene" src="/assets/pine/ridges.svg" aria-hidden="true"/>
           <view class="row hero-kicker-row"><text class="hero-kicker">支出 · {{summary.count}} 笔收支</text><text class="cmp-pill" wx:if="{{summary.comparison}}">{{summary.comparison}}</text></view>
           <view class="hero-amount {{net.length > 11 ? 'compact' : ''}}">{{net}}</view>
           <view class="breakdown-sub" wx:if="{{hasRefund}}">付款 {{spent}} · 退款 {{refunded}}</view>
@@ -55,6 +56,7 @@
       </block>
       <block wx:else>
       <view class="brand-hero compact-summary">
+        <image class="scene" src="/assets/pine/ridges.svg" aria-hidden="true"/>
         <view class="glass-tile summary-tile" bindtap="mode" data-mode="统计" role="button"><view class="meta-cap"><view class="meta-dot dot-coral"></view>支出 <view class="chevron"></view></view><view class="amount">{{net}}</view></view>
         <view class="glass-tile summary-tile"><view class="meta-cap"><view class="meta-dot dot-mint"></view>收入</view><view class="amount">{{income}}</view></view>
         <view wx:if="{{hasRefund && mode !== '对账'}}" class="breakdown">付款 {{spent}} · 退款 {{refunded}}</view>

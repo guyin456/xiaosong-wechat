@@ -3,6 +3,8 @@
   <view wx:if="{{!ready}}" class="hint">正在读取收入设置…</view>
   <block wx:if="{{ready}}">
     <view class="brand-hero income-hero">
+      <image class="scene" src="/assets/pine/ridges.svg" aria-hidden="true"/>
+      <image class="song income-song" src="/assets/pine/song.svg" mode="aspectFit" aria-hidden="true"/>
       <view class="foreground">
         <view class="hero-top">
           <text class="hero-kicker">{{year}} 年预估月均到手</text>

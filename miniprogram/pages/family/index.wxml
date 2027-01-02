@@ -185,9 +185,10 @@
       <!-- 视图 1：明细（首屏默认） -->
       <block wx:if="{{viewTab === 'bills'}}">
         <view class="brand-hero float-hero">
+          <image class="scene" src="/assets/pine/ridges.svg" aria-hidden="true"/>
           <view class="row hero-top-row">
             <text class="hero-kicker">家庭支出 · {{periodSpan}}</text>
-            <button wx:if="{{liveFunds}}" class="mini-asset-chip" data-view="assets" bindtap="switchViewTab"><view class="chip-dot dot-mint"></view>总资产 {{liveFunds.total}} ›</button>
+            <button wx:if="{{liveFunds}}" class="mini-asset-chip" data-view="assets" bindtap="switchViewTab">总资产 {{liveFunds.total}} ›</button>
           </view>
           <view class="float-hero-num">{{paid}}</view>
           <view class="float-hero-meta">
@@ -322,6 +323,7 @@
       <block wx:elif="{{viewTab === 'assets'}}">
         <block wx:if="{{liveFunds}}">
           <view class="brand-hero float-hero">
+            <image class="scene" src="/assets/pine/ridges.svg" aria-hidden="true"/>
             <view class="row hero-top-row">
               <view class="live-caption-row"><text class="hero-kicker">家庭总资产</text><text class="live-now-tag">最新</text></view>
               <view class="row hero-pill-group">
@@ -336,7 +338,7 @@
             <view class="funds-overview">
               <view class="glass-tile overview-tile" wx:for="{{liveFunds.groups}}" wx:key="key">
                 <view class="tile-label">
-                  <view class="swatch" style="background:{{item.fill || item.color}}"></view>
+                  <view class="swatch" style="background:{{item.color}}"></view>
                   <text>{{item.title}}</text>
                   <text wx:if="{{item.share}}" class="tile-share">{{item.share}}</text>
                 </view>

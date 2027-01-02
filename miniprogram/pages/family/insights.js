@@ -248,7 +248,7 @@ module.exports={
         rows: debtRows.map(x => ({ name: x.name, badge: x.badge, side: x.side, balance: x.balance, owed: x.owed })) },
     ].filter(g => g.rows.length > 0);
     const segments = posTotal > 0 ? groups.filter(g => g.posCents > 0).map(g => ({
-      key: g.key, title: g.title, color: g.fill, pct: Math.max(3, Math.round(g.posCents * 100 / posTotal)),
+      key: g.key, title: g.title, color: g.color, pct: Math.max(3, Math.round(g.posCents * 100 / posTotal)),
     })) : [];
     const hasLive = groups.length > 0;
     const negAccounts = [...savingsRows, ...providentRows, ...dailyRows]

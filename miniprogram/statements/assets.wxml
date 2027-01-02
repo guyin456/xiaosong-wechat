@@ -20,16 +20,14 @@
  <view wx:if="{{error}}" class="warn" role="alert">{{error}}</view>
  <block wx:if="{{ready}}">
   <block wx:if="{{!mode}}">
-   <view class="wallet-top-band">
-     <view class="row fund-head">
-      <picker mode="date" fields="month" end="{{today}}" value="{{month+'-01'}}" bindchange="changeMonth">
-        <view class="month-button">{{month}} <view class="chevron"/></view>
-      </picker>
-      <button class="add-pill" bindtap="openAddMenu" disabled="{{busy}}">＋ 添加</button>
-     </view>
+   <view class="row fund-head">
+    <picker mode="date" fields="month" end="{{today}}" value="{{month+'-01'}}" bindchange="changeMonth">
+      <view class="month-button">{{month}} <view class="chevron"/></view>
+    </picker>
+    <button class="add-pill" bindtap="openAddMenu" disabled="{{busy}}">＋ 添加</button>
    </view>
-   <view class="wallet-content">
    <view class="brand-hero fund-hero">
+    <image class="scene" src="/assets/pine/ridges.svg" aria-hidden="true"/>
     <view class="row hero-head-line">
       <view class="hero-kicker">{{dayEnd===today?'当前':'月末'}}净资产 · {{dayEnd}}</view>
       <button wx:if="{{assetPie}}" class="composition-pill" bindtap="toggleChart" aria-expanded="{{showChart}}">{{showChart?'收起图表':'资产构成'}} <view class="chevron {{showChart?'up':''}}"/></button>
@@ -181,7 +179,6 @@
     <view class="sheet"><view class="row" wx:for="{{rules}}" wx:key="id"><view>{{item.name}}<view class="hint">{{item.path}}</view></view>
      <button class="link" data-field="rules" data-id="{{item.id}}" bindtap="remove">移除</button></view></view>
    </block>
-   </view>
   </block>
 
   <block wx:if="{{mode==='debtDetail' && debtDetail}}">
@@ -190,6 +187,7 @@
     <button class="link" bindtap="editDebt" disabled="{{busy}}">编辑信息</button>
    </view>
    <view class="brand-hero debt-hero">
+    <image class="scene" src="/assets/pine/ridges.svg" aria-hidden="true"/>
     <view class="row"><view class="hero-kicker">{{debtDetail.kind==='lent'?'借出待收回':'借入待偿还'}} · {{debtDetail.name}}</view><text wx:if="{{debtDetail.exclude}}" class="debt-hero-tag">不计入净资产</text></view>
     <view class="hero-amount">{{debtDetail.settled?'已结清':debtDetail.value}}</view>
     <view class="debt-hero-foot">{{debtDetail.note || (debtDetail.day + ' 登记')}}{{debtDetail.opening?' · 初始 '+debtDetail.opening:''}}</view>

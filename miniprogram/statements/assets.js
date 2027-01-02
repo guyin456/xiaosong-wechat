@@ -166,7 +166,7 @@ Page({
     const assetSegments=posGross>0?chartRaw.filter(x=>x.cents>0).map(x=>{
       const rawPct=x.cents*100/posGross;
       return {
-        name:x.name,color:tones[x.tone].fill,
+        name:x.name,color:tones[x.tone].mark,
         pct:Math.max(4,Math.round(rawPct)),
         share:(rawPct<1?'<1':Math.round(rawPct))+'%',
       };
