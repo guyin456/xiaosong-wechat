@@ -82,7 +82,7 @@ module.exports = {
     const entries=this.familyDetails?.get(key);
     if (!entries?.length && key.startsWith('custom-')) return this.editJar({currentTarget:{dataset:{key}}});
     if (!entries?.length) return ui.toast('本月还没有这类支出');
-    const label = key==='other' ? '未分罐' : key==='scheduled' ? '固定开销' :
+    const label = key==='other' ? '未归入钱罐' : key==='scheduled' ? '固定开销' :
       this.familyBook.jars?.find(r=>r.key===key)?.name || this.data.house.members.find(r=>r.key===key)?.name;
     this.setData({breakdown:{key,label,entries:entries.slice(0,50),more:entries.length>50}});
     wx.pageScrollTo?.({scrollTop:0,duration:100});

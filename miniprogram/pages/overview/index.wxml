@@ -88,30 +88,12 @@
       <button class="{{tab === 'jars' ? 'selected' : ''}}" data-tab="jars" bindtap="switchTab">个人钱罐</button>
       <button class="{{tab === 'family' ? 'selected' : ''}}" data-tab="family" bindtap="switchTab">家庭钱罐</button>
     </view>
-    <view class="title-row">
-      <picker mode="date" fields="month" value="{{month + '-01'}}" bindchange="monthChange">
-        <view class="month-button">{{monthLabel}}<view class="chevron"></view></view>
-      </picker>
-      <button wx:if="{{tab === 'family'}}" class="link" bindtap="toFamily">家庭账本 <view class="chevron"/></button>
-      <button wx:else class="link" bindtap="editJar" disabled="{{saving}}">＋ 新建钱罐</button>
-    </view>
     <block wx:if="{{tab === 'jars'}}">
-      <view class="hero jar-hero">
-        <image class="scene" src="/assets/pine/ridges.svg" aria-hidden="true"/>
-        <view class="pair foreground">
-          <view><view class="hero-caption">{{jars.visibleMonthly.length ? (jars.hasCycleJars ? '折合月均额度' : '钱罐总额度') : '账单收入'}}</view><view class="amount">{{jars.visibleMonthly.length ? jars.jarQuota : jars.hasBills ? jars.income : '—'}}</view></view>
-          <view><view class="hero-caption">账单支出</view><view class="amount">{{jars.hasBills ? jars.spent : '—'}}</view></view>
-        </view>
-        <view class="row hero-footer foreground" wx:if="{{jars.hasBills || jars.future}}">
-          <text>{{jars.over ? jars.over + ' 个钱罐已超额' : jars.future ? '未来月份预览' : ''}}</text>
-          <button wx:if="{{jars.hasBills}}" class="ledger-link" data-to="bills" bindtap="go">查看账单 <view class="chevron"></view></button>
-        </view>
-      </view>
-      <button wx:if="{{jars.review}}" class="row review-row" data-to="review" bindtap="go">
-        <text>{{jars.review}} 笔流水待核对</text><view class="chevron"></view>
-      </button>
       <block wx:if="{{!jars.visibleMonthly.length}}">
-        <view class="section"><text class="section-title">{{groups.length ? '钱花在哪儿' : '预算钱罐'}}</text></view>
+        <view class="section">
+          <text class="section-title">{{groups.length ? '钱花在哪儿' : '预算钱罐'}}</text>
+          <button class="link" bindtap="editJar" disabled="{{saving}}">＋ 新建钱罐</button>
+        </view>
         <view wx:if="{{groups.length}}" class="sheet list-sheet">
           <button wx:for="{{groups}}" wx:key="key" class="menu-row" data-key="{{item.key}}" bindtap="group">
             <category-icon class="cat-icon" value="{{item.icon}}" label="{{item.key}}"/><text class="group-name">{{item.key}}</text><text class="amount">{{item.amount}}</text><view class="chevron"/>
@@ -125,7 +107,7 @@
       <block wx:else>
         <view class="section">
           <text class="section-title">预算钱罐</text>
-          <button class="link" bindtap="editJar">＋ 新建钱罐</button>
+          <button class="link" bindtap="editJar" disabled="{{saving}}">＋ 新建钱罐</button>
         </view>
         <template is="collection" data="{{items: jars.visibleMonthly, hasBills: jars.hasBills, future:jars.future,saving:saving}}"/>
       </block>
@@ -147,32 +129,25 @@
         </view>
       </block>
       <block wx:elif="{{house}}">
-        <view class="hero jar-hero">
-          <image class="scene" src="/assets/pine/ridges.svg" aria-hidden="true"/>
-          <view class="pair foreground">
-            <view><view class="hero-caption">共同钱罐额度</view><view class="amount">{{house.monthly.length ? house.allocation : '未设置'}}</view></view>
-            <view><view class="hero-caption">共同支出</view><view class="amount">{{house.spent}}</view></view>
-          </view>
-          <view class="hero-footer foreground">两人的同步支出按分类自动归入共同钱罐</view>
-        </view>
         <view class="section">
           <text class="section-title">共同钱罐</text>
-          <button class="link" bindtap="editJar">＋ 新建共同钱罐</button>
+          <button class="link" bindtap="editJar" disabled="{{saving}}">＋ 新建共同钱罐</button>
         </view>
         <template wx:if="{{house.monthly.length}}" is="collection" data="{{items:house.monthly,hasBills:true,shared:true,saving:saving}}"/>
         <view wx:else class="hint">选餐饮、交通等分类，建一个两个人共同查看的钱罐。</view>
-        <view class="sheet list-sheet household-other">
-          <button class="menu-row" data-key="other" bindtap="openJar">
-            <view class="group-name">未归入共同钱罐<view class="hint">{{house.otherCount}} 笔 · 关联分类后自动分配</view></view>
-            <text class="amount">{{house.other}}</text><view class="chevron"/>
-          </button>
-        </view>
         <view class="section">
           <text class="section-title">成员钱罐</text>
           <button class="link" data-tab="jars" bindtap="switchTab">管理预算钱罐 <view class="chevron"/></button>
         </view>
-        <view class="hint member-note">{{house.members.length ? '只统计各自同步的流水，与共同钱罐有重叠，家庭总额只算一次。' : '编辑个人钱罐，打开「同步到家庭账本」，这里就能看到彼此的钱罐。'}}</view>
+        <view wx:if="{{!house.members.length}}" class="hint member-note">编辑个人钱罐并打开「同步到家庭账本」，这里就能看到彼此的钱罐。</view>
         <template wx:if="{{house.members.length}}" is="collection" data="{{items:house.members,hasBills:true,shared:true}}"/>
+        <view wx:if="{{house.otherCount > 0}}" class="sheet list-sheet household-other">
+          <button class="menu-row" data-key="other" bindtap="openJar">
+            <view class="group-name">未归入钱罐<view class="hint">{{house.otherCount}} 笔 · 关联分类后自动归入</view></view>
+            <text class="amount">{{house.other}}</text><view class="chevron"/>
+          </button>
+        </view>
+        <button class="link wide family-back-link" bindtap="toFamily">前往家庭账本 <view class="chevron"/></button>
       </block>
     </block>
   </block>

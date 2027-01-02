@@ -322,14 +322,14 @@ function household(book,month,stats) {
       const matched=jarRules.select(rules,dispCat,category);
       const common=byKey.get(view?.joint?.[original.id]) || (matched && byKey.get(matched.key));
       const member=byKey.get('member-'+owner+'-'+view?.own?.[original.id]);
-      const bucket=scheduled ? fixed : common || rest;
+      const bucket=scheduled ? fixed : common || (member ? null : rest);
       const side=row.payment?.payer;
       const name=scheduled ? row.name : family.displayCategory(row);
       const line={id:row.id,name,
         note:[row.name!==name && row.name, !isCurrent && m,
           !side ? '待付预留' : labels[side] + (row.kind==='refund'?'收到退款':'支付')].filter(Boolean).join(' · '),
         amount:asMoney(row.amount)};
-      if (isCurrent || (bucket !== rest && bucket !== fixed && m >= bucket.cycleStart)) {
+      if (bucket && (isCurrent || (bucket !== rest && bucket !== fixed && m >= bucket.cycleStart))) {
         if (row.payment) bucket.spent+=row.amount;
         bucket.entries.push(line);
       }
@@ -338,8 +338,9 @@ function household(book,month,stats) {
         member.entries.push(line);
       }
       if (isCurrent) {
-        if (bucket!==rest || member) routeKeys.set(row.id,bucket!==rest?bucket.key:member.key);
-        routes.set(row.id,[bucket!==rest && bucket.name,member && member.owner+'的'+member.name].filter(Boolean).join(' · '));
+        const primary = bucket && bucket !== rest ? bucket : null;
+        if (primary || member) routeKeys.set(row.id, primary ? primary.key : member.key);
+        routes.set(row.id,[primary && primary.name,member && member.owner+'的'+member.name].filter(Boolean).join(' · '));
       }
     }
   };

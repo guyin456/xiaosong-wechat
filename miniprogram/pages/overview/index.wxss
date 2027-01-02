@@ -261,3 +261,4 @@
 .jar-tags .jar-owner { margin-bottom:0; }
 .jar-cadence { padding:6rpx 16rpx; border-radius:30rpx; font-size:22rpx; color:var(--apricot-ink); background:var(--apricot-base); font-weight:580; }
 .jar-avg { margin-top:10rpx; font-size:22rpx; color:var(--muted); grid-column:1/-1; }
+.family-back-link { margin-top:24rpx; }

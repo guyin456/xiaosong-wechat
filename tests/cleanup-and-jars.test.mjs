@@ -332,3 +332,35 @@ test('family page switches cleanly between bills, report and assets views and fi
   page.switchViewTab(tap({ view: 'assets' }));
   assert.equal(page.data.viewTab, 'assets');
 });
+
+test('overview hides hero summary and month picker, and member-jar expenses are excluded from family unassigned bucket', () => {
+  const overviewWxml = readFileSync(new URL('../miniprogram/pages/overview/index.wxml', import.meta.url), 'utf8');
+  assert.doesNotMatch(overviewWxml, /jar-hero|monthChange|账单支出|钱罐总额度|共同钱罐额度/);
+  assert.match(overviewWxml, /未归入钱罐/);
+
+  const familyBook = {
+    id: 'fam-member-other',
+    self: 'a',
+    paired: true,
+    jars: [{ key: 'custom-food', name: '共同餐饮', cents: 200000, cadence: 'month', paths: ['餐饮'] }],
+    views: {
+      a: {
+        jars: [{ key: 'custom-hobby', name: '老公数码', cents: 100000, cadence: 'month', paths: ['购物'] }],
+        own: { e_member1: 'custom-hobby' },
+        joint: {},
+      },
+    },
+    items: [
+      { id: 'e_common1', kind: 'expense', month: '2027-01', cents: 5000, name: '晚餐', category: '餐饮', owner: 'joint', payer: 'a', author: 'a' },
+      { id: 'e_member1', kind: 'expense', month: '2027-01', cents: 12000, name: '键盘', category: '购物', owner: 'a', payer: 'a', author: 'a' },
+      { id: 'e_other1', kind: 'expense', month: '2027-01', cents: 3000, name: '打车', category: '交通', owner: 'joint', payer: 'b', author: 'b' },
+    ],
+  };
+  const { summary, details } = jars.household(familyBook, '2027-01');
+  assert.equal(summary.monthly[0].spent, '¥50');
+  assert.equal(summary.members[0].spent, '¥120');
+  // e_member1 is already in a member jar, so only e_other1 (¥30) remains unassigned!
+  assert.equal(summary.otherCount, 1);
+  assert.equal(summary.other, '¥30');
+  assert.deepEqual(details.get('other').map((r) => r.id), ['e_other1']);
+});
